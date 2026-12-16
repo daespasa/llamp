@@ -199,6 +199,31 @@ const { chromium } = require("playwright"),
     assert(await p.evaluate(() => starts.every((s) => s.kind === "shell")));
     await click("Proyectos");
     await p.getByText("Test", { exact: true }).waitFor();
+    const beforeEdit = await config();
+    const first = p.locator("#rows .entry").first();
+    await first.getByRole("button", { name: "Editar proyecto" }).click();
+    await field("Descripción opcional").fill("Descartar");
+    await click("Añadir agente");
+    await click("Cancelar");
+    assert.deepEqual((await config()).projects, beforeEdit.projects);
+    await first.locator("button").first().click({ button: "right" });
+    await field("Descripción opcional").fill("Entorno local");
+    await click("Servidor");
+    await click("Menta");
+    await click("Añadir agente");
+    await field("Nombre del agente").last().fill("Revisión");
+    await field("Instrucciones del proyecto").last().fill("Revisar cambios");
+    await shot("project-editor");
+    await click("Guardar");
+    await first.getByText("Entorno local").waitFor();
+    const afterEdit = await config();
+    assert.equal(afterEdit.selected, beforeEdit.selected);
+    const edited = afterEdit.projects.find(
+      (x) => x.subtitle === "Entorno local",
+    );
+    assert.equal(edited.icon, "server");
+    assert.equal(edited.color, "Menta");
+    assert.equal(edited.agents.at(-1).instruction, "Revisar cambios");
     await click("Codex · Clic derecho para elegir cuenta");
     await p.waitForFunction(() =>
       starts.some((s) => s.account === "codex-demo" && s.cwd === "/mock/repo"),

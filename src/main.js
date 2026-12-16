@@ -1,3 +1,4 @@
+import { projectButton, projectOptions } from "./projects";
 import { profile, accent } from "./profile";
 import { devices } from "./devices";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -216,6 +217,7 @@ function editProject(p = project(), fresh = false) {
   dlg.append(el("p", "", p.path));
   const name = field("Nombre", p.name),
     group = field("Grupo", p.group);
+  const options = projectOptions(dlg, p);
   const remove = item("Quitar", null, async () => {
     if (
       sessions.some((s) => s.params.cwd === p.path) ||
@@ -235,11 +237,18 @@ function editProject(p = project(), fresh = false) {
     "Guardar",
     () => {
       if (!name.value.trim()) return;
+      const changes = options();
+      if (!changes) return;
+      Object.assign(p, changes);
       p.name = name.value.trim();
       p.group = group.value.trim() || "Proyectos";
       if (fresh) cfg.projects.push(p);
       dlg.close();
-      choose(p);
+      if (fresh) choose(p);
+      else {
+        save();
+        render();
+      }
     },
     ...(!fresh ? [remove] : []),
   );
@@ -497,11 +506,15 @@ function render() {
   if (mode === 1)
     for (const p of cfg.projects) {
       const b = line(
-        btn(p.name, "folder", () => choose(p)),
+        projectButton(
+          p,
+          () => choose(p),
+          () => editProject(p),
+        ),
         tool("Editar proyecto", "document-edit", () => editProject(p)),
       );
       b.classList.toggle("active", p === project());
-      add(p.group, p.name, b);
+      add(p.group, p.name + " " + (p.subtitle || ""), b);
     }
   if (mode === 2) {
     fleet.sidebar(add);

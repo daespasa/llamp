@@ -26,6 +26,8 @@ En el primer inicio puedes escribir tu nombre o apodo, probar el tamaño del tex
 3. En **Conexiones** puedes elegir el perfil de Codex predeterminado. Para elegir una cuenta solo una vez, haz clic derecho en el icono de Codex.
 4. Abre la paleta y busca **Restaurar proyectos abiertos al iniciar** si quieres volver a todas las carpetas. Por defecto se abre la última. Se crea una terminal nueva por proyecto. Al cerrar la aplicación se detienen las sesiones, sin repetir órdenes ni volver a conectar servidores.
 
+En **Proyectos**, pulsa el lápiz o haz clic derecho en el nombre de un proyecto. Puedes elegir un icono y un color, añadir una descripción y editar los agentes de ese proyecto. **Guardar** aplica los cambios sin cambiar la sesión activa. **Cancelar** descarta los cambios, incluidos los de los agentes.
+
 ## Dispositivos
 
 - En **SSH → Dispositivos** puedes añadir, editar, duplicar o quitar servidores, ordenadores, NAS y otros equipos con acceso SSH. Puedes buscar por nombre, grupo, tipo o dirección. La estrella coloca un acceso en Favoritos.
