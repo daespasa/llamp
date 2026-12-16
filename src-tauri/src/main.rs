@@ -14,7 +14,7 @@ use tauri::{
     ipc::{Channel, Response},
     Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
-use termy::{commands, profiles, quota};
+use llamp::{commands, profiles, quota};
 
 struct Session {
     master: Box<dyn MasterPty + Send>,
@@ -45,7 +45,7 @@ fn dims(rows: u16, cols: u16) -> PtySize {
 }
 fn command(name: &str, args: &[&str]) -> Result<CommandBuilder, String> {
     let path = program(name).ok_or_else(|| {
-        format!("No se encontró {name} en PATH. Instálalo y vuelve a abrir Termy.")
+        format!("No se encontró {name} en PATH. Instálalo y vuelve a abrir Llamp.")
     })?;
     // ConPTY needs an executable. Run supported npm entry points via Node,
     // keeping user prompts out of cmd.exe command strings.
@@ -93,7 +93,7 @@ fn launch(kind: &str, args: &Value, base: &Path) -> Result<CommandBuilder, Strin
             c
         }
         "ssh" | "sftp" => {
-            let args = termy::remote::destination(kind, get("alias"), get("user"), get("port"))?;
+            let args = llamp::remote::destination(kind, get("alias"), get("user"), get("port"))?;
             let mut c = command(kind, &[])?;
             c.args(args);
             c
@@ -178,7 +178,7 @@ fn launch(kind: &str, args: &Value, base: &Path) -> Result<CommandBuilder, Strin
         _ => return Err("Acción desconocida".into()),
     };
     cmd.env("TERM", "xterm-256color");
-    cmd.env("TERM_PROGRAM", "Termy");
+    cmd.env("TERM_PROGRAM", "Llamp");
     cmd.env("COLORTERM", "truecolor");
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().starts_with("CODEX_") && name != "CODEX_HOME" {
@@ -405,5 +405,5 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![start, io, query, browse])
         .run(tauri::generate_context!())
-        .expect("No se pudo abrir Termy");
+        .expect("No se pudo abrir Llamp");
 }

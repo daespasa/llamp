@@ -1,15 +1,15 @@
 {
-  "name": "termy",
+  "name": "llamp",
   "version": "1.1.0",
   "private": true,
   "description": "A desktop terminal for projects, Codex profiles and SSH sessions on Linux, macOS and Windows.",
-  "homepage": "https://github.com/daespasa/termy#readme",
+  "homepage": "https://github.com/daespasa/llamp#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/daespasa/termy.git"
+    "url": "git+https://github.com/daespasa/llamp.git"
   },
   "bugs": {
-    "url": "https://github.com/daespasa/termy/issues"
+    "url": "https://github.com/daespasa/llamp/issues"
   },
   "type": "module",
   "scripts": {

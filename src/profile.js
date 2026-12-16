@@ -26,10 +26,10 @@ export function control(
 }
 
 export function profile(cfg, info, apply, first = false) {
-  modal(first ? "Te damos la bienvenida a Termy" : "Perfil y preferencias");
+  modal(first ? "Te damos la bienvenida a Llamp" : "Perfil y preferencias");
   dlg.className = "preferences";
   const mark = el("img");
-  mark.src = "/termy.svg";
+  mark.src = "/llamp.svg";
   mark.alt = "";
   dlg.querySelector("h2").prepend(mark);
   const hint = el(
@@ -82,7 +82,7 @@ export function profile(cfg, info, apply, first = false) {
     ],
   );
   function preview() {
-    who.textContent = (name.value.trim() || "termy") + "  ~";
+    who.textContent = (name.value.trim() || "llamp") + "  ~";
     sample.style.fontSize = size.value + "px";
     sample.style.setProperty("--mint", accents[color.value]);
   }

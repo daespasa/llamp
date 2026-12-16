@@ -129,7 +129,7 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
         "",
         fromFile
           ? "Se quitarán los ajustes locales y se ocultará el alias de OpenSSH. Puedes volver a mostrarlo en Dispositivos."
-          : "Solo se borrará este acceso de Termy. Las sesiones abiertas seguirán funcionando.",
+          : "Solo se borrará este acceso de Llamp. Las sesiones abiertas seguirán funcionando.",
       ),
     );
     dlg.append(
@@ -287,7 +287,7 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
     const note = el(
       "p",
       "",
-      "Usa el icono de carpeta para vincular un equipo al proyecto actual. Los cambios se guardan en Termy.",
+      "Usa el icono de carpeta para vincular un equipo al proyecto actual. Los cambios se guardan en Llamp.",
     );
     dlg.append(line(q, sync, add), results, note);
     function paint() {

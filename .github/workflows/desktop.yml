@@ -18,9 +18,9 @@ jobs:
             kind: deb
           - os: windows-latest
             kind: nsis
-          - os: macos-15
+          - os: macos-26
             kind: dmg
-          - os: macos-15
+          - os: macos-26
             kind: dmg
             target: x86_64-apple-darwin
     name: ${{ matrix.target || matrix.os }} (${{ matrix.kind }})
@@ -63,7 +63,7 @@ jobs:
       - if: inputs.bundle
         uses: actions/upload-artifact@v4
         with:
-          name: termy-${{ matrix.target || matrix.os }}
+          name: llamp-${{ matrix.target || matrix.os }}
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/deb/*.deb

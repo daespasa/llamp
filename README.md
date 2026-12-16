@@ -1,35 +1,35 @@
 <p align="center">
-  <img src="src-tauri/icons/128x128.png" width="72" alt="Termy">
+  <img src="src-tauri/icons/128x128.png" width="72" alt="Llamp">
 </p>
-<h1 align="center">Termy</h1>
+<h1 align="center">Llamp</h1>
 <p align="center">A desktop terminal for working across projects, Codex profiles and SSH sessions.</p>
 
 <p align="center">
-  <a href="https://github.com/daespasa/termy/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/daespasa/termy?color=76dabc&amp;label=stable&amp;style=flat-square"></a>
-  <a href="https://github.com/daespasa/termy/actions/workflows/desktop.yml"><img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-343841?style=flat-square"></a>
-  <a href="https://github.com/daespasa/termy/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/daespasa/termy/total?color=92baff&amp;label=downloads&amp;style=flat-square"></a>
+  <a href="https://github.com/daespasa/llamp/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/daespasa/llamp?color=76dabc&amp;label=stable&amp;style=flat-square"></a>
+  <a href="https://github.com/daespasa/llamp/actions/workflows/desktop.yml"><img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-343841?style=flat-square"></a>
+  <a href="https://github.com/daespasa/llamp/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/daespasa/llamp/total?color=92baff&amp;label=downloads&amp;style=flat-square"></a>
   <a href="CONTRIBUTING.md"><img alt="Rust + Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-c2acff?style=flat-square"></a>
 </p>
 
-**English** · [Español](README.es.md)　·　[User guide](docs/GUIDE.md)　·　[Development](CONTRIBUTING.md)　·　[Releases](https://github.com/daespasa/termy/releases)
+**English** · [Español](README.es.md)　·　[User guide](docs/GUIDE.md)　·　[Development](CONTRIBUTING.md)　·　[Releases](https://github.com/daespasa/llamp/releases)
 
-Keep a local server running in one pane and run tests in the other. Switch repositories without losing your place, or open a remote shell alongside your work. Termy runs on **Linux, macOS and Windows**. The interface is currently in Spanish. You can use the terminal without a Codex account.
+Keep a local server running in one pane and run tests in the other. Switch repositories without losing your place, or open a remote shell alongside your work. Llamp runs on **Linux, macOS and Windows**. The interface is currently in Spanish. You can use the terminal without a Codex account.
 
-![Termy with grouped projects, Rust tests on the left and a local API server on the right](docs/images/workspace.png)
+![Llamp with grouped projects, Rust tests on the left and a local API server on the right](docs/images/workspace.png)
 
-*Termy 1.1.0 with sample projects and simulated terminal output. The screenshots below use the same demo workspace.*
+*Llamp with sample projects and simulated terminal output. The screenshots below use the same demo workspace.*
 
 ## Download
 
-Download **Termy 1.1.0 stable** for your platform.
+Llamp means *lightning* in Valencian. The latest stable build was published as **Termy 1.1.0**. Its installers retain the original name. [Build Llamp from source](CONTRIBUTING.md) to use the new branding.
 
-| Platform | [Stable · 1.1.0](https://github.com/daespasa/termy/releases/tag/v1.1.0) |
+| Platform | [Stable · 1.1.0](https://github.com/daespasa/llamp/releases/tag/v1.1.0) |
 | --- | --- |
-| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-linux-amd64.deb) |
-| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-macos-arm64.dmg) |
-| macOS · Intel | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-windows-x64.exe) |
-| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/termy/releases/download/v1.1.0/SHA256SUMS) |
+| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-macos-arm64.dmg) |
+| macOS · Intel | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-windows-x64.exe) |
+| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.1.0/SHA256SUMS) |
 
 > **Before installing** · Windows and macOS packages are unsigned. The macOS app is also unnotarized. Your OS may block installation. [Check the file and follow the platform instructions](docs/GUIDE.md#installation).
 
@@ -40,7 +40,7 @@ Download **Termy 1.1.0 stable** for your platform.
 3. At a local prompt, press **Ctrl + P** and search for a project task. Review the suggested command and press Enter to run it.
 4. Switch to **Sesiones** to jump back to a running process. Use **Ctrl + R** at the prompt to search this project's command history.
 
-## Inside Termy
+## Inside Llamp
 
 | [![Codex accounts, quota rings and agents](docs/images/agents.png)](docs/images/agents.png) | [![SSH devices, favorites and SFTP](docs/images/devices.png)](docs/images/devices.png) |
 | --- | --- |
@@ -58,5 +58,5 @@ Download **Termy 1.1.0 stable** for your platform.
 
 - [User guide](docs/GUIDE.md) · Installation, shortcuts, profiles, troubleshooting and local data.
 - [Build and contribute](CONTRIBUTING.md) · Architecture, dependencies, tests and reproducible screenshots.
-- [Report an issue](https://github.com/daespasa/termy/issues) · Include your version, OS and steps to reproduce. Remove tokens, hostnames and private output.
+- [Report an issue](https://github.com/daespasa/llamp/issues) · Include your version, OS and steps to reproduce. Remove tokens, hostnames and private output.
 - [Fonts and icons](public/assets/README.md) · Third-party credits and licenses. The repository currently has no project-wide license.

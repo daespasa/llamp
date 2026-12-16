@@ -1,4 +1,4 @@
-# Desarrollo de Termy
+# Desarrollo de Llamp
 
 [Inicio](README.es.md) · [English](CONTRIBUTING.md) · **Español** · [Guía de uso](docs/GUIDE.es.md)
 
@@ -7,8 +7,8 @@
 Instala Node.js 22.12 o posterior, Rust estable y los [requisitos de Tauri 2 para tu plataforma](https://v2.tauri.app/start/prerequisites/). En Ubuntu necesitas los archivos de desarrollo de WebKitGTK 4.1. El [flujo Desktop](.github/workflows/desktop.yml) enumera los paquetes usados en Ubuntu 24.04.
 
 ```sh
-git clone https://github.com/daespasa/termy.git
-cd termy
+git clone https://github.com/daespasa/llamp.git
+cd llamp
 npm ci
 npm run tauri dev
 ```
@@ -54,6 +54,8 @@ Con la vista previa en marcha, ejecuta `node tests/screenshots.cjs`. Genera cuat
 
 ## Paquetes y contribuciones
 
-Ejecuta `npm run tauri build` para crear un paquete local. Quienes mantienen el repositorio pueden ejecutar [Desktop](https://github.com/daespasa/termy/actions/workflows/desktop.yml) manualmente con **bundle** para generar los cuatro paquetes. La publicación se realiza por separado.
+Ejecuta `npm run tauri build` para crear un paquete local. Quienes mantienen el repositorio pueden ejecutar [Desktop](https://github.com/daespasa/llamp/actions/workflows/desktop.yml) manualmente con **bundle** para generar los cuatro paquetes. La publicación se realiza por separado.
 
-Para comunicar un fallo, incluye versión, sistema, arquitectura, comportamiento esperado, resultado y pasos mínimos para reproducirlo. En una solicitud de cambios, explica el efecto para el usuario, incluye las pruebas y actualiza ambos idiomas. Comenta las propuestas grandes en [Issues](https://github.com/daespasa/termy/issues). Consulta los [créditos de los recursos](public/assets/README.md) antes de sustituirlos.
+Para comunicar un fallo, incluye versión, sistema, arquitectura, comportamiento esperado, resultado y pasos mínimos para reproducirlo. En una solicitud de cambios, explica el efecto para el usuario, incluye las pruebas y actualiza ambos idiomas. Comenta las propuestas grandes en [Issues](https://github.com/daespasa/llamp/issues). Consulta los [créditos de los recursos](public/assets/README.md) antes de sustituirlos.
+
+Usa [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/) para los mensajes de commit. Por ejemplo, `fix(ssh): preserve the active session when moving tabs`.

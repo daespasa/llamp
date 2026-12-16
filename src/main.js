@@ -27,7 +27,9 @@ import "./style.css";
 const win = getCurrentWindow(),
   sessions = [],
   modes = ["Sesiones", "Proyectos", "SSH"];
-const saved = localStorage.getItem("termy-v1");
+// Keep the original key so upgrades retain projects, agents and device profiles.
+const storageKey = "termy-v1";
+const saved = localStorage.getItem(storageKey);
 const cfg = JSON.parse(saved || "null") || {
   projects: [],
   hosts: [],
@@ -41,7 +43,7 @@ let info,
   mode = 0,
   quotas = {},
   account = cfg.account;
-const save = () => localStorage.setItem("termy-v1", JSON.stringify(cfg));
+const save = () => localStorage.setItem(storageKey, JSON.stringify(cfg));
 const project = () =>
   cfg.projects.find((p) => p.path === cfg.selected) || cfg.projects[0];
 const color = (key) =>
@@ -111,7 +113,7 @@ const glyph = (s) =>
         : "utilities-terminal";
 const ask = (msg) =>
   confirm(msg, {
-    title: "Termy",
+    title: "Llamp",
     okLabel: "Confirmar",
     cancelLabel: "Cancelar",
   });
@@ -917,7 +919,7 @@ async function boot() {
   win.onCloseRequested(async (e) => {
     if (
       sessions.some((s) => !s.done) &&
-      !(await ask("¿Cerrar Termy y detener las sesiones?"))
+      !(await ask("¿Cerrar Llamp y detener las sesiones?"))
     )
       e.preventDefault();
   });

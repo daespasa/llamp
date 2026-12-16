@@ -1,10 +1,10 @@
-# Termy user guide
+# Llamp user guide
 
 [Home](../README.md) · **English** · [Español](GUIDE.es.md) · [Build from source](../CONTRIBUTING.md)
 
 [Installation](#installation) · [Projects](#projects) · [Codex](#codex) · [SSH and SFTP](#ssh-and-sftp) · [Connections](#connections) · [Shortcuts](#shortcuts) · [Local data](#local-data) · [Troubleshooting](#troubleshooting)
 
-This guide covers **Termy 1.1.0**. Menu labels match the Spanish interface.
+Llamp was previously called **Termy**. The 1.1.0 downloads retain the original name. Llamp keeps the same application identifier and preferences key to reuse existing data. Menu labels match the Spanish interface.
 
 ## Installation
 
@@ -13,7 +13,7 @@ Download [one installer and its matching SHA256SUMS](../README.md#download). Com
 | System | Calculate SHA-256 in the download folder | Install |
 | --- | --- | --- |
 | Ubuntu 24.04 x64 | `sha256sum Termy-1.1.0-linux-amd64.deb` | `sudo apt install ./Termy-1.1.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Termy-1.1.0-macos-arm64.dmg` | Open the image and drag Termy to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
+| macOS | `shasum -a 256 Termy-1.1.0-macos-arm64.dmg` | Open the image and drag the app to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
 | Windows 10/11 x64 | `Get-FileHash .\Termy-1.1.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
 
 The Windows and macOS packages are unsigned and the macOS app is unnotarized. Installation may be blocked by local policy.
@@ -24,8 +24,8 @@ On first launch, set a local nickname, font size, cursor accent, Codex profile a
 
 1. Choose **Añadir carpeta** and select a directory. Assign a name and a group, such as *Atlas API* in *Platform*.
 2. Open **Nueva sesión → Terminal**. Run a server, split the view and use the second shell for tests. Right-click a tab to rename it.
-3. At a local prompt, search the palette for a script. Termy discovers npm, pnpm and Composer scripts, Compose services, Make targets and common Git, Python and Rust tasks. Review the inserted command before pressing Enter.
-4. Save a repeated sequence with **Nuevo flujo de trabajo**. Termy asks for confirmation before running a saved workflow.
+3. At a local prompt, search the palette for a script. Llamp discovers npm, pnpm and Composer scripts, Compose services, Make targets and common Git, Python and Rust tasks. Review the inserted command before pressing Enter.
+4. Save a repeated sequence with **Nuevo flujo de trabajo**. Llamp asks for confirmation before running a saved workflow.
 
 By default, startup opens the last project. Search for **Restaurar proyectos abiertos al iniciar** to reopen all previously open projects. Quitting stops running sessions. Restoration creates fresh shells without replaying commands or reconnecting to hosts.
 
@@ -35,7 +35,7 @@ Right-click a project or click its pencil to edit its name, group, description, 
 
 ## Codex
 
-Install and authenticate the Codex CLI separately. Termy looks for `CODEX_HOME` or `~/.codex`, configured `~/.codex-*` directories and `codex-*` launchers in `~/bin` and `~/.local/bin`. Choose a default under **Conexiones**. Right-click the Codex shortcut to select a profile for one launch.
+Install and authenticate the Codex CLI separately. Llamp looks for `CODEX_HOME` or `~/.codex`, configured `~/.codex-*` directories and `codex-*` launchers in `~/bin` and `~/.local/bin`. Choose a default under **Conexiones**. Right-click the Codex shortcut to select a profile for one launch.
 
 - **Nueva sesión → Nuevo agente** saves a name, optional model and project instructions. For instance, ask an API reviewer to check the HTTP contract and identify missing tests.
 - **Retomar Codex** opens the CLI session picker. **Explicar selección con Codex** lets you review selected text before sending it. Remove sensitive content first.
@@ -44,7 +44,7 @@ Install and authenticate the Codex CLI separately. Termy looks for `CODEX_HOME` 
 
 ## SSH and SFTP
 
-**SSH → Dispositivos** lists saved destinations and literal `Host` aliases in `~/.ssh/config`. Termy leaves that file unchanged. Add aliases from included files manually. Wildcard entries are skipped.
+**SSH → Dispositivos** lists saved destinations and literal `Host` aliases in `~/.ssh/config`. Llamp leaves that file unchanged. Add aliases from included files manually. Wildcard entries are skipped.
 
 1. Select **Nuevo dispositivo** and enter an alias, hostname or IP address. Leave user and port empty to use OpenSSH defaults.
 2. Use the star to pin a favorite. The folder button adds a shortcut under **Nueva sesión** for the current project. One device can have shortcuts in several projects.
@@ -59,12 +59,12 @@ Open **Conexiones** and choose **Actualizar detección** after installing a clie
 
 | Service | What you can do |
 | --- | --- |
-| [GitHub CLI](https://cli.github.com/) | Sign in, list repositories and view pull requests. Switching the active account also affects `gh` outside Termy. |
+| [GitHub CLI](https://cli.github.com/) | Sign in, list repositories and view pull requests. Switching the active account also affects `gh` outside Llamp. |
 | [GitLab CLI](https://docs.gitlab.com/cli/) | Sign in, check status and list repositories and merge requests. |
 | [Atlassian CLI](https://developer.atlassian.com/cloud/acli/guides/install-acli/) | Sign in through the browser and list up to 50 unfinished Jira issues assigned to you. |
 | Obsidian | Select a local vault, search paths among up to 10,000 Markdown files and open a note in Obsidian. Disconnecting leaves the files intact. |
 
-Termy also detects installed Claude, Gemini, OpenCode and Copilot executables. Detection alone does not establish an authenticated account.
+Llamp also detects installed Claude, Gemini, OpenCode and Copilot executables. Detection alone does not establish an authenticated account.
 
 ## Shortcuts
 
@@ -83,9 +83,9 @@ On macOS, use Cmd in place of Ctrl + Shift. Prompt integration works with local 
 
 ## Local data
 
-Projects, instructions, aliases and preferences live in application local storage. History and workflows use `commands.sqlite3` in the app data directory for `io.github.daespasa.termy`. Termy does not encrypt these stores. Avoid secrets in commands, agent instructions and workflows. SSH authentication stays with OpenSSH.
+Projects, instructions, aliases and preferences live in application local storage. History and workflows use `commands.sqlite3` in the app data directory for `io.github.daespasa.termy`. Llamp does not encrypt these stores. Avoid secrets in commands, agent instructions and workflows. SSH authentication stays with OpenSSH.
 
-Prefix a command with a space to exclude it from Termy's history. Use **Borrar historial del proyecto** to clear that project's history. Your shell and external services maintain independent records.
+Prefix a command with a space to exclude it from Llamp's history. Use **Borrar historial del proyecto** to clear that project's history. Your shell and external services maintain independent records.
 
 ## Troubleshooting
 
@@ -93,7 +93,7 @@ Prefix a command with a space to exclude it from Termy's history. Use **Borrar h
 | --- | --- |
 | No device manager | Update to 1.1.0 and open **SSH → Dispositivos**. |
 | Missing profile or CLI | Check the tool is on the desktop app's PATH, then use **Actualizar detección**. |
-| Empty quota | Look for a recent limit reading in the selected Codex profile. Termy cannot infer a balance from token totals. |
+| Empty quota | Look for a recent limit reading in the selected Codex profile. Llamp cannot infer a balance from token totals. |
 | No suggestions | Try a local shell prompt. Full-screen programs and remote shells handle their own input. |
 
-[Report a reproducible issue](https://github.com/daespasa/termy/issues) with your OS, architecture, version and sanitized steps.
+[Report a reproducible issue](https://github.com/daespasa/llamp/issues) with your OS, architecture, version and sanitized steps.

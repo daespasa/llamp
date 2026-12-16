@@ -1,4 +1,4 @@
-# Developing Termy
+# Developing Llamp
 
 [Home](README.md) · **English** · [Español](CONTRIBUTING.es.md) · [User guide](docs/GUIDE.md)
 
@@ -7,8 +7,8 @@
 Install Node.js 22.12 or later, stable Rust and the [Tauri 2 prerequisites for your platform](https://v2.tauri.app/start/prerequisites/). Ubuntu builds need WebKitGTK 4.1 development files. The [Desktop workflow](.github/workflows/desktop.yml) lists the packages used on Ubuntu 24.04.
 
 ```sh
-git clone https://github.com/daespasa/termy.git
-cd termy
+git clone https://github.com/daespasa/llamp.git
+cd llamp
 npm ci
 npm run tauri dev
 ```
@@ -54,6 +54,8 @@ With the preview running, use `node tests/screenshots.cjs`. It generates four PN
 
 ## Packages and changes
 
-Run `npm run tauri build` for a local package. Maintainers can run [Desktop](https://github.com/daespasa/termy/actions/workflows/desktop.yml) manually with **bundle** to generate four platform artifacts. Publishing a release is a separate step.
+Run `npm run tauri build` for a local package. Maintainers can run [Desktop](https://github.com/daespasa/llamp/actions/workflows/desktop.yml) manually with **bundle** to generate four platform artifacts. Publishing a release is a separate step.
 
-For a bug report, include the app version, platform, architecture, expected behavior, actual result and minimal reproduction. For a pull request, explain the user-visible change, include test results and update both language versions. Discuss substantial changes in [Issues](https://github.com/daespasa/termy/issues) first. Check the [asset credits](public/assets/README.md) before changing bundled resources.
+For a bug report, include the app version, platform, architecture, expected behavior, actual result and minimal reproduction. For a pull request, explain the user-visible change, include test results and update both language versions. Discuss substantial changes in [Issues](https://github.com/daespasa/llamp/issues) first. Check the [asset credits](public/assets/README.md) before changing bundled resources.
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for commit messages, such as `fix(ssh): preserve the active session when moving tabs`.

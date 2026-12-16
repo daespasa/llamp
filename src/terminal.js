@@ -227,7 +227,7 @@ export function create(params, events) {
     )
       return;
     if (await isPermissionGranted())
-      sendNotification({ title: "Termy", body: msg });
+      sendNotification({ title: "Llamp", body: msg });
   }
   function attention() {
     if (Date.now() - lastAlert > 10000) {
