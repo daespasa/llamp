@@ -4,7 +4,7 @@
 
 [Instalación](#instalación) · [Proyectos](#proyectos) · [Codex](#codex) · [SSH y SFTP](#ssh-y-sftp) · [Conexiones](#conexiones) · [Atajos](#atajos) · [Datos locales](#datos-locales) · [Solución de problemas](#solución-de-problemas)
 
-Esta guía sigue la **1.1.0 beta 1**. La bienvenida y el gestor de dispositivos requieren la beta. Los párrafos marcados como **En desarrollo** describen cambios posteriores a esa versión.
+Esta guía corresponde a **Termy 1.1.0**.
 
 ## Instalación
 
@@ -12,11 +12,11 @@ Descarga [el instalador y el archivo SHA256SUMS de la misma versión](../README.
 
 | Sistema | Calcula SHA-256 en la carpeta de descarga | Instalación |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Termy-1.0.0-linux-amd64.deb` | `sudo apt install ./Termy-1.0.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Termy-1.0.0-macos-arm64.dmg` | Abre la imagen y arrastra Termy a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Termy-1.0.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Termy-1.1.0-linux-amd64.deb` | `sudo apt install ./Termy-1.1.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Termy-1.1.0-macos-arm64.dmg` | Abre la imagen y arrastra Termy a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Termy-1.1.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
 
-Para la beta, sustituye `1.0.0` por `1.1.0-beta.1`. Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. Las políticas del equipo pueden bloquear la instalación.
+Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. Las políticas del equipo pueden bloquear la instalación.
 
 ## Proyectos
 
@@ -29,7 +29,7 @@ En el primer inicio puedes escribir tu nombre o apodo, probar el tamaño del tex
 
 La paleta detecta scripts npm, pnpm y Composer, servicios de Docker Compose, objetivos de Make y tareas de Git, Rust y Python, entre otras. Las sugerencias se insertan para que puedas revisarlas. Los flujos guardados se ejecutan tras confirmar.
 
-**En desarrollo** · En **Proyectos**, pulsa el lápiz o haz clic derecho en el nombre de un proyecto. Puedes elegir un icono y un color, añadir una descripción y editar los agentes de ese proyecto. **Guardar** aplica los cambios sin cambiar la sesión activa. **Cancelar** descarta los cambios, incluidos los de los agentes.
+En **Proyectos**, pulsa el lápiz o haz clic derecho en el nombre de un proyecto. Puedes elegir un icono y un color, añadir una descripción y editar los agentes de ese proyecto. **Guardar** aplica los cambios sin cambiar la sesión activa. **Cancelar** descarta los cambios, incluidos los de los agentes.
 
 ![Edición de un proyecto y de sus agentes](images/project.png)
 
@@ -52,9 +52,9 @@ Termy detecta las entradas literales `Host` en `~/.ssh/config` y deja el archivo
 - Haz clic en el equipo para abrir SSH o usa **SFTP** para transferir archivos en una pestaña de terminal. El menú contextual y la paleta también ofrecen ambas opciones. El pie de la terminal muestra el destino. Termy no prueba conexiones en segundo plano ni las reabre al arrancar.
 - Se conservan los accesos de la versión 1.0. Los alias leídos de OpenSSH se pueden ocultar y recuperar desde **Mostrar alias ocultos**. Si quitas un acceso personalizado, se pierden sus ajustes locales.
 
-**En desarrollo** · Las sesiones SSH y SFTP se abren en **Dispositivos SSH**, incluso desde un acceso vinculado a un proyecto. Arrastra la pestaña o la fila a un proyecto, o haz clic derecho y elige **Mover sesión a…**. Puedes devolverla al grupo SSH sin reconectar. Esta organización afecta solo a la sesión actual.
+Las sesiones SSH y SFTP se abren en **Dispositivos SSH**, incluso desde un acceso vinculado a un proyecto. Arrastra la pestaña o la fila a un proyecto, o haz clic derecho y elige **Mover sesión a…**. Puedes devolverla al grupo SSH sin reconectar. Esta organización afecta solo a la sesión actual.
 
-**En desarrollo** · En **Editar dispositivo**, abre **Icono, color y características** para completar manualmente el sistema operativo, versión, características, etiquetas y fechas de alta y revisión. El buscador incluye esos campos y la descripción.
+En **Editar dispositivo**, abre **Icono, color y características** para completar manualmente el sistema operativo, versión, características, etiquetas y fechas de alta y revisión. El buscador incluye esos campos y la descripción.
 
 ## Conexiones
 
@@ -90,7 +90,7 @@ Los proyectos, instrucciones, alias y preferencias se guardan en el almacenamien
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| Falta el gestor de dispositivos | Comprueba que has instalado la beta. La estable 1.0 incluye accesos SSH básicos. |
+| Falta el gestor de dispositivos | Actualiza a 1.1.0 y abre **SSH → Dispositivos**. |
 | Falta un perfil o cliente | Comprueba que el programa está en el PATH de la aplicación de escritorio y pulsa **Actualizar detección**. |
 | El anillo de cuota está vacío | Comprueba si hay una lectura reciente de límites en el perfil elegido. El total de tokens no permite deducir el saldo. |
 | Faltan sugerencias | Prueba en el prompt de una terminal local. Las sesiones remotas y las aplicaciones a pantalla completa gestionan su propia entrada. |

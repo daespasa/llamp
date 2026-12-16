@@ -4,7 +4,7 @@
 
 [Installation](#installation) · [Projects](#projects) · [Codex](#codex) · [SSH and SFTP](#ssh-and-sftp) · [Connections](#connections) · [Shortcuts](#shortcuts) · [Local data](#local-data) · [Troubleshooting](#troubleshooting)
 
-This guide follows **1.1.0 beta 1**. The first-run assistant and device manager require the beta. Sections marked **Source preview** describe changes after that release. Menu labels match the Spanish interface.
+This guide covers **Termy 1.1.0**. Menu labels match the Spanish interface.
 
 ## Installation
 
@@ -12,11 +12,11 @@ Download [one installer and its matching SHA256SUMS](../README.md#download). Com
 
 | System | Calculate SHA-256 in the download folder | Install |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Termy-1.0.0-linux-amd64.deb` | `sudo apt install ./Termy-1.0.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Termy-1.0.0-macos-arm64.dmg` | Open the image and drag Termy to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Termy-1.0.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Termy-1.1.0-linux-amd64.deb` | `sudo apt install ./Termy-1.1.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Termy-1.1.0-macos-arm64.dmg` | Open the image and drag Termy to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Termy-1.1.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
 
-For the beta, replace `1.0.0` with `1.1.0-beta.1`. The Windows and macOS packages are unsigned and the macOS app is unnotarized. Installation may be blocked by local policy.
+The Windows and macOS packages are unsigned and the macOS app is unnotarized. Installation may be blocked by local policy.
 
 ## Projects
 
@@ -29,7 +29,7 @@ On first launch, set a local nickname, font size, cursor accent, Codex profile a
 
 By default, startup opens the last project. Search for **Restaurar proyectos abiertos al iniciar** to reopen all previously open projects. Quitting stops running sessions. Restoration creates fresh shells without replaying commands or reconnecting to hosts.
 
-**Source preview** · Right-click a project or click its pencil to edit its name, group, description, color, icon and agents together. **Guardar** applies the changes without switching sessions. **Cancelar** discards the draft.
+Right-click a project or click its pencil to edit its name, group, description, color, icon and agents together. **Guardar** applies the changes without switching sessions. **Cancelar** discards the draft.
 
 ![Editing a project and its agents](images/project.png)
 
@@ -51,7 +51,7 @@ Install and authenticate the Codex CLI separately. Termy looks for `CODEX_HOME` 
 3. Click the device for SSH or **SFTP** for an interactive file transfer session. Both use local OpenSSH clients. Check the destination in the status bar. Listing devices does not initiate connections.
 4. Edit or duplicate entries from the manager. Removing a saved entry deletes its local settings. **Mostrar alias ocultos** restores hidden aliases. Existing 1.0 shortcuts carry over.
 
-**Source preview** · Connections start under **Dispositivos SSH**. Drag a tab or session onto a project, or right-click **Mover sesión a…** to assign or detach it without reconnecting. This affects the current session only. In **Editar dispositivo**, expand **Icono, color y características** to record the OS, version, hardware, tags, date added and next review. These searchable fields are entered manually.
+Connections start under **Dispositivos SSH**. Drag a tab or session onto a project, or right-click **Mover sesión a…** to assign or detach it without reconnecting. This affects the current session only. In **Editar dispositivo**, expand **Icono, color y características** to record the OS, version, hardware, tags, date added and next review. These searchable fields are entered manually.
 
 ## Connections
 
@@ -91,7 +91,7 @@ Prefix a command with a space to exclude it from Termy's history. Use **Borrar h
 
 | Symptom | Check |
 | --- | --- |
-| No device manager | Confirm you installed the beta. Stable 1.0 has basic SSH shortcuts. |
+| No device manager | Update to 1.1.0 and open **SSH → Dispositivos**. |
 | Missing profile or CLI | Check the tool is on the desktop app's PATH, then use **Actualizar detección**. |
 | Empty quota | Look for a recent limit reading in the selected Codex profile. Termy cannot infer a balance from token totals. |
 | No suggestions | Try a local shell prompt. Full-screen programs and remote shells handle their own input. |

@@ -17,19 +17,19 @@ Deja el servidor local en un panel y ejecuta las pruebas en el otro. Cambia de r
 
 ![Termy con proyectos agrupados, pruebas de Rust a la izquierda y el servidor local de una API a la derecha](docs/images/workspace.png)
 
-*Versión en desarrollo con proyectos de ejemplo y salida de terminal simulada. Todas las capturas usan el mismo entorno de demostración.*
+*Termy 1.1.0 con proyectos de ejemplo y salida de terminal simulada. Todas las capturas usan el mismo entorno de demostración.*
 
 ## Descargas
 
-Elige **1.0.0** para el uso diario o **1.1.0 beta 1** para probar la bienvenida, la gestión de dispositivos y SFTP.
+Descarga **Termy 1.1.0 estable** para tu plataforma.
 
-| Plataforma | [Estable · 1.0.0](https://github.com/daespasa/termy/releases/tag/v1.0.0) | [Beta · 1.1.0-beta.1](https://github.com/daespasa/termy/releases/tag/v1.1.0-beta.1) |
-| --- | --- | --- |
-| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-linux-amd64.deb) | [Descargar .deb](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-linux-amd64.deb) |
-| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-macos-arm64.dmg) | [Descargar .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-macos-arm64.dmg) |
-| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-macos-x64.dmg) | [Descargar .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-windows-x64.exe) | [Descargar .exe](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-windows-x64.exe) |
-| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/termy/releases/download/v1.0.0/SHA256SUMS) | [SHA256SUMS](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/SHA256SUMS) |
+| Plataforma | [Estable · 1.1.0](https://github.com/daespasa/termy/releases/tag/v1.1.0) |
+| --- | --- |
+| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-macos-arm64.dmg) |
+| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-windows-x64.exe) |
+| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/termy/releases/download/v1.1.0/SHA256SUMS) |
 
 > **Antes de instalar** · Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. El sistema puede bloquear la instalación. [Comprueba el archivo y sigue las instrucciones de tu plataforma](docs/GUIDE.es.md#instalación).
 
@@ -44,15 +44,15 @@ Elige **1.0.0** para el uso diario o **1.1.0 beta 1** para probar la bienvenida,
 
 | [![Cuentas de Codex, anillos de cuota y agentes](docs/images/agents.png)](docs/images/agents.png) | [![Dispositivos SSH, favoritos y SFTP](docs/images/devices.png)](docs/images/devices.png) |
 | --- | --- |
-| **Codex** · Elige un perfil para una sesión, consulta la última lectura local de cuota y ejecuta un agente con instrucciones propias del proyecto. | **SSH y SFTP** · Abre un alias configurado o vincula un dispositivo a un proyecto. La beta incluye el gestor de dispositivos y SFTP. |
+| **Codex** · Elige un perfil para una sesión, consulta la última lectura local de cuota y ejecuta un agente con instrucciones propias del proyecto. | **SSH y SFTP** · Abre un alias configurado o vincula un dispositivo a un proyecto. Usa SFTP para transferir archivos. |
 
 - **Terminal** · Busca en la salida, copia bloques de comandos, visualiza imágenes en línea y abre el navegador en una ventana aparte.
 - **Automatización** · Descubre scripts y servicios, guarda secuencias de comandos y revísalas antes de ejecutarlas.
 - **Integraciones** · Usa los clientes locales de GitHub, GitLab y Jira o abre una nota de tu bóveda de Obsidian. Cada conexión es opcional.
 
-### En desarrollo
+### Personaliza tu espacio
 
-El código fuente también incluye [iconos, colores y descripciones por proyecto](docs/images/project.png), fichas detalladas de dispositivos y sesiones SSH independientes que puedes arrastrar a un proyecto. Estos cambios **aún no están en los instaladores anteriores**.
+[Edita el icono, el color, la descripción y los agentes de cada proyecto](docs/images/project.png). Las sesiones SSH se abren en su propio grupo. Arrástralas a un proyecto para organizarlas sin reconectar.
 
 ## Más información
 

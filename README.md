@@ -17,19 +17,19 @@ Keep a local server running in one pane and run tests in the other. Switch repos
 
 ![Termy with grouped projects, Rust tests on the left and a local API server on the right](docs/images/workspace.png)
 
-*Development build with sample projects and simulated terminal output. The screenshots below use the same demo workspace.*
+*Termy 1.1.0 with sample projects and simulated terminal output. The screenshots below use the same demo workspace.*
 
 ## Download
 
-Start with **1.0.0** for everyday use. Choose **1.1.0 beta 1** to try first-run setup, device management and SFTP.
+Download **Termy 1.1.0 stable** for your platform.
 
-| Platform | [Stable · 1.0.0](https://github.com/daespasa/termy/releases/tag/v1.0.0) | [Beta · 1.1.0-beta.1](https://github.com/daespasa/termy/releases/tag/v1.1.0-beta.1) |
-| --- | --- | --- |
-| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-linux-amd64.deb) | [Download .deb](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-linux-amd64.deb) |
-| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-macos-arm64.dmg) | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-macos-arm64.dmg) |
-| macOS · Intel | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-macos-x64.dmg) | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/termy/releases/download/v1.0.0/Termy-1.0.0-windows-x64.exe) | [Download .exe](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/Termy-1.1.0-beta.1-windows-x64.exe) |
-| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/termy/releases/download/v1.0.0/SHA256SUMS) | [SHA256SUMS](https://github.com/daespasa/termy/releases/download/v1.1.0-beta.1/SHA256SUMS) |
+| Platform | [Stable · 1.1.0](https://github.com/daespasa/termy/releases/tag/v1.1.0) |
+| --- | --- |
+| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-macos-arm64.dmg) |
+| macOS · Intel | [Download .dmg](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/termy/releases/download/v1.1.0/Termy-1.1.0-windows-x64.exe) |
+| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/termy/releases/download/v1.1.0/SHA256SUMS) |
 
 > **Before installing** · Windows and macOS packages are unsigned. The macOS app is also unnotarized. Your OS may block installation. [Check the file and follow the platform instructions](docs/GUIDE.md#installation).
 
@@ -44,15 +44,15 @@ Start with **1.0.0** for everyday use. Choose **1.1.0 beta 1** to try first-run 
 
 | [![Codex accounts, quota rings and agents](docs/images/agents.png)](docs/images/agents.png) | [![SSH devices, favorites and SFTP](docs/images/devices.png)](docs/images/devices.png) |
 | --- | --- |
-| **Codex** · Choose a profile for one session, check the most recent local quota reading and run a project agent with its own instructions. | **SSH and SFTP** · Open a configured alias or pin a device to a project. The device manager and SFTP are available in the beta. |
+| **Codex** · Choose a profile for one session, check the most recent local quota reading and run a project agent with its own instructions. | **SSH and SFTP** · Open a configured alias or pin a device to a project. Use SFTP to transfer files. |
 
 - **Terminal** · Search scrollback, copy command output, display inline images and open a separate browser window.
 - **Automation** · Discover scripts and services, save command sequences and review them before execution.
 - **Integrations** · Use the local GitHub, GitLab and Jira CLIs or open a note in an Obsidian vault. Each connection is optional.
 
-### In development
+### Make it yours
 
-The source tree also includes [project icons, colors and descriptions](docs/images/project.png), device metadata and independent SSH sessions you can drag into projects. These changes are **not included in either installer above**.
+[Edit each project's icon, color, description and agents](docs/images/project.png). SSH sessions open in a separate group. Drag them into a project without reconnecting.
 
 ## Learn more
 
