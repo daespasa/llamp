@@ -1,0 +1,9 @@
+if [[ -f ~/.bashrc ]]; then source ~/.bashrc; fi
+__termy_before() {
+    local rc=$?
+    printf '\033]133;D;%d\007' "$rc"
+    return "$rc"
+}
+PROMPT_COMMAND=(__termy_before "${PROMPT_COMMAND[@]}")
+PS1='\[\e]133;A\a\e[38;2;122;221;195m\]\W\[\e[0m\] ❯ \[\e]133;B\a\]'
+PS0=$'\e]133;C\a'"${PS0:-}"

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Termy</title>
+    <link rel="icon" href="/termy.svg" />
+  </head>
+  <body>
+    <header>
+      <nav id="tools"></nav>
+      <div id="tabs"></div>
+      <div id="drag" data-tauri-drag-region></div>
+      <div id="caption"></div>
+    </header>
+    <main>
+      <aside>
+        <div id="new"></div>
+        <input id="find" placeholder="Buscar sesiones…" aria-label="Buscar" />
+        <nav id="modes"></nav>
+        <section id="rows"></section>
+        <div id="quick"></div>
+        <footer></footer>
+      </aside>
+      <div id="space">
+        <div id="panes"></div>
+        <div id="status"></div>
+      </div>
+    </main>
+    <dialog></dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
