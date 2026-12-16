@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const BLOCK: usize = 16384;
 const LIMIT: usize = 1024 * 1024;
@@ -21,7 +22,7 @@ fn event(line: &[u8]) -> Option<Value> {
         return None;
     }
     let stamp = obj["timestamp"].as_str()?;
-    if stamp.len() > 40 || !stamp.contains('T') {
+    if stamp.len() > 40 || OffsetDateTime::parse(stamp, &Rfc3339).is_err() {
         return None;
     }
     let mut windows = Vec::new();
@@ -32,8 +33,8 @@ fn event(line: &[u8]) -> Option<Value> {
             w["used_percent"].as_f64(),
             w["resets_at"].as_u64(),
         ) {
-            if minutes > 0 && reset > 0 {
-                windows.push(json!([minutes, (100.0 - used).clamp(0.0, 100.0), reset]));
+            if minutes > 0 && reset > 0 && reset < 253402300800 && (0.0..=100.0).contains(&used) {
+                windows.push(json!([minutes, 100.0 - used, reset]));
             }
         }
     }
@@ -91,6 +92,18 @@ mod tests {
         assert!(event(ROW.replace("token_count", "message").as_bytes()).is_none());
     }
     #[test]
+    fn malformed_limits_are_unknown() {
+        for bad in ["-1", "101", "null", "true"] {
+            assert!(event(ROW.replace(":20,", &format!(":{bad},")).as_bytes()).is_none());
+        }
+        assert!(event(ROW.replace("2026-12-16", "invalid").as_bytes()).is_none());
+        assert!(event(
+            ROW.replace("\"primary\"", "\"limit_id\":\"other\",\"primary\"")
+                .as_bytes()
+        )
+        .is_none());
+    }
+    #[test]
     fn last_snapshot_wins() {
         let data = format!("{}\n{}", ROW, ROW.replace(":20,", ":34,"));
         assert_eq!(latest(Cursor::new(data)).unwrap().unwrap()[1][0][1], 66.0);
@@ -98,6 +111,11 @@ mod tests {
 }
 
 pub fn snapshot(root: &Path) -> Option<Value> {
+    if root.symlink_metadata().ok()?.is_symlink()
+        || root.join("sessions").symlink_metadata().ok()?.is_symlink()
+    {
+        return None;
+    }
     let mut dirs = vec![root.join("sessions")];
     let mut files = vec![];
     for _ in 0..4 {
@@ -124,5 +142,10 @@ pub fn snapshot(root: &Path) -> Option<Value> {
         .iter()
         .take(12)
         .filter_map(|(_, p)| read(p))
-        .max_by_key(|v| v[0].as_str().unwrap_or("").to_string())
+        .filter_map(|v| {
+            let stamp = OffsetDateTime::parse(v[0].as_str()?, &Rfc3339).ok()?;
+            (stamp <= OffsetDateTime::now_utc()).then_some((stamp, v))
+        })
+        .max_by_key(|(stamp, _)| *stamp)
+        .map(|(_, v)| v)
 }

@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use llamp::{commands, profiles, quota};
+use llamp::{commands, discovery, profiles, tools};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use profiles::program;
 use serde_json::{json, Value};
@@ -296,13 +296,29 @@ async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
                 return llamp::files::list(root, &parts);
             }
             "scan" => return Ok(profiles::scan()),
-            "quota" => {
-                return Ok(Value::Object(
-                    profiles::profiles()
-                        .into_iter()
-                        .map(|(key, path)| (key, quota::snapshot(&path).unwrap_or_default()))
-                        .collect(),
-                ))
+            "ai_tools" => {
+                let manual = serde_json::from_value(params["manual"].clone())
+                    .map_err(|_| "Herramientas no válidas")?;
+                return Ok(tools::detect(manual));
+            }
+            "executable" => {
+                return Ok(json!(tools::executable(Path::new(
+                    params["path"].as_str().unwrap_or("")
+                ))))
+            }
+            "agents_room" => return discovery::import(&discovery::catalog(), &params["existing"]),
+            "prepare_projects" => {
+                return window
+                    .state::<discovery::Search>()
+                    .prepare(&params["roots"])
+            }
+            "search_projects" | "search_status" | "cancel_search" => {
+                let search = window.state::<discovery::Search>();
+                let id = params["id"].as_u64().ok_or("Selección no válida")?;
+                if op == "search_projects" {
+                    return search.scan(id, &params["existing"]);
+                }
+                return Ok(search.status(id, op == "cancel_search"));
             }
             "notes" => {
                 let root = PathBuf::from(params["folder"].as_str().unwrap_or(""));
@@ -403,6 +419,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(Sessions::default())
+        .manage(discovery::Search::default())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             fs::create_dir_all(&dir)?;

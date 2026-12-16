@@ -45,6 +45,7 @@ npm install --no-save --package-lock=false playwright@1.66.0
 npx playwright install chromium
 node tests/desktop.cjs
 node tests/files.cjs
+node tests/discovery.cjs
 ```
 
 The browser tests substitute a simulated native bridge. For native changes, also test the affected platform with a temporary profile. Report which platforms you tested and which operations were simulated.

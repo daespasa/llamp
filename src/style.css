@@ -989,3 +989,52 @@ dialog.devices > .line button {
 #rows button:has(.unread) small {
   color: #f8bd70;
 }
+.project-results,
+.tool-list {
+  max-height: 48vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.project-results label {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 7px;
+  margin: 0;
+  border-bottom: 1px solid #ffffff14;
+  cursor: pointer;
+}
+.project-results input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--mint);
+}
+.project-results small,
+.tool-list small,
+.tool-list span {
+  display: block;
+  color: #b9bbc4;
+  font-size: 12px;
+}
+.project-results strong,
+.tool-list strong {
+  color: #e9eaef;
+  font-weight: 550;
+}
+.project-results progress {
+  width: 100%;
+  accent-color: var(--mint);
+}
+dialog .actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tool-list h3 {
+  border-top: 1px solid #ffffff14;
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.quota-windows {
+  display: contents;
+}

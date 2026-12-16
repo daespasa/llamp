@@ -1,3 +1,4 @@
+import { projectDiscovery, aiSettings, showWindows } from "./discovery";
 import { files } from "./files";
 import { moveControls } from "./session-move";
 import { deviceColor, deviceIcon } from "./projects";
@@ -69,7 +70,35 @@ const fleet = devices({
   scan,
   project,
 });
+const discover = projectDiscovery(cfg, save, () => {
+  mode = 1;
+  $("#find").value = "";
+  render();
+});
+async function refreshTools() {
+  const manual = cfg.localTools || [];
+  const tools = await query("ai_tools", { manual });
+  if (manual === cfg.localTools || !cfg.localTools) {
+    quotas = Object.fromEntries(
+      tools
+        .filter((tool) => tool.name === "Codex")
+        .flatMap((tool) => tool.readings)
+        .filter((r) => r.provider === "OpenAI")
+        .map((r) => [r.profile, r.sample]),
+    );
+  }
+  return tools;
+}
+function toolSettings() {
+  return aiSettings(cfg, save, refreshTools);
+}
 function preferences(first = false) {
+  const links = line(btn("Herramientas de IA", "settings", toolSettings));
+  if (first) {
+    links.prepend(btn("Buscar proyectos", "edit-find", discover.search));
+    if (info.agentsRoom)
+      links.append(btn("Agents Room", "folder", discover.importRoom));
+  }
   profile(
     cfg,
     info,
@@ -85,6 +114,7 @@ function preferences(first = false) {
       render();
     },
     first,
+    links,
   );
 }
 const { connect, vault } = connections({
@@ -401,9 +431,16 @@ function sessionMenu(direct = false) {
       color(key),
     );
     if (key === account) b.className = "chosen";
-    const limits = quotas[key]?.[1] || [];
-    for (const v of limits) b.append(ring(key, v));
+    const [stamp, limits] = quotas[key] || [null, []];
+    const windows = el("span", "quota-windows");
+    b.append(windows);
     dlg.append(b);
+    showWindows(windows, limits, (v) => {
+      const indicator = ring(key, v);
+      indicator.title =
+        "Muestra " + new Date(stamp).toLocaleString() + " · " + indicator.title;
+      return indicator;
+    });
   }
   if (direct) return;
   dlg.append(
@@ -575,7 +612,15 @@ function render() {
       s.move?.bind(b);
       add(p?.name || "Dispositivos SSH", title, b);
     }
-  if (mode === 1)
+  if (mode === 1) {
+    rows.append(
+      btn("Buscar proyectos", "edit-find", discover.search),
+      btn("Añadir proyecto", "folder-new", addProject),
+    );
+    if (info.agentsRoom)
+      rows.append(
+        btn("Importar de Agents Room", "folder", discover.importRoom),
+      );
     for (const p of cfg.projects) {
       const b = line(
         projectButton(
@@ -588,6 +633,7 @@ function render() {
       b.classList.toggle("active", p === project());
       add(p.group, p.name + " " + (p.subtitle || ""), b);
     }
+  }
   if (mode === 2) {
     fleet.sidebar(add);
     rows.append(
@@ -813,6 +859,8 @@ async function commands() {
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
     ["Perfil y preferencias", "profile", () => preferences()],
     ["Añadir proyecto", "folder-new", addProject],
+    ["Buscar proyectos", "edit-find", discover.search],
+    ["Ajustes · Herramientas de IA", "settings", toolSettings],
     ["Nuevo flujo de trabajo", "workflow", () => flow()],
     ["Historial del proyecto", "document-open-recent", history, "Ctrl R"],
     ["Bloques de terminal", "blocks", blocks, "Ctrl ⇧ E"],
@@ -1016,11 +1064,8 @@ async function boot() {
   }
   launch({ cwd: selected });
   if (!saved) preferences(true);
-  async function refresh() {
-    quotas = await query("quota");
-  }
-  refresh().catch(() => {});
-  setInterval(() => refresh().catch(() => {}), 120000);
+  refreshTools().catch(() => {});
+  setInterval(() => refreshTools().catch(() => {}), 120000);
   setInterval(states, 3000);
 }
 boot().catch(fail);
