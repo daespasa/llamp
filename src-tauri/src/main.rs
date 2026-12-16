@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
-use profiles::{alias, program};
+use profiles::program;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -92,7 +92,12 @@ fn launch(kind: &str, args: &Value, base: &Path) -> Result<CommandBuilder, Strin
             ]);
             c
         }
-        "ssh" if alias(get("alias")) => command("ssh", &[get("alias")])?,
+        "ssh" | "sftp" => {
+            let args = termy::remote::destination(kind, get("alias"), get("user"), get("port"))?;
+            let mut c = command(kind, &[])?;
+            c.args(args);
+            c
+        }
         "github-login" => command("gh", &["auth", "login", "--web"])?,
         "github-status" => command("gh", &["auth", "status"])?,
         "github-switch" => command("gh", &["auth", "switch"])?,

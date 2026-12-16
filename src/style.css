@@ -503,3 +503,171 @@ hr {
     animation: none !important;
   }
 }
+footer button:last-child {
+  flex: 0 1 auto;
+  max-width: 48%;
+}
+footer button:last-child .icon {
+  background-color: var(--mint);
+}
+dialog.preferences,
+dialog.devices {
+  padding: 21px;
+}
+dialog.preferences h2,
+dialog.devices h2 {
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 18px;
+}
+.preferences h2 img {
+  width: 32px;
+  height: 32px;
+}
+dialog.preferences p,
+dialog.devices p {
+  margin: 8px 0;
+}
+.sample,
+.destination {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  height: 56px;
+  margin: 16px 0 4px;
+  border-radius: 9px;
+  background: #08090b;
+  font:
+    14px Jet,
+    monospace;
+}
+.sample .ellipsis {
+  flex: 0 1 auto;
+  color: var(--mint);
+  white-space: pre;
+}
+.sample i {
+  width: 2px;
+  height: 1.15em;
+  background: var(--mint);
+}
+.preferences-form,
+.device-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+}
+.wide {
+  grid-column: 1/-1;
+}
+.setting :is(input, select) {
+  margin-top: 7px;
+  display: block;
+  height: 37px;
+  font-size: 13px;
+  color: white;
+}
+.setting select {
+  cursor: pointer;
+}
+dialog.preferences .actions,
+dialog .device-form .actions {
+  margin-top: 18px;
+}
+dialog .actions button {
+  padding: 8px 14px;
+}
+.destination {
+  margin-top: 10px;
+  height: auto;
+  min-height: 42px;
+  padding: 10px 12px;
+  color: var(--mint);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.device-form .actions button:first-child:not(:nth-last-child(2)) {
+  margin-right: auto;
+}
+dialog .warning {
+  color: #ffada2;
+}
+dialog.devices {
+  width: min(640px, 92vw);
+}
+dialog.devices > .line button {
+  flex: none;
+}
+.devices .device-list {
+  margin: 14px 0;
+  max-height: 49vh;
+  overflow: auto;
+}
+.device-list .line {
+  border-bottom: 1px solid var(--edge);
+  padding: 3px 0;
+}
+.device-list .line:last-child {
+  border: 0;
+}
+.device-list .line button {
+  min-width: 32px;
+}
+.device-list .line button:nth-child(3) {
+  font: 12px Jet;
+  color: var(--muted);
+}
+.device-row {
+  padding: 0;
+  gap: 0;
+}
+.device-row button:first-child,
+#rows > .line:not(.entry) button:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.device-row button:last-child {
+  opacity: 0.55;
+}
+.device-row:hover button:last-child,
+.device-row button:focus-visible {
+  opacity: 1;
+}
+#rows > .dim {
+  margin: 12px 9px;
+  line-height: 1.55;
+}
+@media (max-height: 610px) {
+  dialog.preferences,
+  dialog.devices {
+    max-height: 96vh;
+    padding: 14px 18px;
+  }
+  .preferences .sample {
+    height: 42px;
+    margin: 6px 0;
+  }
+  .preferences label.setting {
+    margin-top: 6px;
+  }
+}
+.prompt-mark {
+  width: 0.44em;
+  height: 0.44em;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sample i {
+    animation: blink 1.25s steps(2, end) infinite;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0.25;
+    }
+  }
+}

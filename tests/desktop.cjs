@@ -48,14 +48,128 @@ const { chromium } = require("playwright"),
     const click = (s) =>
         p.getByRole("button", { name: s, exact: true }).first().click(),
       esc = () => p.keyboard.press("Escape");
+    const dialog = p.locator("dialog");
+    const field = (name) => dialog.getByLabel(name, { exact: true });
+    const config = () =>
+      p.evaluate(() => JSON.parse(localStorage.getItem("termy-v1")));
+    const shot = async (label) => {
+      if (!process.env.SHOTS) return;
+      await p.waitForTimeout(200);
+      await p.screenshot({ path: process.env.SHOTS + "/" + label + ".png" });
+    };
+    await field("Nombre o apodo").fill("Alex");
+    await field("Texto de terminal").selectOption("17");
+    await field("Color de acento").selectOption("Cielo");
+    await field("Perfil de Codex").selectOption("codex-demo");
+    await field("Al iniciar").selectOption("all");
+    for (const [width, height] of [
+      [840, 510],
+      [1440, 900],
+      [1100, 680],
+    ]) {
+      await p.setViewportSize({ width, height });
+      await shot("welcome" + width);
+      assert(
+        await dialog.evaluate(
+          (d) =>
+            d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight,
+        ),
+      );
+    }
+    await click("Empezar");
+    await p.reload();
+    await click("Alex");
+    assert.equal(await field("Texto de terminal").inputValue(), "17");
+    assert.equal(await field("Perfil de Codex").inputValue(), "codex-demo");
+    assert.equal(await field("Al iniciar").inputValue(), "all");
+    assert.equal(await field("Color de acento").inputValue(), "Cielo");
+    await field("Nombre o apodo").fill("Sin guardar");
+    await esc();
+    assert.equal((await config()).name, "Alex");
+    await p.evaluate(() => localStorage.clear());
+    await p.reload();
+    await field("Nombre o apodo").fill("Temporal");
+    await esc();
+    await p.reload();
+    await click("Perfil");
+    assert.equal(await field("Nombre o apodo").inputValue(), "");
+    await click("Cancelar");
+    await p.evaluate(() => localStorage.clear());
+    await p.reload();
+    await click("Saltar");
+    await p.reload();
+    await click("Perfil");
+    await click("Cancelar");
     await click("SSH");
-    await click("Gestionar alias");
-    await p.locator("dialog input").fill("-oBad");
+    await click("Nuevo dispositivo");
+    await field("Alias SSH o dirección").fill("-oBad");
     await click("Guardar acceso");
     await p.waitForSelector(".warning");
-    await p.locator("dialog input").fill("demo");
+    await field("Alias SSH o dirección").fill("demo");
+    await field("Puerto").fill("65536");
+    await click("Guardar acceso");
+    await dialog.getByText(/65535/).waitFor();
+    await field("Puerto").fill("2222");
+    await field("Usuario SSH").fill("dev");
+    await field("Grupo").fill("Casa");
+    await field("Nombre").fill("Archivos");
+    await field("Tipo").selectOption("NAS");
+    await shot("edit");
+    await click("Guardar acceso");
+    await click("Fijar Archivos");
+    await click("Vincular Archivos a Inicio");
+    await shot("devices");
+    await esc();
+    await click("Nueva sesión");
+    await dialog.getByText("Dispositivos del proyecto").waitFor();
+    await dialog
+      .getByRole("button", { name: "Archivos", exact: true })
+      .waitFor();
+    await esc();
+    await click("Dispositivos");
+
+    await click("Duplicar Archivos");
+    await click("Guardar acceso");
+    await dialog.getByText(/Ya existe/).waitFor();
+    await field("Usuario SSH").fill("ops");
+    await click("Guardar acceso");
+    await click("Quitar Archivos (copia)");
+    await click("Eliminar");
+    await click("Quitar stage");
+    await click("Ocultar");
+    assert.deepEqual((await config()).hiddenHosts, ["stage"]);
+    await click("Mostrar alias ocultos");
+    await field("Buscar dispositivos").fill("casa");
+    await dialog.getByRole("button", { name: "SFTP", exact: true }).click();
+    await p.waitForFunction(() =>
+      starts.some(
+        (s) =>
+          s.kind === "sftp" &&
+          s.user === "dev" &&
+          s.alias === "demo" &&
+          s.port === "2222",
+      ),
+    );
+    await click("SSH");
+    await p
+      .locator("#rows")
+      .getByRole("button", { name: "Archivos", exact: true })
+      .click({ button: "right" });
+    await dialog.getByText("Desvincular de Inicio").waitFor();
+    await esc();
+    await click("Editar Archivos");
+    await field("Nombre").fill("demo");
     await click("Guardar acceso");
     await esc();
+    await p
+      .locator("#rows")
+      .getByRole("button", { name: "demo", exact: true })
+      .click();
+    await p.waitForFunction(() =>
+      starts.some(
+        (s) => s.kind === "ssh" && s.alias === "demo" && s.port === "2222",
+      ),
+    );
     await click("Añadir carpeta");
     await p.getByLabel("Grupo").fill("Test");
     await click("Guardar");
@@ -69,11 +183,20 @@ const { chromium } = require("playwright"),
     await click("Restaurar proyectos abiertos al iniciar");
     await p.reload();
     await click("SSH");
-    await p.getByText("demo", { exact: true }).waitFor();
-    await p.getByText("stage", { exact: true }).waitFor();
+    await p
+      .locator("#rows")
+      .getByRole("button", { name: "demo", exact: true })
+      .waitFor();
+    await p
+      .locator("#rows")
+      .getByRole("button", { name: "stage", exact: true })
+      .waitFor();
     await p.waitForFunction(
       () => starts.length === 2 && starts.every((s) => s.kind === "shell"),
     );
+    assert.equal((await config()).devices[0].pin, true);
+    assert.deepEqual((await config()).devices[0].projects, ["/mock"]);
+    assert(await p.evaluate(() => starts.every((s) => s.kind === "shell")));
     await click("Proyectos");
     await p.getByText("Test", { exact: true }).waitFor();
     await click("Codex · Clic derecho para elegir cuenta");
@@ -88,14 +211,24 @@ const { chromium } = require("playwright"),
     await click("Conexiones · GitHub, GitLab, Jira y Obsidian");
     for (const x of ["sample", "example", "acli disponible"])
       await p.locator("dialog").getByText(x, { exact: false }).waitFor();
-    assert.deepEqual(errors, [
-      "Introduce un alias de SSH o un host, sin opciones ni contraseñas.",
-    ]);
+    await esc();
+    const previous = await config();
+    delete previous.devices;
+    previous.hosts = ["existing"];
+    await p.evaluate(
+      (v) => localStorage.setItem("termy-v1", JSON.stringify(v)),
+      previous,
+    );
+    await p.reload();
+    await click("SSH");
+    await p.getByRole("button", { name: "existing", exact: true }).waitFor();
+    assert.equal((await config()).devices[0].host, "existing");
+    assert.deepEqual(errors, []);
     console.log("PASS");
   } finally {
     await b.close();
   }
 })().catch((e) => {
-  console.error(e.message.slice(0, 400));
+  console.error(e.stack.slice(0, 600));
   process.exit(1);
 });

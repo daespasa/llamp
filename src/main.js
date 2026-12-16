@@ -1,3 +1,5 @@
+import { profile, accent } from "./profile";
+import { devices } from "./devices";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, confirm } from "@tauri-apps/plugin-dialog";
 import { requestPermission } from "@tauri-apps/plugin-notification";
@@ -22,7 +24,8 @@ import "./style.css";
 const win = getCurrentWindow(),
   sessions = [],
   modes = ["Sesiones", "Proyectos", "SSH"];
-const cfg = JSON.parse(localStorage.getItem("termy-v1") || "null") || {
+const saved = localStorage.getItem("termy-v1");
+const cfg = JSON.parse(saved || "null") || {
   projects: [],
   hosts: [],
   account: "codex",
@@ -50,7 +53,35 @@ const scan = async () => {
   if (!info.codex.some((c) => c.key === cfg.account)) cfg.account = "codex";
   account = cfg.account;
 };
-const { connect, servers, vault } = connections({
+const fleet = devices({
+  cfg,
+  save,
+  info: () => info,
+  render,
+  launch,
+  scan,
+  project,
+});
+function preferences(first = false) {
+  profile(
+    cfg,
+    info,
+    () => {
+      account = cfg.account;
+      save();
+      document.documentElement.style.setProperty("--mint", accent(cfg));
+      for (const s of sessions) {
+        s.t.options.fontSize = cfg.font;
+        s.t.options.theme = { ...s.t.options.theme, cursor: accent(cfg) };
+      }
+      fit();
+      render();
+    },
+    first,
+  );
+}
+const { connect, vault } = connections({
+  servers: fleet.manager,
   cfg,
   save,
   launch,
@@ -91,6 +122,7 @@ function launch(params = {}) {
     events,
   );
   s.t.options.fontSize = cfg.font;
+  s.t.options.theme = { ...s.t.options.theme, cursor: accent(cfg) };
   sessions.push(s);
   $("#panes").append(s.node);
   other = null;
@@ -194,6 +226,7 @@ function editProject(p = project(), fresh = false) {
       );
     if (await ask("¿Quitar de la lista? Se conservarán los archivos.")) {
       cfg.projects.splice(cfg.projects.indexOf(p), 1);
+      fleet.forget(p.path);
       save();
       render();
     }
@@ -338,6 +371,7 @@ function sessionMenu(direct = false) {
     ),
   );
   dlg.append(btn("Nuevo agente", "list-add", () => editAgent()));
+  fleet.projectMenu();
 }
 function context(s, e) {
   const selected = s.t.getSelection();
@@ -348,6 +382,15 @@ function context(s, e) {
       bottom: e.clientY,
     }),
   });
+  if (s.params.destination)
+    dlg.append(
+      item(
+        "Abrir otra conexión",
+        "view-refresh",
+        () => launch({ ...s.params }),
+        s.params.destination,
+      ),
+    );
   if (selected)
     dlg.append(
       item("Copiar", "edit-copy", () => copy(selected)),
@@ -417,7 +460,7 @@ function render() {
     }),
   );
   $("#find").placeholder =
-    "Buscar " + ["sesiones", "proyectos", "servidores"][mode] + "…";
+    "Buscar " + ["sesiones", "proyectos", "dispositivos"][mode] + "…";
   const rows = $("#rows"),
     y = rows.scrollTop,
     q = $("#find").value.toLowerCase();
@@ -461,15 +504,23 @@ function render() {
       add(p.group, p.name, b);
     }
   if (mode === 2) {
-    for (const host of new Set([...cfg.hosts, ...info.ssh]))
-      add(
-        "Servidores",
-        host,
-        btn(host, "utilities-terminal", () =>
-          launch({ kind: "ssh", alias: host, title: host }),
+    fleet.sidebar(add);
+    rows.append(
+      line(
+        btn("Dispositivos", "settings", fleet.manager),
+        tool("Nuevo dispositivo", "list-add", () => fleet.edit()),
+      ),
+    );
+    if (!group.size)
+      rows.append(
+        el(
+          "p",
+          "dim",
+          q
+            ? "Sin coincidencias"
+            : "Añade un equipo para conectarte por SSH o SFTP.",
         ),
       );
-    rows.append(btn("Gestionar alias", "list-add", servers));
   }
   for (const [name, items] of group) rows.append(el("h3", "", name), ...items);
   if (!group.size && mode !== 2)
@@ -503,9 +554,19 @@ function render() {
       },
       String(cfg.projects.length),
     ),
+    btn(cfg.name || "Perfil", "profile", () => preferences()),
   );
   $("#status").replaceChildren(
-    el("span", "ellipsis", active?.params.cwd || project().path),
+    active?.params.destination
+      ? el(
+          "span",
+          "ellipsis live",
+          active.params.kind.toUpperCase() +
+            " · " +
+            active.params.destination +
+            (active.done ? " · Finalizada" : ""),
+        )
+      : el("span", "ellipsis", active?.params.cwd || project().path),
     btn("Bloques", "blocks", blocks),
     btn("Comandos", "command", commands, "Ctrl P"),
   );
@@ -662,7 +723,7 @@ async function commands() {
   const entries = [
     ["Nueva terminal", "utilities-terminal", () => launch(), "Ctrl ⇧ T"],
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
-    ["Servidores SSH", "utilities-terminal", servers],
+    ["Perfil y preferencias", "profile", () => preferences()],
     ["Añadir proyecto", "folder-new", addProject],
     ["Nuevo flujo de trabajo", "workflow", () => flow()],
     ["Historial del proyecto", "document-open-recent", history, "Ctrl R"],
@@ -703,6 +764,7 @@ async function commands() {
       "Agente",
     ]),
     ...cfg.projects.map((p) => [p.name, "folder", () => choose(p), p.group]),
+    ...fleet.commands(),
     ...tasks.map((task) => [
       task,
       "utilities-terminal",
@@ -786,6 +848,7 @@ async function boot() {
     });
     save();
   }
+  document.documentElement.style.setProperty("--mint", accent(cfg));
   events.windows = info.os === "windows";
   $("#tools").append(
     tool("Barra lateral", "sidebar-show", side),
@@ -824,7 +887,8 @@ async function boot() {
   );
   $("#find").oninput = render;
   $("#find").onkeydown = (e) => {
-    if (e.key === "Enter") $("#rows button")?.click();
+    if (e.key === "Enter")
+      $("#rows .entry button, #rows button.entry")?.click();
     if (e.key === "Escape") active.focus();
   };
   document.addEventListener("keydown", (e) => {
@@ -843,6 +907,7 @@ async function boot() {
     }
   }
   launch({ cwd: selected });
+  if (!saved) preferences(true);
   async function refresh() {
     quotas = await query("quota");
   }

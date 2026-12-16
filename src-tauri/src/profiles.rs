@@ -179,7 +179,8 @@ pub fn scan() -> Value {
         .unwrap_or(config.join("glab-cli"));
     let mut tools = BTreeMap::new();
     for tool in [
-        "gh", "glab", "acli", "ssh", "codex", "claude", "gemini", "opencode", "copilot", "git",
+        "gh", "glab", "acli", "ssh", "sftp", "codex", "claude", "gemini", "opencode", "copilot",
+        "git",
     ] {
         tools.insert(tool, program(tool).is_some());
     }

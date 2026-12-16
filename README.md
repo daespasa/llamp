@@ -8,7 +8,7 @@ Terminal de escritorio por proyectos para Linux, macOS y Windows. Usa Rust y Tau
 
 | Equipo | Paquete | Pasos |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `.deb` | Desde la carpeta de descarga, ejecuta `sudo apt install ./Termy-1.0.0-linux-amd64.deb`. Necesita WebKitGTK 4.1 y Bash. |
+| Ubuntu 24.04 x64 | `.deb` | Desde la carpeta de descarga, ejecuta `sudo apt install ./Termy-1.1.0-linux-amd64.deb`. Necesita WebKitGTK 4.1 y Bash. |
 | macOS con Apple Silicon | `macos-arm64.dmg` | Abre la imagen y arrastra Termy a Aplicaciones. |
 | macOS con Intel | `macos-x64.dmg` | Usa el paquete x64 y arrastra Termy a Aplicaciones. |
 | Windows 10/11 x64 | `.exe` | Ejecuta el instalador. Usa PowerShell y WebView2. |
@@ -17,16 +17,26 @@ Los instaladores de Windows y macOS carecen de firma de editor verificado. La ap
 
 ## Primeros pasos
 
+En el primer inicio puedes escribir tu nombre o apodo, probar el tamaño del texto y el color del cursor, elegir un perfil de Codex y decidir qué proyectos reabrir. **Saltar** o **Esc** conserva los valores iniciales. La bienvenida se muestra una sola vez en instalaciones nuevas. Para cambiar los ajustes, pulsa tu nombre o **Perfil** en el pie de la barra lateral, o busca **Perfil y preferencias** con Ctrl P. Tu apodo es local e independiente del usuario de SSH y de tus cuentas.
+
 1. Termy abre una terminal en tu carpeta personal. Usa **Añadir carpeta** para elegir un repositorio, ponerle nombre y asignarle un grupo.
 2. En **Nueva sesión** puedes elegir una terminal, abrir Codex o crear un agente con modelo e instrucciones para ese proyecto.
 3. En **Conexiones** puedes elegir el perfil de Codex predeterminado. Para elegir una cuenta solo una vez, haz clic derecho en el icono de Codex.
 4. Abre la paleta y busca **Restaurar proyectos abiertos al iniciar** si quieres volver a todas las carpetas. Por defecto se abre la última. Se crea una terminal nueva por proyecto. Al cerrar la aplicación se detienen las sesiones, sin repetir órdenes ni volver a conectar servidores.
 
+## Dispositivos
+
+- En **SSH → Dispositivos** puedes añadir, editar, duplicar o quitar servidores, ordenadores, NAS y otros equipos con acceso SSH. Puedes buscar por nombre, grupo, tipo o dirección. La estrella coloca un acceso en Favoritos.
+- Usa un alias de OpenSSH, un nombre de host o una dirección IP. Deja el usuario y el puerto en blanco para utilizar los valores de OpenSSH. Termy usa los clientes locales `ssh` y `sftp` y no almacena contraseñas ni claves.
+- El botón de carpeta vincula el equipo al proyecto activo. Al volver a ese proyecto, abre **Nueva sesión** para ver sus accesos. Puedes vincular un equipo a varios proyectos.
+- Haz clic en el equipo para abrir SSH o usa **SFTP** para transferir archivos en una pestaña de terminal. El menú contextual y la paleta también ofrecen ambas opciones. El pie de la terminal muestra el destino. Termy no prueba conexiones en segundo plano ni las reabre al arrancar.
+- Se conservan los accesos de la versión 1.0. Los alias leídos de OpenSSH se pueden ocultar y recuperar desde **Mostrar alias ocultos**. Si quitas un acceso personalizado, se pierden sus ajustes locales.
+
 ## Conexiones opcionales
 
 | Proveedor | Cómo funciona |
 | --- | --- |
-| SSH | Detecta entradas literales `Host` en `~/.ssh/config`. En **SSH → Gestionar alias** puedes añadir un alias o nombre de host. El usuario, puerto, clave y demás opciones los gestiona OpenSSH. Termy no modifica el archivo ni enumera patrones o ficheros incluidos. |
+| SSH | Detecta entradas literales `Host` en `~/.ssh/config`. Puedes indicar usuario y puerto por acceso. Termy no modifica el archivo ni enumera patrones o ficheros incluidos. |
 | Codex | Usa el CLI local, `CODEX_HOME` o `~/.codex`, carpetas `~/.codex-*` con configuración y lanzadores `codex-*` de `~/bin` y `~/.local/bin`. Los indicadores de cuota restante usan los últimos eventos disponibles en los registros de Codex. Pueden faltar o estar desactualizados. |
 | GitHub | [GitHub CLI](https://cli.github.com/) permite iniciar sesión, comprobar el estado, consultar repositorios y ver pull requests. Cambiar la cuenta activa afecta también al uso de gh fuera de Termy. |
 | GitLab | [GitLab CLI](https://docs.gitlab.com/cli/) permite iniciar sesión, comprobar el estado y consultar repositorios y merge requests. |

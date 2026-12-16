@@ -1,17 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  modal,
-  item,
-  btn,
-  tool,
-  el,
-  line,
-  field,
-  actions,
-  dlg,
-  fail,
-  palette,
-} from "./ui";
+import { modal, item, btn, el, line, dlg, fail, palette } from "./ui";
 import { query } from "./terminal";
 export function connections(app) {
   const { cfg, save, launch, scan } = app;
@@ -139,7 +127,7 @@ export function connections(app) {
         vault,
         cfg.vault ? "Conectado" : "Elegir bóveda",
       ),
-      item("Servidores SSH", "utilities-terminal", servers),
+      item("Dispositivos y servidores SSH", "utilities-terminal", app.servers),
       btn("Actualizar detección", "view-refresh", async () => {
         await scan();
         connect();
@@ -180,47 +168,5 @@ export function connections(app) {
         .slice(0, 100),
     ]);
   }
-  function servers() {
-    const hosts = [...new Set([...cfg.hosts, ...app.info().ssh])];
-    modal("Servidores SSH");
-    dlg.append(
-      el(
-        "p",
-        "",
-        "Alias de ~/.ssh/config y accesos guardados. Se usa el cliente SSH de tu equipo.",
-      ),
-    );
-    for (const alias of hosts) {
-      const row = line(
-        item(
-          alias,
-          "utilities-terminal",
-          () => launch({ kind: "ssh", alias, title: alias }),
-          cfg.hosts.includes(alias) ? "Guardado" : "OpenSSH",
-        ),
-      );
-      if (cfg.hosts.includes(alias))
-        row.append(
-          tool("Quitar", "user-trash", () => {
-            cfg.hosts = cfg.hosts.filter((h) => h !== alias);
-            save();
-            servers();
-          }),
-        );
-      dlg.append(row);
-    }
-    const alias = field("Añadir un alias o nombre de host");
-    alias.placeholder = "mi-servidor";
-    actions("Guardar acceso", () => {
-      const v = alias.value.trim();
-      if (!/^[a-zA-Z0-9_.][a-zA-Z0-9_.-]{0,249}$/.test(v))
-        return fail(
-          "Introduce un alias de SSH o un host, sin opciones ni contraseñas.",
-        );
-      if (!cfg.hosts.includes(v)) cfg.hosts.push(v);
-      save();
-      servers();
-    });
-  }
-  return { connect, servers, vault };
+  return { connect, vault };
 }
