@@ -47,6 +47,26 @@ fn command(name: &str, args: &[&str]) -> Result<CommandBuilder, String> {
     let path = program(name).ok_or_else(|| {
         format!("No se encontró {name} en PATH. Instálalo y vuelve a abrir Termy.")
     })?;
+    // ConPTY needs an executable. Run supported npm entry points via Node,
+    // keeping user prompts out of cmd.exe command strings.
+    #[cfg(windows)]
+    if path.extension().is_some_and(|ext| ext != "exe") {
+        let entry = match name {
+            "codex" => "@openai/codex/bin/codex.js",
+            "claude" => "@anthropic-ai/claude-code/cli.js",
+            "gemini" => "@google/gemini-cli/dist/index.js",
+            _ => return Err(format!("Instala la versión .exe de {name}.")),
+        };
+        let script = path.with_file_name("node_modules").join(entry);
+        let node = program("node").filter(|p| p.extension().is_some_and(|e| e == "exe"));
+        if let Some(node) = node.filter(|_| script.is_file()) {
+            let mut cmd = CommandBuilder::new(node);
+            cmd.arg(script);
+            cmd.args(args);
+            return Ok(cmd);
+        }
+        return Err(format!("No se encontró Node o el paquete npm de {name}."));
+    }
     let mut cmd = CommandBuilder::new(path);
     cmd.args(args);
     Ok(cmd)

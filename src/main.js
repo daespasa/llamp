@@ -106,6 +106,9 @@ function focus(s) {
   else if (s !== active) other = null;
   active = s;
   cfg.selected = s.params.cwd;
+  cfg.openProjects = [
+    ...new Set(sessions.map((session) => session.params.cwd)),
+  ];
   save();
   for (const a of sessions) {
     a.node.hidden = a !== active && a !== other;
@@ -673,6 +676,16 @@ async function commands() {
       "codex",
       () => explain(s.t.getSelection()),
     ],
+    [
+      cfg.restore
+        ? "Abrir solo el último proyecto al iniciar"
+        : "Restaurar proyectos abiertos al iniciar",
+      "folder",
+      () => {
+        cfg.restore = !cfg.restore;
+        save();
+      },
+    ],
     [cfg.alerts ? "Desactivar avisos" : "Activar avisos", "bell", alerts],
     [
       "Borrar historial del proyecto",
@@ -815,7 +828,14 @@ async function boot() {
     if (e.key === "Escape") active.focus();
   };
   dlg.onclose = () => active?.focus();
-  launch();
+  const selected = project().path;
+  if (cfg.restore) {
+    for (const cwd of cfg.openProjects || []) {
+      if (cwd !== selected && cfg.projects.some((p) => p.path === cwd))
+        launch({ cwd });
+    }
+  }
+  launch({ cwd: selected });
   async function refresh() {
     quotas = await query("quota");
   }
