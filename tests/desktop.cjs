@@ -114,6 +114,12 @@ const { chromium } = require("playwright"),
     await field("Grupo").fill("Casa");
     await field("Nombre").fill("Archivos");
     await field("Tipo").selectOption("NAS");
+    await field("Descripción").fill("Almacenamiento");
+    await dialog.locator("summary").click();
+    await dialog.getByRole("button", { name: "Menta", exact: true }).click();
+    await field("Sistema operativo").fill("Linux");
+    await field("Etiquetas").fill("NAS, local");
+    await field("Alta").fill("2025-01-01");
     await shot("edit");
     await click("Guardar acceso");
     await click("Fijar Archivos");
@@ -170,6 +176,30 @@ const { chromium } = require("playwright"),
         (s) => s.kind === "ssh" && s.alias === "demo" && s.port === "2222",
       ),
     );
+    const deviceRow = p
+      .locator("#rows")
+      .getByRole("button", { name: "demo", exact: true });
+    await p.locator("#rows h3").getByText("Dispositivos SSH").waitFor();
+    assert.equal((await config()).devices[0].os, "Linux");
+    const count = await p.evaluate(() => starts.length);
+    const origin = await deviceRow.boundingBox();
+    await p.mouse.move(origin.x + 14, origin.y + 10);
+    await p.mouse.down();
+    await p.mouse.move(origin.x + 34, origin.y + 10, { steps: 4 });
+    const dest = p
+      .locator(".move-targets button")
+      .filter({ hasText: "Inicio" });
+    await dest.hover();
+    await p.mouse.up();
+    await p.locator("footer").getByRole("button", { name: "Inicio" }).waitFor();
+    await deviceRow.click({ button: "right" });
+    await click("Mover sesión a…");
+    await dialog.getByRole("button", { name: "Dispositivos SSH" }).click();
+    await p
+      .locator("footer")
+      .getByRole("button", { name: "Dispositivos SSH" })
+      .waitFor();
+    assert.equal(await p.evaluate(() => starts.length), count);
     await click("Añadir carpeta");
     await p.getByLabel("Grupo").fill("Test");
     await click("Guardar");

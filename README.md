@@ -30,6 +30,10 @@ En **Proyectos**, pulsa el lápiz o haz clic derecho en el nombre de un proyecto
 
 ## Dispositivos
 
+Las sesiones SSH y SFTP se abren en **Dispositivos SSH**, incluso desde un acceso vinculado a un proyecto. Arrastra la pestaña o la fila a un proyecto, o haz clic derecho y elige **Mover sesión a…**. Puedes devolverla al grupo SSH sin reconectar. Esta organización afecta solo a la sesión actual.
+
+En **Editar dispositivo**, abre **Icono, color y características** para completar manualmente el sistema operativo, versión, características, etiquetas y fechas de alta y revisión. El buscador incluye esos campos y la descripción.
+
 - En **SSH → Dispositivos** puedes añadir, editar, duplicar o quitar servidores, ordenadores, NAS y otros equipos con acceso SSH. Puedes buscar por nombre, grupo, tipo o dirección. La estrella coloca un acceso en Favoritos.
 - Usa un alias de OpenSSH, un nombre de host o una dirección IP. Deja el usuario y el puerto en blanco para utilizar los valores de OpenSSH. Termy usa los clientes locales `ssh` y `sftp` y no almacena contraseñas ni claves.
 - El botón de carpeta vincula el equipo al proyecto activo. Al volver a ese proyecto, abre **Nueva sesión** para ver sus accesos. Puedes vincular un equipo a varios proyectos.

@@ -1,3 +1,4 @@
+import { appearanceOptions, deviceIcon, deviceColor } from "./projects";
 import { btn, tool, el, line, dlg, modal, item, fail } from "./ui";
 import { control } from "./profile";
 
@@ -53,8 +54,13 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
         a.name.localeCompare(b.name, "es", { numeric: true }),
     );
   }
+  function details(d) {
+    return [d.subtitle, d.os, d.version, d.specs, d.tags, d.created, d.review]
+      .filter(Boolean)
+      .join(" · ");
+  }
   function search(d) {
-    return [d.name, target(d), d.group, d.type].join(" ");
+    return [d.name, target(d), d.group, d.type, details(d)].join(" ");
   }
   function open(d, kind = "ssh") {
     if (info().tools[kind] === false)
@@ -63,6 +69,7 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
       );
     launch({
       kind,
+      device: d,
       alias: d.host,
       destination: target(d),
       user: d.user,
@@ -177,8 +184,34 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
     user.placeholder = port.placeholder = "Según OpenSSH";
     port.inputMode = "numeric";
     name.maxLength = group.maxLength = 60;
+    const subtitle = control(form, "Descripción", "input", d.subtitle);
+    subtitle.parentElement.classList.add("wide");
+    const extra = el("details", "wide");
+    extra.append(el("summary", "", "Icono, color y características"));
+    const appearance = appearanceOptions(extra, { ...d, icon: deviceIcon(d) });
+    const inventory = el("div", "inventory");
+    const fields = Object.entries({
+      os: "Sistema operativo",
+      version: "Versión",
+      specs: "Características",
+      tags: "Etiquetas",
+      created: "Alta",
+      review: "Próxima revisión",
+    }).map(([key, title]) => {
+      const field = control(inventory, title, "input", d[key]);
+      if (["created", "review"].includes(key)) {
+        field.type = "date";
+        field.value = d[key] || "";
+      }
+      return [key, field];
+    });
+    extra.append(inventory);
+    form.append(extra);
     const preview = el("output", "destination wide");
     const values = () => ({
+      ...appearance(),
+      subtitle: subtitle.value.trim(),
+      ...Object.fromEntries(fields.map(([k, f]) => [k, f.value.trim()])),
       name: name.value.trim() || host.value.trim(),
       type: type.value,
       group: group.value.trim(),
@@ -273,11 +306,22 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
           ),
         );
       for (const d of rows) {
-        const access = item(d.name, "utilities-terminal", () => open(d));
+        const access = item(
+          d.name,
+          deviceIcon(d),
+          () => open(d),
+          "",
+          deviceColor(d),
+        );
         const subtitle = el(
           "small",
           "ellipsis",
-          [target(d), d.group || d.type, imported(d) ? "OpenSSH" : ""]
+          [
+            target(d),
+            details(d),
+            d.group || d.type,
+            imported(d) ? "OpenSSH" : "",
+          ]
             .filter(Boolean)
             .join(" · "),
         );
@@ -292,7 +336,7 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
               pin(d);
               paint();
             },
-            d.pin ? "var(--mint)" : null,
+            deviceColor(d) || (d.pin ? "var(--mint)" : null),
           ),
           tool(
             (linked(d) ? "Desvincular " : "Vincular ") +
@@ -335,13 +379,17 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
     for (const d of entries()) {
       const b = btn(
         d.name,
-        d.pin ? "starred" : "utilities-terminal",
+        deviceIcon(d),
         () => open(d),
         "",
-        d.pin ? "var(--mint)" : null,
+        deviceColor(d) || (d.pin ? "var(--mint)" : null),
       );
       b.querySelector(".ellipsis").append(
-        el("small", "ellipsis", target(d) === d.name ? d.type : target(d)),
+        el(
+          "small",
+          "ellipsis",
+          d.subtitle || (target(d) === d.name ? d.type : target(d)),
+        ),
       );
       const row = line(
         b,

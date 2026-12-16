@@ -1,3 +1,5 @@
+import { moveControls } from "./session-move";
+import { deviceColor, deviceIcon } from "./projects";
 import { projectButton, projectOptions } from "./projects";
 import { profile, accent } from "./profile";
 import { devices } from "./devices";
@@ -100,11 +102,13 @@ const events = {
 };
 const codex = (s) => s.params.kind.startsWith("codex");
 const glyph = (s) =>
-  codex(s)
-    ? "codex"
-    : s.params.kind === "agent"
-      ? "system-run"
-      : "utilities-terminal";
+  s.device
+    ? deviceIcon(s.device)
+    : codex(s)
+      ? "codex"
+      : s.params.kind === "agent"
+        ? "system-run"
+        : "utilities-terminal";
 const ask = (msg) =>
   confirm(msg, {
     title: "Termy",
@@ -116,12 +120,28 @@ function fit() {
     if (s?.open && !s.closed && s.node.clientWidth > 80) s.fit.fit();
 }
 new ResizeObserver(fit).observe($("#panes"));
-function launch(params = {}) {
+function launch({ device, ...params } = {}) {
   const p = project();
   const s = create(
-    { kind: "shell", cwd: p.path, title: "Terminal", ...params },
+    {
+      kind: "shell",
+      cwd: p.path,
+      title: "Terminal",
+      ...params,
+      ...(device ? { cwd: info.home } : {}),
+    },
     events,
   );
+  s.owner = device ? null : s.params.cwd;
+  if (device) {
+    s.device = device;
+    s.move = moveControls(s, cfg.projects, (path) => {
+      s.owner = path;
+      mode = 0;
+      $("#find").value = "";
+      focus(s);
+    });
+  }
   s.t.options.fontSize = cfg.font;
   s.t.options.theme = { ...s.t.options.theme, cursor: accent(cfg) };
   sessions.push(s);
@@ -138,9 +158,9 @@ function focus(s) {
   if (s === other) other = active;
   else if (s !== active) other = null;
   active = s;
-  cfg.selected = s.params.cwd;
+  if (s.owner) cfg.selected = s.owner;
   cfg.openProjects = [
-    ...new Set(sessions.map((session) => session.params.cwd)),
+    ...new Set(sessions.map((session) => session.owner).filter(Boolean)),
   ];
   save();
   for (const a of sessions) {
@@ -162,8 +182,7 @@ function split() {
   }
   const a = active;
   const b =
-    sessions.findLast((s) => s !== a && a?.params.cwd === s.params.cwd) ||
-    launch();
+    sessions.findLast((s) => s !== a && a?.owner === s.owner) || launch();
   other = b;
   active = a;
   focus(a);
@@ -190,7 +209,7 @@ function choose(p) {
   save();
   mode = 0;
   $("#find").value = "";
-  const s = sessions.findLast((s) => s.params.cwd === p.path);
+  const s = sessions.findLast((s) => s.owner === p.path);
   if (s) focus(s);
   else launch();
 }
@@ -219,10 +238,7 @@ function editProject(p = project(), fresh = false) {
     group = field("Grupo", p.group);
   const options = projectOptions(dlg, p);
   const remove = item("Quitar", null, async () => {
-    if (
-      sessions.some((s) => s.params.cwd === p.path) ||
-      cfg.projects.length < 2
-    )
+    if (sessions.some((s) => s.owner === p.path) || cfg.projects.length < 2)
       return fail(
         "Conserva un proyecto y cierra sus sesiones antes de quitarlo.",
       );
@@ -396,10 +412,11 @@ function context(s, e) {
       item(
         "Abrir otra conexión",
         "view-refresh",
-        () => launch({ ...s.params }),
+        () => launch({ ...s.params, device: s.device }),
         s.params.destination,
       ),
     );
+  if (s.move) dlg.append(item("Mover sesión a…", "folder", s.move.menu));
   if (selected)
     dlg.append(
       item("Copiar", "edit-copy", () => copy(selected)),
@@ -443,7 +460,11 @@ function render() {
         glyph(s),
         () => focus(s),
         "",
-        codex(s) ? color(s.params.account) : null,
+        codex(s)
+          ? color(s.params.account)
+          : s.device
+            ? deviceColor(s.device)
+            : null,
       ),
       tool("Cerrar", "window-close", () => close(s)),
     );
@@ -454,6 +475,7 @@ function render() {
       focus(s);
       context(s, e);
     };
+    s.move?.bind(tab.firstChild);
     tabs.append(tab);
   }
   tabs.scrollLeft = left;
@@ -483,14 +505,18 @@ function render() {
   }
   if (mode === 0)
     for (const s of sessions) {
-      const p = cfg.projects.find((p) => p.path === s.params.cwd);
+      const p = cfg.projects.find((p) => p.path === s.owner);
       const title = s.params.title;
       const b = btn(
         title,
         glyph(s),
         () => focus(s),
         "",
-        codex(s) ? color(s.params.account) : null,
+        codex(s)
+          ? color(s.params.account)
+          : s.device
+            ? deviceColor(s.device)
+            : null,
       );
       b.classList.toggle("active", s === active);
       const desc = el("small");
@@ -501,7 +527,8 @@ function render() {
         focus(s);
         context(s, e);
       };
-      add(p?.name || s.params.cwd, title, b);
+      s.move?.bind(b);
+      add(p?.name || "Dispositivos SSH", title, b);
     }
   if (mode === 1)
     for (const p of cfg.projects) {
@@ -559,8 +586,8 @@ function render() {
   );
   $("footer").replaceChildren(
     btn(
-      project().name,
-      "folder",
+      active?.device && !active.owner ? "Dispositivos SSH" : project().name,
+      active?.device && !active.owner ? "server" : "folder",
       () => {
         mode = 1;
         render();
