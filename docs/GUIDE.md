@@ -12,13 +12,17 @@ Download [one installer and its matching SHA256SUMS](../README.md#download). Com
 
 | System | Calculate SHA-256 in the download folder | Install |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Llamp-1.2.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.2.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Llamp-1.2.0-macos-arm64.dmg` | Open the image and drag the app to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.2.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Llamp-1.3.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.3.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Llamp-1.3.0-macos-arm64.dmg` | Open the image and drag the app to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.3.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
 
 The Windows and macOS packages are unsigned and the macOS app is unnotarized. Installation may be blocked by local policy.
 
 ## Projects
+
+On macOS, the red, yellow and green window buttons are on the top left. Linux and Windows keep their controls on the right.
+
+Choose **Buscar proyectos** to select folders, then **Permitir y buscar** to allow one search. Review the results before adding them. If a local Agents Room catalogue exists, use **Importar de Agents Room** to select projects and agents. Open **Perfil → Herramientas de IA** to review detected clients or register one by its executable path.
 
 On first launch, set a local nickname, font size, cursor accent, Codex profile and startup behavior. **Saltar** or **Esc** skips setup. Revisit **Perfil** or click your nickname at the bottom of the sidebar. This name is independent of SSH usernames and provider accounts.
 
@@ -101,7 +105,7 @@ Prefix a command with a space to exclude it from Llamp's history. Use **Borrar h
 
 | Symptom | Check |
 | --- | --- |
-| No device manager | Update to 1.2.0 and open **SSH → Dispositivos**. |
+| No device manager | Update to 1.3.0 and open **SSH → Dispositivos**. |
 | Missing profile or CLI | Check the tool is on the desktop app's PATH, then use **Actualizar detección**. |
 | Empty quota | Look for a recent limit reading in the selected Codex profile. Llamp cannot infer a balance from token totals. |
 | No suggestions | Try a local shell prompt. Full-screen programs and remote shells handle their own input. |
