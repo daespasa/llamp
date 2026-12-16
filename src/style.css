@@ -185,8 +185,49 @@ header {
   width: 36px;
   border-radius: 6px;
 }
-#caption button:last-child:hover {
+#caption:not(.traffic-lights) button:last-child:hover {
   background: #a63840;
+}
+#caption.traffic-lights {
+  flex: none;
+  margin: 0 4px 0 1px;
+}
+#caption.traffic-lights + #tools {
+  width: 183px;
+  gap: 1px;
+}
+#caption.traffic-lights button {
+  position: relative;
+  width: 20px;
+  min-height: 24px;
+  background: transparent;
+}
+.traffic-lights button::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.traffic-lights button:nth-child(2)::before {
+  background: #febc2e;
+}
+.traffic-lights button:last-child::before {
+  background: #28c840;
+}
+.traffic-lights button:active::before {
+  filter: brightness(0.8);
+}
+#caption.traffic-lights .icon {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  background: #17191c;
+  opacity: 0;
+}
+#caption.traffic-lights:is(:hover, :focus-within) .icon {
+  opacity: 0.8;
 }
 #drag {
   height: 100%;

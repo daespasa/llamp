@@ -26,7 +26,7 @@ const { chromium } = require("playwright"),
             {
               scan: {
                 home: "/mock",
-                os: "linux",
+                os: sessionStorage.testOS || "linux",
                 codex: [{ key: "codex" }, { key: "codex-demo" }],
                 github: ["sample"],
                 gitlab: ["example"],
@@ -37,6 +37,10 @@ const { chromium } = require("playwright"),
               quota: {},
             }[a.params.op] || []
           );
+        if (c.startsWith("plugin:window|")) {
+          (window.actions ||= []).push(c.split("|")[1]);
+          if (c.endsWith("|is_maximized")) return false;
+        }
         if (c === "start") starts.push(a.params);
         if (c === "plugin:dialog|open") return "/mock/repo";
         return 1;
@@ -278,6 +282,44 @@ const { chromium } = require("playwright"),
     await click("SSH");
     await p.getByRole("button", { name: "existing", exact: true }).waitFor();
     assert.equal((await config()).devices[0].host, "existing");
+    await p.setViewportSize({ width: 840, height: 510 });
+    for (const os of ["linux", "windows", "macos"]) {
+      await p.evaluate((v) => (sessionStorage.testOS = v), os);
+      await p.reload();
+      const buttons = p.locator("#caption button");
+      await buttons.first().waitFor();
+      const mac = os === "macos";
+      const names = await buttons.evaluateAll((items) =>
+        items.map((b) => b.title),
+      );
+      assert.deepEqual(
+        names,
+        mac
+          ? ["Cerrar", "Minimizar", "Maximizar"]
+          : ["Minimizar", "Maximizar", "Cerrar"],
+      );
+      assert.equal((await buttons.first().boundingBox()).x < 30, mac);
+      if (mac) {
+        assert.deepEqual(
+          await buttons.evaluateAll((items) =>
+            items.map((b) => getComputedStyle(b, "::before").backgroundColor),
+          ),
+          ["rgb(255, 95, 87)", "rgb(254, 188, 46)", "rgb(40, 200, 64)"],
+        );
+        await p.mouse.move(400, 200);
+        await shot("mac-controls");
+      }
+      for (const name of ["Minimizar", "Maximizar", "Cerrar"])
+        await buttons.nth(names.indexOf(name)).click();
+      assert.deepEqual(
+        await p.evaluate(() =>
+          actions.filter((a) =>
+            ["minimize", "toggle_maximize", "close"].includes(a),
+          ),
+        ),
+        ["minimize", "toggle_maximize", "close"],
+      );
+    }
     assert.deepEqual(errors, []);
     console.log("PASS");
   } finally {

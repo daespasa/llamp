@@ -949,14 +949,20 @@ async function boot() {
     tool("Conexiones", "view-more-horizontal", connect),
   );
   const max = tool("Maximizar", "caption-maximize", () => win.toggleMaximize());
-  $("#caption").append(
-    tool("Minimizar", "caption-minimize", () => win.minimize()),
-    max,
-    tool("Cerrar", "caption-close", () => win.close()),
-  );
+  const caption = $("#caption");
+  const min = tool("Minimizar", "caption-minimize", () => win.minimize());
+  const quit = tool("Cerrar", "caption-close", () => win.close());
+  if (info.os === "macos") {
+    caption.classList.add("traffic-lights");
+    $("#tools").before(caption);
+    caption.append(quit, min, max);
+  } else {
+    caption.append(min, max, quit);
+  }
   const sync = async () => {
     const big = await win.isMaximized();
     max.title = big ? "Restaurar" : "Maximizar";
+    max.setAttribute("aria-label", max.title);
     max.firstChild.style.setProperty(
       "--src",
       'url("/assets/icons/caption-' + (big ? "restore" : "maximize") + '.svg")',
