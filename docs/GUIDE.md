@@ -22,7 +22,7 @@ The Windows and macOS packages are unsigned and the macOS app is unnotarized. In
 
 On macOS, the red, yellow and green window buttons are on the top left. Linux and Windows keep their controls on the right.
 
-Choose **Buscar proyectos** to select folders, then **Permitir y buscar** to allow one search. Review the results before adding them. If a local Agents Room catalogue exists, use **Importar de Agents Room** to select projects and agents. Open **Perfil → Herramientas de IA** to review detected clients or register one by its executable path.
+Choose **Importar proyectos Git** to select folders, then **Permitir y buscar** to allow one search. Review the results before adding them. Open **Perfil → Herramientas de IA** to review detected clients or register one by its executable path.
 
 On first launch, set a local nickname, font size, cursor accent, Codex profile and startup behavior. **Saltar** or **Esc** skips setup. Revisit **Perfil** or click your nickname at the bottom of the sidebar. This name is independent of SSH usernames and provider accounts.
 

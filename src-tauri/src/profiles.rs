@@ -188,7 +188,7 @@ pub fn scan() -> Value {
         tools.insert(tool, program(tool).is_some());
     }
     let accounts:Vec<Value>=profiles().iter().map(|(key,path)|json!({"key":key,"configured":path.join("auth.json").is_file()|| (key!="codex"&&program(key).is_some())})).collect();
-    json!({"agentsRoom":crate::discovery::catalog().is_file(),"home":home,"os":env::consts::OS,"tools":tools,"github":usernames(&text(&gh.join("hosts.yml"))),"gitlab":usernames(&text(&glab.join("config.yml"))),"codex":accounts,
+    json!({"home":home,"os":env::consts::OS,"tools":tools,"github":usernames(&text(&gh.join("hosts.yml"))),"gitlab":usernames(&text(&glab.join("config.yml"))),"codex":accounts,
  "ssh":hosts(&text(&home.join(".ssh/config")))})
 }
 #[cfg(test)]

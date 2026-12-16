@@ -83,50 +83,6 @@ fn preview(projects: Vec<Value>, existing: &Value, skipped: usize) -> Value {
     json!({"rows":rows,"skipped":skipped})
 }
 
-pub fn catalog() -> PathBuf {
-    crate::profiles::home().join(".local/share/agentsroom-personal/config.json")
-}
-
-pub fn import(path: &Path, existing: &Value) -> Result<Value, String> {
-    let data: Value = fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .ok_or("No se pudo leer Agents Room")?;
-    let mut projects = vec![];
-    for item in data["projects"].as_array().ok_or("Catálogo no válido")? {
-        if item["kind"] == "assistant" {
-            continue;
-        }
-        let (Some(name), Some(dir)) = (item["name"].as_str(), item["directoryPath"].as_str())
-        else {
-            continue;
-        };
-        if name.trim().is_empty() || !Path::new(dir).is_absolute() {
-            continue;
-        }
-        let agents: Vec<_> = [
-            "quickAgentOverride",
-            "qaAgentOverride",
-            "backlogAgentOverride",
-        ]
-        .iter()
-        .filter_map(|k| {
-            let agent = &item[*k];
-            Some(json!({
-                "name": agent["customName"].as_str()?,
-                "instruction": agent["customSystemPrompt"].as_str()?,
-                "model": ""
-            }))
-        })
-        .collect();
-        projects.push(json!({
-            "name": name, "path": dir,
-            "group": item["zone"].as_str().unwrap_or("Proyectos"), "agents": agents
-        }));
-    }
-    Ok(preview(projects, existing, 0))
-}
-
 impl Search {
     pub fn prepare(&self, roots: &Value) -> Result<Value, String> {
         let paths: Vec<PathBuf> =
@@ -245,6 +201,8 @@ mod tests {
         fs::create_dir_all(root.join("node_modules/pkg/.git")).unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(tmp.join("outside"), root.join("escape")).unwrap();
+        fs::create_dir_all(root.join("ordinary")).unwrap();
+        fs::write(root.join("ordinary/.git"), "invalid").unwrap();
         let search = Search::default();
         let roots = json!([root, work]);
         let id = search.prepare(&roots).unwrap()["id"].as_u64().unwrap();
@@ -258,20 +216,7 @@ mod tests {
         let next = search.prepare(&roots).unwrap()["id"].as_u64().unwrap();
         search.status(next, true);
         assert!(search.scan(next, &json!([])).unwrap().is_null());
-        let source = tmp.join("catalog");
-        let entry = json!({"name":"Example","directoryPath":root,"zone":"Local","quickAgentOverride":{"customName":"QA","customSystemPrompt":"Review"},"private":"ignored"});
-        fs::write(
-            &source,
-            json!({"projects":[entry,entry,{"kind":"assistant"}]}).to_string(),
-        )
-        .unwrap();
-        let preview = import(&source, &json!([root])).unwrap();
-        assert_eq!(preview["rows"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            preview["rows"][0]["project"]["agents"][0]["instruction"],
-            "Review"
-        );
-        assert!(!preview.to_string().contains("ignored"));
+        assert!(rows.iter().all(|row| row["project"]["agents"] == json!([])));
         fs::remove_dir_all(tmp).unwrap();
     }
 }

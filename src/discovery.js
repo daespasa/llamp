@@ -5,17 +5,15 @@ import { query } from "./terminal";
 export function projectDiscovery(cfg, save, showProjects) {
   const existing = () => cfg.projects.map((p) => p.path);
 
-  function preview({ rows, skipped }, importing = false) {
-    modal(importing ? "Importar de Agents Room" : "Proyectos encontrados");
+  function preview({ rows, skipped }) {
+    modal("Repositorios Git encontrados");
     dlg.append(
       el(
         "p",
         "",
         !rows.length
-          ? "No se encontraron proyectos."
-          : importing
-            ? "Elige qué proyectos importar con sus agentes e instrucciones."
-            : "Elige qué proyectos añadir. Los archivos no se modificarán.",
+          ? "No se encontraron repositorios Git."
+          : "Selecciona los repositorios que quieres añadir a Llamp. Los archivos no se modificarán.",
       ),
     );
     if (skipped)
@@ -25,7 +23,7 @@ export function projectDiscovery(cfg, save, showProjects) {
     const selected = new Set(),
       list = el("div", "project-results");
     dlg.append(list);
-    actions("Añadir seleccionados", () => {
+    actions("Importar seleccionados", () => {
       if (!selected.size) return;
       const previous = cfg.projects;
       cfg.projects = previous.concat([...selected]);
@@ -65,7 +63,7 @@ export function projectDiscovery(cfg, save, showProjects) {
     const paths = await open({
       directory: true,
       multiple: true,
-      title: "Elegir carpetas raíz",
+      title: "Elegir carpetas donde buscar repositorios Git",
     });
     if (!paths?.length) return;
     const { roots, id } = await query("prepare_projects", {
@@ -78,7 +76,7 @@ export function projectDiscovery(cfg, save, showProjects) {
       el(
         "p",
         "",
-        "Se recorrerán estas carpetas y sus subcarpetas una sola vez. No se seguirán enlaces simbólicos.",
+        "Se buscarán repositorios Git en estas carpetas y sus subcarpetas una sola vez. No se seguirán enlaces simbólicos.",
       ),
       scope,
     );
@@ -126,11 +124,7 @@ export function projectDiscovery(cfg, save, showProjects) {
     });
   }
 
-  async function importRoom() {
-    const result = await query("agents_room", { existing: existing() });
-    preview(result, true);
-  }
-  return { search, importRoom };
+  return { search };
 }
 
 // Repaint only at a reset, including when a dialog stays open across it.

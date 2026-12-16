@@ -22,7 +22,7 @@ Los paquetes de Windows y macOS están sin firmar. La app de macOS también est�
 
 En macOS, los botones rojo, amarillo y verde están arriba a la izquierda. Linux y Windows conservan los controles a la derecha.
 
-En **Buscar proyectos**, selecciona las carpetas y pulsa **Permitir y buscar** para autorizar una búsqueda. Revisa los resultados antes de añadirlos. Si tienes un catálogo local, **Importar de Agents Room** permite elegir proyectos y agentes. En **Perfil → Herramientas de IA** puedes consultar los clientes detectados o registrar la ruta de un ejecutable.
+En **Importar proyectos Git**, selecciona las carpetas y pulsa **Permitir y buscar** para autorizar una búsqueda. Revisa los resultados antes de añadirlos. En **Perfil → Herramientas de IA** puedes consultar los clientes detectados o registrar la ruta de un ejecutable.
 
 En el primer inicio puedes escribir tu nombre o apodo, probar el tamaño del texto y el color del cursor, elegir un perfil de Codex y decidir qué proyectos reabrir. **Saltar** o **Esc** conserva los valores iniciales. La bienvenida se muestra una sola vez en instalaciones nuevas. Para cambiar los ajustes, pulsa tu nombre o **Perfil** en el pie de la barra lateral, o busca **Perfil y preferencias** con Ctrl P. Tu apodo es local e independiente del usuario de SSH y de tus cuentas.
 

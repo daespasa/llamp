@@ -36,7 +36,6 @@ const assert = require("node:assert/strict");
               return {
                 home: "/test/home",
                 os: "linux",
-                agentsRoom: true,
                 codex: [{ key: "codex" }, { key: "codex-demo" }],
                 tools: {},
                 ssh: [],
@@ -85,8 +84,6 @@ const assert = require("node:assert/strict");
                   { project: project("worktree") },
                 ],
               };
-            case "agents_room":
-              return { rows: [{ project: project("Imported") }] };
             default:
               return [];
           }
@@ -101,16 +98,15 @@ const assert = require("node:assert/strict");
       p.evaluate(() => JSON.parse(localStorage.getItem("termy-v1")));
     const count = (op) =>
       p.evaluate((op) => calls.filter((v) => v === op).length, op);
-    await dialog.getByText("Buscar proyectos").waitFor();
+    await dialog.getByText("Importar proyectos Git").waitFor();
     assert.equal(await count("search_projects"), 0);
-    assert.equal(await count("agents_room"), 0);
     const before = (await config()).projects;
-    await click("Buscar proyectos");
+    await click("Importar proyectos Git");
     await dialog.getByText('"/second"').waitFor();
     await click("Cancelar");
     assert.equal(await count("search_projects"), 0);
     await click("Proyectos");
-    await click("Buscar proyectos");
+    await click("Importar proyectos Git");
     await click("Permitir y buscar");
     await dialog.getByText(/72 carpetas/).waitFor();
     await click("Cancelar");
@@ -118,26 +114,29 @@ const assert = require("node:assert/strict");
       () => calls.filter((s) => s === "cancel_search").length === 2,
     );
     assert.deepEqual((await config()).projects, before);
-    await click("Buscar proyectos");
+    await click("Importar proyectos Git");
     await dialog.getByText("Permiso para buscar proyectos").waitFor();
     assert.equal(await count("search_projects"), 1);
     await click("Permitir y buscar");
     await dialog.getByText("Ya añadido").waitFor();
     assert(await dialog.getByRole("checkbox").first().isDisabled());
     await dialog.getByRole("checkbox").last().check();
-    await click("Añadir seleccionados");
+    await click("Importar seleccionados");
     assert.deepEqual(
       (await config()).projects.map((p) => p.name),
       ["Inicio", "worktree"],
     );
-    await click("Importar de Agents Room");
-    await dialog.getByRole("checkbox").check();
+    await click("Importar proyectos Git");
+    await click("Permitir y buscar");
+    await dialog.getByText("Repositorios Git encontrados").waitFor();
+    await dialog.getByRole("checkbox").nth(1).check();
     await click("Cancelar");
     assert.equal((await config()).projects.length, 2);
-    await click("Importar de Agents Room");
-    await dialog.getByRole("checkbox").check();
-    await click("Añadir seleccionados");
-    assert.equal((await config()).projects.at(-1).name, "Imported");
+    await click("Importar proyectos Git");
+    await click("Permitir y buscar");
+    await dialog.getByRole("checkbox").nth(1).check();
+    await click("Importar seleccionados");
+    assert.equal((await config()).projects.at(-1).name, "repo");
     await click("Perfil");
     await click("Herramientas de IA");
     await dialog.getByText("Claude Code").waitFor();

@@ -42,9 +42,9 @@ Llamp means *lightning* in Valencian. Version 1.3 detects local AI tools, lets y
 
 ## First launch and local discovery
 
-Llamp opens **Inicio** without scanning directories or importing catalogues. Choose **Buscar proyectos** on the welcome screen or under **Proyectos**. Pick one or more roots, review the paths and click **Permitir y buscar**. Every scan requires fresh permission. Llamp looks for Git directories and worktree `.git` files, skipping links and dependency folders such as `node_modules`, `vendor` and `.venv`. Cancel at any time. Review names and paths, tick the projects you want and click **Añadir seleccionados**. Existing projects are disabled. Use **Añadir proyecto** to pick one folder manually.
+Llamp opens **Inicio** without scanning directories or importing catalogues. Choose **Importar proyectos Git** on the welcome screen or under **Proyectos**. Pick one or more roots, review the paths and click **Permitir y buscar**. Every scan requires fresh permission. Llamp looks for Git directories and worktree `.git` files, skipping links and dependency folders such as `node_modules`, `vendor` and `.venv`. Cancel at any time. Review names and paths, tick the projects you want and click **Importar seleccionados**. Existing projects are disabled. Use **Añadir proyecto** to pick one folder manually.
 
-If `~/.local/share/agentsroom-personal/config.json` exists, **Importar de Agents Room** lets you preview and select projects with their agents. Declining or cancelling leaves the catalogue unchanged. Existing installations retain their local projects and preferences.
+Declining or cancelling leaves the catalogue unchanged. Existing installations retain their local projects and preferences.
 
 Open **Perfil → Herramientas de IA** to review detected clients or register a name and absolute executable path. The file name selects a compatible adapter. A client can use multiple providers. Detection runs locally without launching clients, reading credentials or contacting services. Only Codex exposes supported per-profile readings with sample and reset times. Llamp uses explicit percentages from local Codex `rate_limits` events. It never estimates balances from tokens. Missing and expired readings show **Cuota no disponible**.
 

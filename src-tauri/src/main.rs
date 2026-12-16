@@ -306,7 +306,6 @@ async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
                     params["path"].as_str().unwrap_or("")
                 ))))
             }
-            "agents_room" => return discovery::import(&discovery::catalog(), &params["existing"]),
             "prepare_projects" => {
                 return window
                     .state::<discovery::Search>()

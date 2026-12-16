@@ -95,9 +95,7 @@ function toolSettings() {
 function preferences(first = false) {
   const links = line(btn("Herramientas de IA", "settings", toolSettings));
   if (first) {
-    links.prepend(btn("Buscar proyectos", "edit-find", discover.search));
-    if (info.agentsRoom)
-      links.append(btn("Agents Room", "folder", discover.importRoom));
+    links.prepend(btn("Importar proyectos Git", "edit-find", discover.search));
   }
   profile(
     cfg,
@@ -614,13 +612,9 @@ function render() {
     }
   if (mode === 1) {
     rows.append(
-      btn("Buscar proyectos", "edit-find", discover.search),
+      btn("Importar proyectos Git", "edit-find", discover.search),
       btn("Añadir proyecto", "folder-new", addProject),
     );
-    if (info.agentsRoom)
-      rows.append(
-        btn("Importar de Agents Room", "folder", discover.importRoom),
-      );
     for (const p of cfg.projects) {
       const b = line(
         projectButton(
@@ -859,7 +853,7 @@ async function commands() {
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
     ["Perfil y preferencias", "profile", () => preferences()],
     ["Añadir proyecto", "folder-new", addProject],
-    ["Buscar proyectos", "edit-find", discover.search],
+    ["Importar proyectos Git", "edit-find", discover.search],
     ["Ajustes · Herramientas de IA", "settings", toolSettings],
     ["Nuevo flujo de trabajo", "workflow", () => flow()],
     ["Historial del proyecto", "document-open-recent", history, "Ctrl R"],
