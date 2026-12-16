@@ -827,6 +827,13 @@ async function boot() {
     if (e.key === "Enter") $("#rows button")?.click();
     if (e.key === "Escape") active.focus();
   };
+  document.addEventListener("keydown", (e) => {
+    if (
+      !e.defaultPrevented &&
+      !e.target.closest("input,textarea,[contenteditable]")
+    )
+      shortcut(e);
+  });
   dlg.onclose = () => active?.focus();
   const selected = project().path;
   if (cfg.restore) {

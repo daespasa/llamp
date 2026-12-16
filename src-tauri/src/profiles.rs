@@ -115,6 +115,15 @@ fn usernames(source: &str) -> BTreeSet<String> {
     }
     names
 }
+fn is_wrapper(name: &str) -> bool {
+    name.starts_with("codex-")
+        && name.len() > 6
+        && alias(name)
+        && !matches!(
+            name,
+            "codex-linux-sandbox" | "codex-exec" | "codex-responses-api-proxy"
+        )
+}
 pub fn profiles() -> BTreeMap<String, PathBuf> {
     let base = home();
     let mut result = BTreeMap::new();
@@ -134,7 +143,7 @@ pub fn profiles() -> BTreeMap<String, PathBuf> {
             result.insert(name[1..].into(), item.path());
         }
     }
-    for dir in paths() {
+    for dir in [base.join(".local/bin"), base.join("bin")] {
         for item in fs::read_dir(dir).into_iter().flatten().flatten() {
             let name = item.file_name().to_string_lossy().to_string();
             let stem = if cfg!(windows) {
@@ -142,11 +151,7 @@ pub fn profiles() -> BTreeMap<String, PathBuf> {
             } else {
                 &name
             };
-            if stem.starts_with("codex-")
-                && alias(stem)
-                && item.path().is_file()
-                && program(stem).is_some()
-            {
+            if is_wrapper(stem) && item.path().is_file() && program(stem).is_some() {
                 result
                     .entry(stem.to_owned())
                     .or_insert_with(|| base.join(format!(".{stem}")));
@@ -195,6 +200,12 @@ mod tests {
             .collect::<Vec<_>>(),
             ["dev", "prod", "web"]
         )
+    }
+    #[test]
+    fn wrappers_exclude_internal_tools() {
+        assert!(is_wrapper("codex-demo"));
+        assert!(!is_wrapper("codex-linux-sandbox"));
+        assert!(!is_wrapper("codex-"));
     }
     #[test]
     fn identities_only() {
