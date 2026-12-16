@@ -4,7 +4,7 @@
 
 [Installation](#installation) · [Projects](#projects) · [Codex](#codex) · [SSH and SFTP](#ssh-and-sftp) · [Connections](#connections) · [Shortcuts](#shortcuts) · [Local data](#local-data) · [Troubleshooting](#troubleshooting)
 
-Llamp was previously called **Termy**. The 1.1.0 downloads retain the original name. Llamp keeps the same application identifier and preferences key to reuse existing data. Menu labels match the Spanish interface.
+Llamp was previously called **Termy**. Llamp keeps the same application identifier and preferences key to reuse existing data. Menu labels match the Spanish interface.
 
 ## Installation
 
@@ -12,9 +12,9 @@ Download [one installer and its matching SHA256SUMS](../README.md#download). Com
 
 | System | Calculate SHA-256 in the download folder | Install |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Termy-1.1.0-linux-amd64.deb` | `sudo apt install ./Termy-1.1.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Termy-1.1.0-macos-arm64.dmg` | Open the image and drag the app to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Termy-1.1.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Llamp-1.2.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.2.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Llamp-1.2.0-macos-arm64.dmg` | Open the image and drag the app to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.2.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
 
 The Windows and macOS packages are unsigned and the macOS app is unnotarized. Installation may be blocked by local policy.
 
@@ -32,6 +32,16 @@ By default, startup opens the last project. Search for **Restaurar proyectos abi
 Right-click a project or click its pencil to edit its name, group, description, color, icon and agents together. **Guardar** applies the changes without switching sessions. **Cancelar** discards the draft.
 
 ![Editing a project and its agents](images/project.png)
+
+## Files and alerts
+
+Open **Archivos** with Ctrl + Shift + L or pick a file with Ctrl + Shift + O. Expand directories to load their contents and filter visible names. The tree lists up to 5,000 entries per directory and skips symbolic links.
+
+The read-only viewer supports TXT, rendered Markdown and highlighted code (JS, PHP, INI, SQL) in UTF-8 up to 2 MiB, images up to 12 MiB and paginated PDFs with zoom up to 32 MiB.
+
+Drop files on a local terminal at the command prompt to insert paths. You decide when to press Enter. SSH and SFTP sessions reject local paths. Drop a file outside the terminal to preview it.
+
+A bell marks a background agent that finished or needs attention. Open its session to clear the indicator. This works even with desktop notifications disabled.
 
 ## Codex
 
@@ -91,7 +101,7 @@ Prefix a command with a space to exclude it from Llamp's history. Use **Borrar h
 
 | Symptom | Check |
 | --- | --- |
-| No device manager | Update to 1.1.0 and open **SSH → Dispositivos**. |
+| No device manager | Update to 1.2.0 and open **SSH → Dispositivos**. |
 | Missing profile or CLI | Check the tool is on the desktop app's PATH, then use **Actualizar detección**. |
 | Empty quota | Look for a recent limit reading in the selected Codex profile. Llamp cannot infer a balance from token totals. |
 | No suggestions | Try a local shell prompt. Full-screen programs and remote shells handle their own input. |

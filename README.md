@@ -21,15 +21,15 @@ Keep a local server running in one pane and run tests in the other. Switch repos
 
 ## Download
 
-Llamp means *lightning* in Valencian. The latest stable build was published as **Termy 1.1.0**. Its installers retain the original name. [Build Llamp from source](CONTRIBUTING.md) to use the new branding.
+Llamp means *lightning* in Valencian. Version 1.2 lets you browse files, read documents alongside the terminal and see which agents need attention.
 
-| Platform | [Stable · 1.1.0](https://github.com/daespasa/llamp/releases/tag/v1.1.0) |
+| Platform | [Stable · 1.2.0](https://github.com/daespasa/llamp/releases/tag/v1.2.0) |
 | --- | --- |
-| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-linux-amd64.deb) |
-| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-macos-arm64.dmg) |
-| macOS · Intel | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-windows-x64.exe) |
-| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.1.0/SHA256SUMS) |
+| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-macos-arm64.dmg) |
+| macOS · Intel | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-windows-x64.exe) |
+| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.2.0/SHA256SUMS) |
 
 > **Before installing** · Windows and macOS packages are unsigned. The macOS app is also unnotarized. Your OS may block installation. [Check the file and follow the platform instructions](docs/GUIDE.md#installation).
 

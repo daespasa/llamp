@@ -97,6 +97,14 @@ export function create(params, events) {
     options = [];
     ghost.textContent = "";
   };
+  s.pastePaths = (paths) => {
+    const typed = content();
+    if (typed === undefined)
+      return fail("Vuelve al final de la línea para insertar rutas.");
+    reset();
+    events.focus(s);
+    t.paste((typed && !/\s$/.test(typed) ? " " : "") + paths);
+  };
   s.insert = (value) => {
     const typed = content();
     if (typed === undefined || /[\x00-\x1f\x7f]/.test(value))
@@ -219,15 +227,16 @@ export function create(params, events) {
     return true;
   });
   async function notify(msg) {
-    if (
-      !events.alerts() ||
-      !["codex", "agent"].includes(params.kind) ||
-      s.closed ||
-      (document.hasFocus() && node.classList.contains("focused"))
-    )
-      return;
+    if (!["codex", "agent"].includes(params.kind) || s.closed) return;
+    const visible =
+      document.hasFocus() && node.classList.contains("focused") && !dlg.open;
+    if (!visible) {
+      s.notice = s.done ? "Agente finalizado" : "Requiere atención";
+      events.update();
+    }
+    if (!events.alerts() || visible) return;
     if (await isPermissionGranted())
-      sendNotification({ title: "Llamp", body: msg });
+      sendNotification({ title: "Llamp · " + params.title, body: msg });
   }
   function attention() {
     if (Date.now() - lastAlert > 10000) {

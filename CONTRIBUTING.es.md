@@ -4,7 +4,7 @@
 
 ## Ejecutar la aplicación
 
-Instala Node.js 22.12 o posterior, Rust estable y los [requisitos de Tauri 2 para tu plataforma](https://v2.tauri.app/start/prerequisites/). En Ubuntu necesitas los archivos de desarrollo de WebKitGTK 4.1. El [flujo Desktop](.github/workflows/desktop.yml) enumera los paquetes usados en Ubuntu 24.04.
+Instala Node.js 22.13 o posterior, Rust estable y los [requisitos de Tauri 2 para tu plataforma](https://v2.tauri.app/start/prerequisites/). En Ubuntu necesitas los archivos de desarrollo de WebKitGTK 4.1. El [flujo Desktop](.github/workflows/desktop.yml) enumera los paquetes usados en Ubuntu 24.04.
 
 ```sh
 git clone https://github.com/daespasa/llamp.git
@@ -44,6 +44,7 @@ En una segunda terminal, instala Playwright localmente y ejecuta las pruebas.
 npm install --no-save --package-lock=false playwright@1.66.0
 npx playwright install chromium
 node tests/desktop.cjs
+node tests/files.cjs
 ```
 
 Las pruebas de navegador simulan la comunicación con el sistema nativo. Si cambias código nativo, prueba también la plataforma afectada con un perfil temporal. Indica qué sistemas has probado y qué operaciones has simulado.

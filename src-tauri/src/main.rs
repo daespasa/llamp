@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use llamp::{commands, profiles, quota};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use profiles::program;
 use serde_json::{json, Value};
@@ -14,7 +15,6 @@ use tauri::{
     ipc::{Channel, Response},
     Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
-use llamp::{commands, profiles, quota};
 
 struct Session {
     master: Box<dyn MasterPty + Send>,
@@ -270,11 +270,31 @@ fn io(
 }
 
 #[tauri::command]
+async fn read_file(
+    window: WebviewWindow,
+    root: PathBuf,
+    parts: Vec<String>,
+) -> Result<Response, String> {
+    local(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        llamp::files::preview(&root, &parts).map(Response::new)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
     local(&window)?;
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
         let op = params["op"].as_str().unwrap_or("");
         match op {
+            "tree" => {
+                let root = Path::new(params["root"].as_str().unwrap_or(""));
+                let parts: Vec<String> =
+                    serde_json::from_value(params["parts"].clone()).map_err(|_| "Ruta inválida")?;
+                return llamp::files::list(root, &parts);
+            }
             "scan" => return Ok(profiles::scan()),
             "quota" => {
                 return Ok(Value::Object(
@@ -403,7 +423,9 @@ fn main() {
                 w.app_handle().exit(0)
             }
         })
-        .invoke_handler(tauri::generate_handler![start, io, query, browse])
+        .invoke_handler(tauri::generate_handler![
+            start, io, query, browse, read_file
+        ])
         .run(tauri::generate_context!())
         .expect("No se pudo abrir Llamp");
 }

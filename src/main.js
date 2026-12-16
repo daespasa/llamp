@@ -1,3 +1,4 @@
+import { files } from "./files";
 import { moveControls } from "./session-move";
 import { deviceColor, deviceIcon } from "./projects";
 import { projectButton, projectOptions } from "./projects";
@@ -13,6 +14,7 @@ import {
   el,
   btn,
   tool,
+  icon,
   modal,
   item,
   field,
@@ -26,7 +28,7 @@ import "./style.css";
 
 const win = getCurrentWindow(),
   sessions = [],
-  modes = ["Sesiones", "Proyectos", "SSH"];
+  modes = ["Sesiones", "Proyectos", "SSH", "Archivos"];
 // Keep the original key so upgrades retain projects, agents and device profiles.
 const storageKey = "termy-v1";
 const saved = localStorage.getItem(storageKey);
@@ -102,6 +104,35 @@ const events = {
   shortcut,
   alerts: () => cfg.alerts,
 };
+const explorer = files({
+  query,
+  project,
+  open,
+  windows: () => events.windows,
+  panes: () => sessions.filter((s) => !s.node.hidden),
+  fit: () => requestAnimationFrame(fit),
+});
+function showFiles() {
+  $("aside").hidden = false;
+  mode = 3;
+  $("#find").value = "";
+  render();
+}
+function markNotice(button, s) {
+  if (!s.notice) return;
+  const bell = icon("bell", "#f8bd70");
+  bell.classList.add("unread");
+  bell.title = s.notice;
+  button.append(bell);
+  button.title += " · " + s.notice;
+  button.setAttribute("aria-description", s.notice);
+}
+window.addEventListener("focus", () => {
+  if (active?.notice && !dlg.open) {
+    active.notice = null;
+    render();
+  }
+});
 const codex = (s) => s.params.kind.startsWith("codex");
 const glyph = (s) =>
   s.device
@@ -160,6 +191,7 @@ function focus(s) {
   if (s === other) other = active;
   else if (s !== active) other = null;
   active = s;
+  s.notice = null;
   if (s.owner) cfg.selected = s.owner;
   cfg.openProjects = [
     ...new Set(sessions.map((session) => session.owner).filter(Boolean)),
@@ -452,6 +484,7 @@ function rename(s) {
 }
 function render() {
   if (!info) return;
+  explorer.sync();
   const tabs = $("#tabs");
   const left = tabs.scrollLeft;
   tabs.replaceChildren();
@@ -470,6 +503,7 @@ function render() {
       ),
       tool("Cerrar", "window-close", () => close(s)),
     );
+    markNotice(tab.firstChild, s);
     tab.lastChild.className = "x";
     tab.classList.toggle("active", s === active);
     tab.oncontextmenu = (e) => {
@@ -488,12 +522,20 @@ function render() {
         $("#find").value = "";
         render();
       });
+      if (i === 3) {
+        b.replaceChildren(icon("tree"));
+        b.title = "Archivos · Ctrl ⇧ L";
+      }
+      if (i === 0 && sessions.some((s) => s.notice))
+        b.classList.add("has-notice");
       b.classList.toggle("active", mode === i);
       return b;
     }),
   );
   $("#find").placeholder =
-    "Buscar " + ["sesiones", "proyectos", "dispositivos"][mode] + "…";
+    "Buscar " +
+    ["sesiones", "proyectos", "dispositivos", "archivos visibles"][mode] +
+    "…";
   const rows = $("#rows"),
     y = rows.scrollTop,
     q = $("#find").value.toLowerCase();
@@ -522,6 +564,7 @@ function render() {
       );
       b.classList.toggle("active", s === active);
       const desc = el("small");
+      markNotice(b, s);
       desc.dataset.session = s.id;
       b.querySelector("span.ellipsis").append(desc);
       b.oncontextmenu = (e) => {
@@ -565,8 +608,8 @@ function render() {
       );
   }
   for (const [name, items] of group) rows.append(el("h3", "", name), ...items);
-  if (!group.size && mode !== 2)
-    rows.append(el("p", "dim", "Sin coincidencias"));
+  if (mode === 3) explorer.paint(rows, q);
+  if (!group.size && mode < 2) rows.append(el("p", "dim", "Sin coincidencias"));
   rows.scrollTop = y;
   const quick = tool(
     "Codex · Clic derecho para elegir cuenta",
@@ -620,8 +663,9 @@ function states() {
     if (!e) continue;
     const live = !s.done && Date.now() - s.at < 5000;
     e.textContent =
+      s.notice ||
       (s.done ? "Finalizada" : live ? "Activa" : "En espera") +
-      (codex(s) ? " · " + s.params.account : "");
+        (codex(s) ? " · " + s.params.account : "");
     e.classList.toggle("live", live);
   }
 }
@@ -763,6 +807,8 @@ async function commands() {
     query("flows", { project: path }),
   ]);
   const entries = [
+    ["Archivos del proyecto", "tree", showFiles, "Ctrl ⇧ L"],
+    ["Abrir archivo", "document-open", explorer.pick, "Ctrl ⇧ O"],
     ["Nueva terminal", "utilities-terminal", () => launch(), "Ctrl ⇧ T"],
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
     ["Perfil y preferencias", "profile", () => preferences()],
@@ -834,6 +880,8 @@ function shortcut(e) {
   let fn;
   if (ctrl && (e.shiftKey || e.metaKey)) {
     fn = {
+      l: showFiles,
+      o: explorer.pick,
       t: () => launch(),
       w: () => close(active),
       d: split,
@@ -914,6 +962,7 @@ async function boot() {
       'url("/assets/icons/caption-' + (big ? "restore" : "maximize") + '.svg")',
     );
   };
+  win.onDragDropEvent(explorer.drop).catch(fail);
   win.onResized(sync);
   sync();
   win.onCloseRequested(async (e) => {
@@ -927,6 +976,17 @@ async function boot() {
     btn("Nueva sesión", "document-new", () => sessionMenu(), "Alt N"),
     tool("Añadir carpeta", "folder-new", addProject),
   );
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.key === "Escape" &&
+      !dlg.open &&
+      explorer.view.current &&
+      !e.target.closest(".pane")
+    ) {
+      explorer.view.close();
+      active?.focus();
+    }
+  });
   $("#find").oninput = render;
   $("#find").onkeydown = (e) => {
     if (e.key === "Enter")

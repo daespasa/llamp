@@ -21,15 +21,15 @@ Deja el servidor local en un panel y ejecuta las pruebas en el otro. Cambia de r
 
 ## Descargas
 
-Llamp significa *rayo* en valenciano. La última versión estable se publicó como **Termy 1.1.0**. Sus instaladores conservan el nombre original. [Compila Llamp desde el código](CONTRIBUTING.es.md) para usar la nueva imagen.
+Llamp significa *rayo* en valenciano. En la versión 1.2 puedes explorar archivos, leer documentos junto al terminal y ver qué agentes necesitan atención.
 
-| Plataforma | [Estable · 1.1.0](https://github.com/daespasa/llamp/releases/tag/v1.1.0) |
+| Plataforma | [Estable · 1.2.0](https://github.com/daespasa/llamp/releases/tag/v1.2.0) |
 | --- | --- |
-| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-linux-amd64.deb) |
-| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-macos-arm64.dmg) |
-| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/llamp/releases/download/v1.1.0/Termy-1.1.0-windows-x64.exe) |
-| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.1.0/SHA256SUMS) |
+| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-macos-arm64.dmg) |
+| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/llamp/releases/download/v1.2.0/Llamp-1.2.0-windows-x64.exe) |
+| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.2.0/SHA256SUMS) |
 
 > **Antes de instalar** · Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. El sistema puede bloquear la instalación. [Comprueba el archivo y sigue las instrucciones de tu plataforma](docs/GUIDE.es.md#instalación).
 

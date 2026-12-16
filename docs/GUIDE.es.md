@@ -4,7 +4,7 @@
 
 [Instalación](#instalación) · [Proyectos](#proyectos) · [Codex](#codex) · [SSH y SFTP](#ssh-y-sftp) · [Conexiones](#conexiones) · [Atajos](#atajos) · [Datos locales](#datos-locales) · [Solución de problemas](#solución-de-problemas)
 
-Llamp se llamaba **Termy**. Las descargas de la versión 1.1.0 conservan el nombre original. Llamp mantiene el identificador de aplicación y la clave de preferencias para reutilizar los datos existentes.
+Llamp se llamaba **Termy**. Llamp mantiene el identificador de aplicación y la clave de preferencias para reutilizar los datos existentes.
 
 ## Instalación
 
@@ -12,9 +12,9 @@ Descarga [el instalador y el archivo SHA256SUMS de la misma versión](../README.
 
 | Sistema | Calcula SHA-256 en la carpeta de descarga | Instalación |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Termy-1.1.0-linux-amd64.deb` | `sudo apt install ./Termy-1.1.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Termy-1.1.0-macos-arm64.dmg` | Abre la imagen y arrastra la app a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Termy-1.1.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Llamp-1.2.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.2.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Llamp-1.2.0-macos-arm64.dmg` | Abre la imagen y arrastra la app a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.2.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
 
 Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. Las políticas del equipo pueden bloquear la instalación.
 
@@ -32,6 +32,16 @@ La paleta detecta scripts npm, pnpm y Composer, servicios de Docker Compose, obj
 En **Proyectos**, pulsa el lápiz o haz clic derecho en el nombre de un proyecto. Puedes elegir un icono y un color, añadir una descripción y editar los agentes de ese proyecto. **Guardar** aplica los cambios sin cambiar la sesión activa. **Cancelar** descarta los cambios, incluidos los de los agentes.
 
 ![Edición de un proyecto y de sus agentes](images/project.png)
+
+## Archivos y avisos
+
+Abre **Archivos** con Ctrl + Shift + L o elige un archivo con Ctrl + Shift + O. Despliega carpetas para cargar su contenido y filtra los nombres visibles. El árbol muestra hasta 5000 entradas por carpeta y omite enlaces simbólicos.
+
+El visor es de solo lectura. Admite TXT, Markdown con vista previa y código con resaltado (JS, PHP, INI, SQL) en UTF-8 hasta 2 MiB, imágenes hasta 12 MiB y PDF con páginas y zoom hasta 32 MiB.
+
+Arrastra archivos al terminal local cuando esté esperando un comando para insertar las rutas. Tú decides cuándo pulsar Intro. Las sesiones SSH y SFTP no aceptan rutas locales. Suelta un archivo fuera del terminal para leerlo.
+
+La campana indica que un agente en segundo plano ha terminado o pide atención. Abre su sesión para quitar la marca. Funciona incluso con las notificaciones del sistema desactivadas.
 
 ## Codex
 
@@ -90,7 +100,7 @@ Los proyectos, instrucciones, alias y preferencias se guardan en el almacenamien
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| Falta el gestor de dispositivos | Actualiza a 1.1.0 y abre **SSH → Dispositivos**. |
+| Falta el gestor de dispositivos | Actualiza a 1.2.0 y abre **SSH → Dispositivos**. |
 | Falta un perfil o cliente | Comprueba que el programa está en el PATH de la aplicación de escritorio y pulsa **Actualizar detección**. |
 | El anillo de cuota está vacío | Comprueba si hay una lectura reciente de límites en el perfil elegido. El total de tokens no permite deducir el saldo. |
 | Faltan sugerencias | Prueba en el prompt de una terminal local. Las sesiones remotas y las aplicaciones a pantalla completa gestionan su propia entrada. |
