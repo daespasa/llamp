@@ -2,13 +2,15 @@
 
 Terminal de escritorio por proyectos para Linux, macOS y Windows. Usa Rust y Tauri para gestionar procesos locales, xterm.js para la terminal y SQLite para el historial. La interfaz está en español.
 
-[Descargar Termy](https://github.com/daespasa/termy/releases/latest)
+[Descargar Termy 1.1.0 beta 1](https://github.com/daespasa/termy/releases/tag/v1.1.0-beta.1) · [Versión estable](https://github.com/daespasa/termy/releases/latest)
+
+La bienvenida opcional y el gestor de dispositivos están disponibles en la beta. Los pasos de instalación y las funciones descritas a continuación corresponden a esa versión.
 
 ## Instalación
 
 | Equipo | Paquete | Pasos |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `.deb` | Desde la carpeta de descarga, ejecuta `sudo apt install ./Termy-1.1.0-linux-amd64.deb`. Necesita WebKitGTK 4.1 y Bash. |
+| Ubuntu 24.04 x64 | `.deb` | Desde la carpeta de descarga, ejecuta `sudo apt install ./Termy-1.1.0-beta.1-linux-amd64.deb`. Necesita WebKitGTK 4.1 y Bash. |
 | macOS con Apple Silicon | `macos-arm64.dmg` | Abre la imagen y arrastra Termy a Aplicaciones. |
 | macOS con Intel | `macos-x64.dmg` | Usa el paquete x64 y arrastra Termy a Aplicaciones. |
 | Windows 10/11 x64 | `.exe` | Ejecuta el instalador. Usa PowerShell y WebView2. |

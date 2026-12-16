@@ -45,6 +45,7 @@ jobs:
             ~/.cargo/registry
             src-tauri/target/release
           key: ${{ matrix.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: ${{ matrix.os }}-rust-
       - run: npm ci
       - run: cargo test --locked --release --lib --manifest-path src-tauri/Cargo.toml
       - if: inputs.bundle
