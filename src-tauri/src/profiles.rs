@@ -115,7 +115,7 @@ fn usernames(source: &str) -> BTreeSet<String> {
     }
     names
 }
-fn is_wrapper(name: &str) -> bool {
+pub(crate) fn is_wrapper(name: &str) -> bool {
     name.starts_with("codex-")
         && name.len() > 6
         && alias(name)
@@ -138,7 +138,9 @@ pub fn profiles() -> BTreeMap<String, PathBuf> {
         if name.starts_with(".codex-")
             && alias(&name)
             && item.path().is_dir()
-            && (item.path().join("config.toml").exists() || item.path().join("auth.json").exists())
+            && (item.path().join("sessions").is_dir()
+                || item.path().join("config.toml").exists()
+                || item.path().join("auth.json").exists())
         {
             result.insert(name[1..].into(), item.path());
         }
@@ -151,7 +153,8 @@ pub fn profiles() -> BTreeMap<String, PathBuf> {
             } else {
                 &name
             };
-            if is_wrapper(stem) && item.path().is_file() && program(stem).is_some() {
+            if is_wrapper(stem) && crate::tools::executable(&item.path()) && program(stem).is_some()
+            {
                 result
                     .entry(stem.to_owned())
                     .or_insert_with(|| base.join(format!(".{stem}")));
@@ -185,7 +188,7 @@ pub fn scan() -> Value {
         tools.insert(tool, program(tool).is_some());
     }
     let accounts:Vec<Value>=profiles().iter().map(|(key,path)|json!({"key":key,"configured":path.join("auth.json").is_file()|| (key!="codex"&&program(key).is_some())})).collect();
-    json!({"home":home,"os":env::consts::OS,"tools":tools,"github":usernames(&text(&gh.join("hosts.yml"))),"gitlab":usernames(&text(&glab.join("config.yml"))),"codex":accounts,
+    json!({"agentsRoom":crate::discovery::catalog().is_file(),"home":home,"os":env::consts::OS,"tools":tools,"github":usernames(&text(&gh.join("hosts.yml"))),"gitlab":usernames(&text(&glab.join("config.yml"))),"codex":accounts,
  "ssh":hosts(&text(&home.join(".ssh/config")))})
 }
 #[cfg(test)]

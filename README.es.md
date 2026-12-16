@@ -40,6 +40,37 @@ Llamp significa *rayo* en valenciano. En la versión 1.2 puedes explorar archivo
 3. En el prompt local, pulsa **Ctrl + P** y busca una tarea del proyecto. Revisa el comando sugerido y pulsa Intro para ejecutarlo.
 4. Vuelve a **Sesiones** para recuperar un proceso abierto. Con **Ctrl + R** en el prompt puedes buscar en el historial del proyecto.
 
+## Primer arranque y descubrimiento local
+
+Llamp abre **Inicio** sin recorrer carpetas ni importar catálogos. En la bienvenida o en **Proyectos → Buscar proyectos**, elige una o varias raíces, revisa las rutas y pulsa **Permitir y buscar**. Cada búsqueda requiere un permiso nuevo. Se buscan directorios `.git` y archivos `.git` de worktrees, sin seguir enlaces ni recorrer dependencias como `node_modules`, `vendor` y `.venv`. Puedes cancelar durante el recorrido. La vista previa muestra el nombre y la ruta, y desactiva los duplicados. Marca lo que quieras guardar y pulsa **Añadir seleccionados**. **Añadir proyecto** permite elegir una carpeta sin escanearla.
+
+Si existe `~/.local/share/agentsroom-personal/config.json`, **Importar de Agents Room** permite revisar y elegir proyectos con sus agentes. Cancelar o rechazar el permiso conserva el catálogo. Las instalaciones existentes mantienen sus proyectos y preferencias locales.
+
+En **Perfil → Herramientas de IA** puedes consultar la detección y registrar un nombre y una ruta absoluta ejecutable. El nombre del archivo determina el adaptador compatible. Los clientes sin lectura explícita muestran **Cuota no disponible**. Una herramienta puede usar distintos proveedores. La detección no ejecuta clientes, lee credenciales ni consulta servicios. Solo Codex muestra cuotas por perfil, con la fecha de muestra y el reinicio de cada ventana. Se usa el porcentaje explícito de `rate_limits` de los eventos locales de Codex. Los tokens no se convierten en saldo y las ventanas vencidas se muestran sin porcentaje.
+
+### Cobertura local en Linux
+
+Basta una señal por fila. Se comprueban ejecutables en PATH y directorios locales de programas, o extensiones con `package.json` en la carpeta `extensions` de `.vscode`, `.vscode-insiders`, `.vscode-oss`, `.cursor` o `.windsurf`. El registro está en [tools.rs](src-tauri/src/tools.rs). Cada adaptador puede devolver varias lecturas con proveedor, perfil y muestra.
+
+| Herramienta | Ejecutable | Extensión o directorio | Cuota | Varios perfiles |
+|---|---|---|---|---|
+| Codex | `codex`, `codex-*` | `openai.chatgpt`, `$CODEX_HOME/sessions`, `~/.codex*/sessions` | OpenAI | Sí |
+| Claude Code | `claude` | [`anthropic.claude-code`](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) | No | No |
+| Antigravity | `antigravity`, `agy` | `~/.config/Antigravity` | No | No |
+| [OpenCode](https://opencode.ai/docs/cli) | `opencode` | — | No | No |
+| Gemini CLI | `gemini` | — | No | No |
+| GitHub Copilot CLI | `copilot` | — | No | No |
+| Cursor | `cursor`, `cursor-agent` | `~/.config/Cursor` | No | No |
+| Windsurf | `windsurf` | `~/.config/Windsurf` | No | No |
+| [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` | — | No | No |
+| Kilo Code | `kilo`, `kilocode` | `kilocode.kilo-code`, [`kilocode.kilo-code-v2`](https://marketplace.visualstudio.com/items?itemName=kilocode.kilo-code-v2) | No | No |
+| Cline | `cline` | [`saoudrizwan.claude-dev`](https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev) | No | No |
+| Roo Code | — | [`rooveterinaryinc.roo-cline`](https://marketplace.visualstudio.com/items?itemName=RooVeterinaryInc.roo-cline) | No | No |
+| [Aider](https://aider.chat/docs/install.html) | `aider` | — | No | No |
+| [Continue](https://docs.continue.dev/cli/quickstart) | `cn` | [`continue.continue`](https://marketplace.visualstudio.com/items?itemName=Continue.continue) | No | No |
+| [Ollama](https://docs.ollama.com/linux) | `ollama` | — | No | No |
+| GitHub Copilot (VS Code) | — | [`github.copilot`](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) | No | No |
+
 ## Llamp por dentro
 
 | [![Cuentas de Codex, anillos de cuota y agentes](docs/images/agents.png)](docs/images/agents.png) | [![Dispositivos SSH, favoritos y SFTP](docs/images/devices.png)](docs/images/devices.png) |

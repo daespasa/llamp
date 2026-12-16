@@ -45,6 +45,7 @@ npm install --no-save --package-lock=false playwright@1.66.0
 npx playwright install chromium
 node tests/desktop.cjs
 node tests/files.cjs
+node tests/discovery.cjs
 ```
 
 Las pruebas de navegador simulan la comunicación con el sistema nativo. Si cambias código nativo, prueba también la plataforma afectada con un perfil temporal. Indica qué sistemas has probado y qué operaciones has simulado.

@@ -25,26 +25,19 @@ export function control(
   return node;
 }
 
-export function profile(cfg, info, apply, first = false) {
+export function profile(cfg, info, apply, first, links) {
   modal(first ? "Te damos la bienvenida a Llamp" : "Perfil y preferencias");
   dlg.className = "preferences";
   const mark = el("img");
   mark.src = "/llamp.svg";
   mark.alt = "";
   dlg.querySelector("h2").prepend(mark);
-  const hint = el(
-    "p",
-    "",
-    first
-      ? "Personaliza tu terminal. Puedes cambiarlo todo desde Perfil."
-      : "Estos ajustes solo se guardan en este equipo.",
-  );
   const sample = el("div", "sample");
   const who = el("span", "ellipsis"),
     cursor = el("i");
   sample.append(who, el("span", "prompt-mark"), cursor);
   const form = el("form", "preferences-form");
-  dlg.append(hint, sample, form);
+  dlg.append(links, sample, form);
   const name = control(form, "Nombre o apodo", "input", cfg.name);
   name.maxLength = 36;
   name.placeholder = "Opcional";

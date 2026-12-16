@@ -40,6 +40,37 @@ Llamp means *lightning* in Valencian. Version 1.2 lets you browse files, read do
 3. At a local prompt, press **Ctrl + P** and search for a project task. Review the suggested command and press Enter to run it.
 4. Switch to **Sesiones** to jump back to a running process. Use **Ctrl + R** at the prompt to search this project's command history.
 
+## First launch and local discovery
+
+Llamp opens **Inicio** without scanning directories or importing catalogues. Choose **Buscar proyectos** on the welcome screen or under **Proyectos**. Pick one or more roots, review the paths and click **Permitir y buscar**. Every scan requires fresh permission. Llamp looks for Git directories and worktree `.git` files, skipping links and dependency folders such as `node_modules`, `vendor` and `.venv`. Cancel at any time. Review names and paths, tick the projects you want and click **Añadir seleccionados**. Existing projects are disabled. Use **Añadir proyecto** to pick one folder manually.
+
+If `~/.local/share/agentsroom-personal/config.json` exists, **Importar de Agents Room** lets you preview and select projects with their agents. Declining or cancelling leaves the catalogue unchanged. Existing installations retain their local projects and preferences.
+
+Open **Perfil → Herramientas de IA** to review detected clients or register a name and absolute executable path. The file name selects a compatible adapter. A client can use multiple providers. Detection runs locally without launching clients, reading credentials or contacting services. Only Codex exposes supported per-profile readings with sample and reset times. Llamp uses explicit percentages from local Codex `rate_limits` events. It never estimates balances from tokens. Missing and expired readings show **Cuota no disponible**.
+
+### Local coverage on Linux
+
+Any listed signal suffices. Llamp checks executables on PATH and in local program directories, and extensions with a `package.json` under the `extensions` directory of `.vscode`, `.vscode-insiders`, `.vscode-oss`, `.cursor` or `.windsurf`. Add adapters in [tools.rs](src-tauri/src/tools.rs). Each may return multiple readings with a provider, profile and sample.
+
+| Tool | Executable | Extension or directory | Quota | Multiple profiles |
+|---|---|---|---|---|
+| Codex | `codex`, `codex-*` | `openai.chatgpt`, `$CODEX_HOME/sessions`, `~/.codex*/sessions` | OpenAI | Yes |
+| Claude Code | `claude` | [`anthropic.claude-code`](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) | No | No |
+| Antigravity | `antigravity`, `agy` | `~/.config/Antigravity` | No | No |
+| [OpenCode](https://opencode.ai/docs/cli) | `opencode` | — | No | No |
+| Gemini CLI | `gemini` | — | No | No |
+| GitHub Copilot CLI | `copilot` | — | No | No |
+| Cursor | `cursor`, `cursor-agent` | `~/.config/Cursor` | No | No |
+| Windsurf | `windsurf` | `~/.config/Windsurf` | No | No |
+| [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` | — | No | No |
+| Kilo Code | `kilo`, `kilocode` | `kilocode.kilo-code`, [`kilocode.kilo-code-v2`](https://marketplace.visualstudio.com/items?itemName=kilocode.kilo-code-v2) | No | No |
+| Cline | `cline` | [`saoudrizwan.claude-dev`](https://marketplace.visualstudio.com/items?itemName=saoudrizwan.claude-dev) | No | No |
+| Roo Code | — | [`rooveterinaryinc.roo-cline`](https://marketplace.visualstudio.com/items?itemName=RooVeterinaryInc.roo-cline) | No | No |
+| [Aider](https://aider.chat/docs/install.html) | `aider` | — | No | No |
+| [Continue](https://docs.continue.dev/cli/quickstart) | `cn` | [`continue.continue`](https://marketplace.visualstudio.com/items?itemName=Continue.continue) | No | No |
+| [Ollama](https://docs.ollama.com/linux) | `ollama` | — | No | No |
+| GitHub Copilot (VS Code) | — | [`github.copilot`](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) | No | No |
+
 ## Inside Llamp
 
 | [![Codex accounts, quota rings and agents](docs/images/agents.png)](docs/images/agents.png) | [![SSH devices, favorites and SFTP](docs/images/devices.png)](docs/images/devices.png) |
