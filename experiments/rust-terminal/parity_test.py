@@ -1705,6 +1705,81 @@ def lazy_resize(d):
     d.app.wait(timeout=4)
 
 
+def split_projects(d):
+    d.launch()
+    a, full, _ = d.probe()
+    d.key("ctrl+shift+t")
+    b = d.probe()[0]
+    d.key("ctrl+shift+d")
+    time.sleep(0.2)
+    assert d.probe()[0] == b and len(d.read("start").splitlines()) == 2
+    d.click(450, 90)
+    left = d.probe()
+    assert left[0] == a and left[1] < full * 0.6
+    d.drag(774, 350, 648, 374)
+    time.sleep(0.25)
+    compact = d.probe()
+    assert compact[1] < left[1] - 5 and compact[0] == a, (compact, left)
+    d.click(1010, 95)
+    wide = d.probe()
+    assert wide[0] == b and wide[1] > left[1] + 6
+    d.screenshot("split-asymmetric")
+    d.click(68, 211)
+    time.sleep(0.2)
+    project = d.probe()
+    assert project[2] == "Llamp" and project[1] == full
+    d.key("ctrl+shift+d")
+    time.sleep(0.2)
+    peer = d.probe()
+    assert peer[0] != project[0] and peer[2] == "Llamp" and peer[1] == left[1]
+    d.click(66, 177)
+    time.sleep(0.2)
+    assert d.probe() == wide, "the previous project keeps its active pane and width"
+    d.click(648, 380, 1, 2)
+    assert d.probe()[1] == left[1]
+    d.key("ctrl+shift+d")
+    assert d.probe() == (b, full, "Atlas")
+    d.click(68, 211)
+    time.sleep(0.2)
+    assert d.probe() == peer
+    d.key("ctrl+shift+w")
+    time.sleep(0.25)
+    assert d.probe() == project
+    assert len(d.read("start").splitlines()) == 4
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
+def split_remote(d):
+    fake_ssh(d)
+    d.launch()
+    d.key("ctrl+shift+s", "Down", "Return", "Return")
+    pid = d.read("ssh.starts")
+    d.key("ctrl+shift+d")
+    time.sleep(0.25)
+    local = d.probe()
+    assert local[2] == d.home.name
+    assert d.read("ssh.starts") == pid
+    d.click(410, 111)
+    d.run("left")
+    assert d.read("reply") == pid + " left"
+    (d.home / "reply").unlink()
+    d.drag(522, 22, 78, 115)
+    d.run("moved")
+    assert d.read("reply") == pid + " moved"
+    assert d.read("ssh.starts") == pid
+    d.key("ctrl+shift+d")
+    time.sleep(0.2)
+    d.click(411, 110)
+    assert d.probe()[2] == "Atlas"
+    d.click(881, 110)
+    (d.home / "reply").unlink()
+    d.run("right")
+    assert d.read("reply") == pid + " right"
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1734,6 +1809,8 @@ SCENARIOS = [
     compact_menus,
     multiline,
     lazy_resize,
+    split_projects,
+    split_remote,
 ]
 if __name__ == "__main__":
     if (

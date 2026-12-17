@@ -58,8 +58,7 @@ impl Desk {
         if dest != INDEPENDENT && dest >= self.workspace.projects.len() {
             return;
         }
-        lab.tabs[i].project = dest;
-        lab.focus(i);
+        lab.move_to(i, dest);
         self.sessions = true;
         self.hidden = false;
         self.filter = Filter::All;

@@ -2,8 +2,19 @@ use super::*;
 use crate::transfer::{DropTarget, Kind, Received, dropped_paths, quote};
 
 impl Desk {
-    pub fn divider(&mut self, c: &impl Connection, win: u32, gc: u32, x: i32) -> Result<()> {
-        self.paint.begin(1, (self.height - HEADER).max(1), RULE);
+    pub fn divider(
+        &mut self,
+        c: &impl Connection,
+        win: u32,
+        gc: u32,
+        x: i32,
+        dragging: bool,
+    ) -> Result<()> {
+        self.paint.begin(
+            1,
+            (self.height - HEADER).max(1),
+            if dragging { MINT } else { RULE },
+        );
         self.paint.show(c, win, gc, x, HEADER)
     }
     pub fn in_terminal(&self, x: i32, y: i32) -> bool {
@@ -26,8 +37,9 @@ impl Desk {
             return None;
         }
         let (id, kind) = if self.in_terminal(x, y) {
-            let side =
-                usize::from(lab.split.is_some() && (x - self.left()) as usize >= lab.pane_width());
+            let side = usize::from(
+                lab.divider_ratio().is_some() && (x - self.left()) as usize >= lab.pane_width(),
+            );
             let tab = &lab.tabs[lab.pane(side)?];
             if !tab.foreground() || !tab.local {
                 return None;
@@ -113,7 +125,7 @@ impl Desk {
                 ),
                 Entry(
                     ico!("view-dual"),
-                    if lab.split.is_some() {
+                    if lab.divider_ratio().is_some() {
                         "Reunir"
                     } else {
                         "Dividir"

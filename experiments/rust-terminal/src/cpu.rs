@@ -113,11 +113,11 @@ impl Viewport {
         let term = tab.screen.lock().unwrap();
         let top = term.history_len().saturating_sub(term.offset);
         let (cw, ch) = lab.cell();
-        let width = lab.size.cols * cw as u16;
+        let width = tab.size.cols * cw as u16;
         let mut changed = Vec::new();
         let gallery = tab.gallery.lock().unwrap();
         self.pixels.resize(width as usize * ch * 4, 0);
-        for i in 0..lab.size.rows as usize {
+        for i in 0..tab.size.rows as usize {
             let mut row = term.visual(top + i);
             if index != lab.active {
                 row.cursor = None;
@@ -130,7 +130,7 @@ impl Viewport {
             }
             let span = tab
                 .selection
-                .span(top + i, lab.size.cols as usize, term.discarded);
+                .span(top + i, tab.size.cols as usize, term.discarded);
             if self
                 .rows
                 .get(i)
@@ -400,6 +400,8 @@ pub fn run(native: bool) -> Result<()> {
         None
     };
     let mut last_click = 0u32;
+    let mut divider_click = 0u32;
+    let mut divider_drag = None;
     // Keep at most one redraw in flight, even when a command floods the PTY.
     let redraw = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let pending = redraw.clone();
@@ -432,7 +434,7 @@ pub fn run(native: bool) -> Result<()> {
         let mut reset = false;
         let event = c.wait_for_event()?;
         let old_layout = (
-            lab.split.is_some(),
+            lab.divider_ratio(),
             lab.font,
             lab.cursor,
             lab.tabs[lab.active].device.is_some(),
@@ -547,7 +549,20 @@ pub fn run(native: bool) -> Result<()> {
                 let (x, y) = (i32::from(e.event_x), i32::from(e.event_y));
                 if d.in_terminal(x, y) {
                     d.focus_terminal();
-                    action = mouse.press(&mut lab, d, &e);
+                    let split = lab.divider_ratio().is_some();
+                    let grip = d.left() + lab.pane_width() as i32;
+                    if split && e.detail == 1 && x.abs_diff(grip) <= 5 {
+                        if divider_click != 0 && e.time.wrapping_sub(divider_click) < 380 {
+                            lab.set_divider(lab.area.0 as i32 / 2);
+                            divider_click = 0;
+                        } else {
+                            divider_drag = Some(lab.tabs[lab.active].project);
+                            divider_click = e.time;
+                        }
+                        d.dirty = true;
+                    } else {
+                        action = mouse.press(&mut lab, d, &e);
+                    }
                 } else {
                     action = d.click(&lab, x, y, e.detail);
                 }
@@ -561,7 +576,9 @@ pub fn run(native: bool) -> Result<()> {
                 }
             }
             XEvent::ButtonRelease(e) if native => {
-                if e.detail == 1
+                if e.detail == 1 && divider_drag.take().is_some() {
+                    desk.as_mut().unwrap().dirty = true;
+                } else if e.detail == 1
                     && let Some(a) = desk.as_mut().unwrap().end_file_drag(
                         &mut lab,
                         e.event_x.into(),
@@ -581,7 +598,14 @@ pub fn run(native: bool) -> Result<()> {
                 }
             }
             XEvent::MotionNotify(e) if native => {
-                if mouse.motion(&mut lab, desk.as_ref().unwrap(), &e) {
+                if let Some(project) = divider_drag {
+                    if project != lab.tabs[lab.active].project || lab.divider_ratio().is_none() {
+                        divider_drag = None;
+                    } else {
+                        lab.set_divider(i32::from(e.event_x) - desk.as_ref().unwrap().left());
+                        divider_click = 0;
+                    }
+                } else if mouse.motion(&mut lab, desk.as_ref().unwrap(), &e) {
                 } else if !desk
                     .as_mut()
                     .unwrap()
@@ -689,7 +713,7 @@ pub fn run(native: bool) -> Result<()> {
             reset |= old_left != d.left()
                 || old_layout
                     != (
-                        lab.split.is_some(),
+                        lab.divider_ratio(),
                         lab.font,
                         lab.cursor,
                         lab.tabs[lab.active].device.is_some(),
@@ -730,7 +754,7 @@ pub fn run(native: bool) -> Result<()> {
                     let x = left + lab.pane_width() as i16;
                     second.paint(&*c, win, gc, &lab, x, index)?;
                     if d.dirty || reset {
-                        d.divider(&*c, win, gc, x as i32)?;
+                        d.divider(&*c, win, gc, x as i32, divider_drag.is_some())?;
                     }
                 } else if !second.pixels.is_empty() {
                     second = Viewport::default();

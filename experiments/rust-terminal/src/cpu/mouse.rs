@@ -14,10 +14,12 @@ fn point(lab: &Lab, d: &Desk, x: i16, y: i16) -> (usize, Point) {
     let x = (x as i32 - d.left()).max(0) as usize;
     let (cw, ch) = lab.cell();
     let w = lab.pane_width().max(1);
-    let side = usize::from(x >= w && lab.split.is_some());
-    let row = ((i32::from(y) - 50).max(0) as usize / ch).min(lab.size.rows as usize - 1);
-    let col = ((x - side * w).saturating_sub(12) / cw).min(lab.size.cols as usize - 1);
-    (lab.pane(side).unwrap(), (row, col))
+    let side = usize::from(x >= w && lab.divider_ratio().is_some());
+    let index = lab.pane(side).unwrap();
+    let size = lab.tabs[index].size;
+    let row = ((i32::from(y) - 50).max(0) as usize / ch).min(size.rows as usize - 1);
+    let col = ((x - side * w).saturating_sub(12) / cw).min(size.cols as usize - 1);
+    (index, (row, col))
 }
 impl TerminalMouse {
     pub fn press(&mut self, lab: &mut Lab, d: &mut Desk, e: &ButtonPressEvent) -> A {
@@ -80,7 +82,7 @@ impl TerminalMouse {
         self.start = (row, col);
         let (lo, hi) = match self.clicks {
             2 => word(&s.text(row, 1).pop().unwrap_or_default(), col, false),
-            3 => (0, lab.size.cols as usize),
+            3 => (0, tab.size.cols as usize),
             _ => (col, col),
         };
         tab.selection.set(((row, lo), (row, hi)), s.discarded);

@@ -8,6 +8,7 @@ mod desk;
 mod history;
 mod inline;
 mod input;
+mod layout;
 mod preview;
 mod raster;
 mod rings;
@@ -86,6 +87,7 @@ impl Program {
     }
 }
 struct Tab {
+    focused: u64,
     size: PtySize,
     gallery: Arc<Mutex<inline::Gallery>>,
     attachment: Option<tempfile::NamedTempFile>,
@@ -122,7 +124,8 @@ impl Drop for Tab {
 struct Lab {
     rc: Option<std::fs::File>,
     next_id: u64,
-    split: Option<[u64; 2]>,
+    splits: Vec<layout::Split>,
+    sequence: u64,
     font: u16,
     cursor: u32,
     area: (usize, usize),
@@ -141,7 +144,8 @@ impl Lab {
         Self {
             rc: None,
             next_id: 1,
-            split: None,
+            splits: Vec::new(),
+            sequence: 0,
             font: 12,
             cursor: 0x79dfbf,
             area: (1300, 800),
@@ -236,6 +240,7 @@ impl Lab {
         self.next_id += 1;
         let gallery = Arc::new(Mutex::new(inline::Gallery::default()));
         self.tabs.push(Tab {
+            focused: 0,
             size,
             gallery: gallery.clone(),
             attachment: None,
@@ -366,63 +371,6 @@ impl Lab {
         let size = self.font as usize;
         ((size * 5 + 3) / 6, (size * 5 + 1) / 3)
     }
-    fn focus(&mut self, index: usize) {
-        if let Some(pair) = &mut self.split {
-            let next = self.tabs[index].id;
-            if !pair.contains(&next) {
-                pair[usize::from(pair[1] == self.tabs[self.active].id)] = next;
-            }
-        }
-        self.active = index;
-    }
-    fn divide(&mut self) -> Result<()> {
-        if self.split.take().is_none() {
-            let old = self.tabs[self.active].id;
-            // Keep the existing shell, open a fresh local terminal beside it.
-            self.open()?;
-            self.split = Some([old, self.tabs[self.active].id]);
-        }
-        Ok(())
-    }
-    fn pane(&self, side: usize) -> Option<usize> {
-        if let Some(pair) = self.split {
-            self.tabs.iter().position(|t| t.id == pair[side])
-        } else {
-            (side == 0 && self.active < self.tabs.len()).then_some(self.active)
-        }
-    }
-    fn pane_width(&self) -> usize {
-        self.area.0 / if self.split.is_some() { 2 } else { 1 }
-    }
-    fn resize(&mut self, w: usize, h: usize) {
-        self.area = (w, h);
-        let (cw, ch) = self.cell();
-        let cols = (self.pane_width().saturating_sub(24) / cw).clamp(2, 1024) as u16;
-        let rows = (h.saturating_sub(56) / ch).clamp(2, 400) as u16;
-        self.size.cols = cols;
-        self.size.rows = rows;
-        self.fit_panes();
-    }
-    // Hidden PTYs retain their own last viewport. Reflow once, when a tab
-    // becomes visible, instead of reflowing every hidden grid on drag.
-    fn fit_panes(&mut self) {
-        for side in 0..=usize::from(self.split.is_some()) {
-            let Some(i) = self.pane(side) else { continue };
-            let t = &mut self.tabs[i];
-            let size = self.size;
-            if (t.size.cols, t.size.rows) == (size.cols, size.rows) {
-                continue;
-            }
-            t.selection.range = None;
-            t.screen
-                .lock()
-                .unwrap()
-                .resize(TermSize::new(size.cols as _, size.rows as _));
-            let _ = t.idle.try_send(());
-            let _ = t.master.resize(size);
-            t.size = size;
-        }
-    }
     fn reap(&mut self) -> bool {
         for i in (0..self.tabs.len()).rev() {
             if self.tabs[i].status.get().is_some() && !self.tabs[i].activity.done {
@@ -430,26 +378,6 @@ impl Lab {
             }
         }
         self.tabs.is_empty()
-    }
-    fn close(&mut self, index: usize) {
-        if self
-            .split
-            .is_some_and(|pair| pair.contains(&self.tabs[index].id))
-        {
-            let pair = self.split.take().unwrap();
-            let other = if pair[0] == self.tabs[index].id {
-                pair[1]
-            } else {
-                pair[0]
-            };
-            if let Some(survivor) = self.tabs.iter().position(|t| t.id == other) {
-                self.active = survivor;
-            }
-        }
-        self.tabs.remove(index);
-        if index < self.active || self.active == self.tabs.len() {
-            self.active = self.active.saturating_sub(1);
-        }
     }
     fn key(&mut self, key: &str, ctrl: bool, shift: bool) -> Result<bool> {
         if ctrl && shift && key.eq_ignore_ascii_case("t") {
@@ -461,7 +389,7 @@ impl Lab {
             return Ok(self.reap());
         }
         if ctrl && key == "tab" {
-            self.active = (self.active + 1) % self.tabs.len();
+            self.focus((self.active + 1) % self.tabs.len());
             return Ok(false);
         }
         let t = &self.tabs[self.active];

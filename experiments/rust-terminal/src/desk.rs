@@ -1062,7 +1062,7 @@ impl Desk {
             items.extend([
                 Entry(
                     ico!("view-dual"),
-                    if lab.split.is_some() {
+                    if lab.divider_ratio().is_some() {
                         "Reunir paneles"
                     } else {
                         "Dividir terminal"
@@ -1608,7 +1608,10 @@ impl Desk {
                     if let Some(idx) = lab
                         .tabs
                         .iter()
-                        .position(|t| t.project == i && t.device.is_none())
+                        .enumerate()
+                        .filter(|(_, t)| t.project == i && t.device.is_none())
+                        .max_by_key(|(_, t)| t.focused)
+                        .map(|(i, _)| i)
                     {
                         lab.focus(idx);
                     } else {
@@ -1639,7 +1642,12 @@ impl Desk {
                 }
             }
             A::Divide => {
-                if let Err(e) = lab.divide() {
+                let path = self
+                    .workspace
+                    .projects
+                    .get(lab.tabs[lab.active].project)
+                    .map(|p| p.path.clone());
+                if let Err(e) = lab.divide(path) {
                     self.message = e.to_string()
                 }
             }
