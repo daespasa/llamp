@@ -24,6 +24,8 @@ Los paquetes de Windows y macOS están sin firmar. La app de macOS también est�
 
 Abre **⋯ → Perfil y preferencias** en la barra superior. La última fila muestra tu apodo. El pie de la barra lateral alterna entre **Proyectos** y **Sesiones** e indica el número de elementos de la vista de destino. **SSH** abre los dispositivos por separado. Con **Reducir movimiento** las vistas y los menús cambian al instante.
 
+Los menús y diálogos muestran el escritorio de Llamp atenuado y con un desenfoque suave. La imagen del fondo se mantiene fija mientras navegas por los submenús. Las terminales siguen ejecutándose y al cerrar el menú verás la salida más reciente.
+
 Puedes elegir la **Fuente del terminal**, su tamaño de 8 a 26 puntos y la **Fuente de la interfaz**. Pulsa Intro sobre un selector para buscar por nombre. El terminal admite fuentes monoespaciadas que detecta Fontconfig. Llamp incluye JetBrains Mono e Inter como opciones de reserva. Prueba los cambios en la vista previa y pulsa **Guardar** o **Esc** para descartarlos.
 
 Abre **⋯ → Cuotas de uso → Elegir cuotas visibles** o pulsa uno de los círculos. Activa las cuentas y periodos que quieras ver y guarda la selección. Puedes ocultarlos todos. **Restablecer selección automática** elige la primera lectura vigente de cada cuenta y mantiene visibles tus cuentas de Codex aunque falten datos. La selección de cuotas es independiente de la cuenta que abre los agentes.

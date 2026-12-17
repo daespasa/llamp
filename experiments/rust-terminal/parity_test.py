@@ -2741,7 +2741,9 @@ def refined_menus(d):
         return pic, top
 
     sheet, top = frame((134, 186, 255), "project-appearance")
-    assert sheet.getpixel((x0, top)) == before.getpixel((x0, top))
+    # Rounded corners expose the dimmed backdrop outside the frame.
+    assert sheet.getpixel((x0, top)) == sheet.getpixel((x0 - 1, top))
+    assert sheet.getpixel((x0, top)) != before.getpixel((x0, top))
     assert sheet.getpixel((x0, top + 40)) != sheet.getpixel((x0 + 5, top + 40))
     d.key(*(["Tab"] * 5), "Right")
     updated, top2 = frame((105, 222, 187), "project-live-color")
@@ -3206,6 +3208,39 @@ def menu_hover(d):
     assert d.close_status() == 0
 
 
+def popup_backdrop(d):
+    d.launch()
+    active = d.probe()
+    d.run(r"printf '\033[5;80H\033[41m              \033[0m\n'")
+
+    def patch(name=None):
+        return d.screenshot(name).crop((1000, 116, 1245, 165))
+
+    original = patch()
+    assert any(r > 185 and r - g > 70 for r, g, b in original.getdata())
+    d.click(93, 22)
+    time.sleep(0.2)
+    blurred = patch("popup-dim")
+    assert all(max(v) - min(v) <= 6 for v in blurred.getdata())
+    assert len(set(blurred.getdata())) > 6
+    assert max(r for r, g, b in blurred.getdata()) < 140
+    d.key("Down", "Down", "Right")
+    assert patch().tobytes() == blurred.tobytes()
+    d.key("Escape", "End", "Return")
+    assert patch("popup-sheet").tobytes() == blurred.tobytes()
+    d.key("Tab", "Tab", "Return")
+    assert patch().tobytes() == blurred.tobytes()
+    d.key("Escape", "Escape")
+    assert patch().tobytes() == original.tobytes()
+    d.click(60, 177, 3)
+    assert patch("popup-context").tobytes() == blurred.tobytes()
+    d.key("Escape")
+    assert patch().tobytes() == original.tobytes()
+    assert active == d.probe()
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -3266,6 +3301,7 @@ SCENARIOS = [
     typefaces,
     quota_selection,
     menu_hover,
+    popup_backdrop,
 ]
 if __name__ == "__main__":
     if (

@@ -1,7 +1,6 @@
 //! The app menu fits beneath its button even at the compact window size.
 //! Drawing and hit testing share the same row bounds, including the profile.
 use super::*;
-use x11rb::protocol::xproto::{ChangeGCAux, ClipOrdering, ConnectionExt, Rectangle};
 
 const WIDTH: i32 = 286;
 
@@ -234,50 +233,6 @@ impl Desk {
         self.dirty = true;
         self.hide_hint();
     }
-    // Exclude the open popup from background writes, including live PTY
-    // output and activity changes. Match the rounded corners of Paint::popup.
-    pub fn protect_menu(&self, c: &impl Connection, gc: u32) -> Result<()> {
-        let Some(m) = self.menu.as_ref().filter(|_| self.sheets.is_empty()) else {
-            return Ok(());
-        };
-        let h: i32 = (m.top..m.top + m.visible)
-            .map(|i| {
-                let (a, b, c) = m.band(i);
-                a + b + c
-            })
-            .sum();
-        let r = POPUP_RADIUS as i32;
-        let mut clips = [Rectangle::default(); 4 * POPUP_RADIUS + 4];
-        let mut len = 0;
-        let mut add = |x: i32, y: i32, w: i32, h: i32| {
-            if w > 0 && h > 0 {
-                clips[len] = Rectangle {
-                    x: x as _,
-                    y: y as _,
-                    width: w as _,
-                    height: h as _,
-                };
-                len += 1;
-            }
-        };
-        add(0, 0, self.width, m.y);
-        let mut sides = |offset: i32, height: i32, inset: i32| {
-            let right = m.x + m.width() - inset;
-            add(0, m.y + offset, m.x + inset, height);
-            add(right, m.y + offset, self.width - right, height);
-        };
-        for d in 0..r {
-            sides(d, 1, round_inset(r, d).round() as i32);
-        }
-        sides(r, h - 2 * r, 0);
-        for d in (0..r).rev() {
-            sides(h - 1 - d, 1, round_inset(r, d).round() as i32);
-        }
-        add(0, m.y + h, self.width, self.height - m.y - h);
-        c.set_clip_rectangles(ClipOrdering::YX_BANDED, gc, 0, 0, &clips[..len])?;
-        Ok(())
-    }
-
     // Separators and gaps are inert. Hovering never invalidates the sidebar
     // or the terminal, and keyboard navigation remains the source of focus.
     pub fn menu_hover(
@@ -307,9 +262,6 @@ impl Desk {
         gc: u32,
         previous: Option<usize>,
     ) -> Result<()> {
-        if previous.is_none() {
-            c.change_gc(gc, &ChangeGCAux::new().clip_mask(0u32))?;
-        }
         let menu = self.menu.as_ref().unwrap();
         let width = menu.width();
         let is_app = menu.section != Section::Context;

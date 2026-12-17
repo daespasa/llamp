@@ -900,9 +900,11 @@ impl Desk {
         self.shortcuts(c, win, gc, p)?;
         self.footer(c, win, gc, lab)
     }
+    pub fn modal(&self) -> bool {
+        !self.sheets.is_empty() || self.menu.is_some()
+    }
     pub fn overlay(&self) -> bool {
-        !self.sheets.is_empty()
-            || self.menu.is_some()
+        self.modal()
             || matches!(self.hover, A::Quotas(_))
             || self.hint.content.is_some()
             || !self.message.is_empty()
@@ -931,7 +933,7 @@ impl Desk {
         )?;
         Ok(true)
     }
-    pub fn draw(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
+    pub fn draw_base(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
         if self.dirty {
             self.hits.clear();
             self.header(lab);
@@ -947,6 +949,10 @@ impl Desk {
             }
             self.dirty = false;
         }
+        Ok(())
+    }
+    pub fn draw_overlay(&mut self, c: &impl Connection, win: u32, gc: u32) -> Result<()> {
+        self.dirty = false;
         self.schedule_ui();
         if self
             .sheets

@@ -1,3 +1,4 @@
+mod backdrop;
 mod keyboard;
 mod mouse;
 use super::*;
@@ -294,7 +295,13 @@ pub fn run(native: bool) -> Result<()> {
                     },
             ),
     )?;
-    c.create_gc(gc, win, &CreateGCAux::new())?;
+    c.create_gc(
+        gc,
+        win,
+        &CreateGCAux::new()
+            .graphics_exposures(0)
+            .foreground(crate::raster::BG),
+    )?;
     let atom = |s: &[u8]| -> Result<u32> { Ok(c.intern_atom(false, s)?.reply()?.atom) };
     if native {
         use std::hash::{DefaultHasher, Hash, Hasher};
@@ -432,6 +439,7 @@ pub fn run(native: bool) -> Result<()> {
             previous: vec![],
         })
     };
+    let mut backdrop: Option<backdrop::Backdrop> = None;
     let mut viewport = Viewport::default();
     let mut second = Viewport::default();
     let mut clipboard = if native {
@@ -487,6 +495,7 @@ pub fn run(native: bool) -> Result<()> {
         let old_left = desk.as_ref().map_or(0, Desk::left);
         let overlay = desk.as_ref().is_some_and(Desk::overlay);
         let mut reset = false;
+        let mut rebuild = false;
         let event = c.wait_for_event()?;
         let previous_tabs = (lab.tabs.len(), lab.tabs[lab.active].project);
         let old_layout = (
@@ -767,6 +776,7 @@ pub fn run(native: bool) -> Result<()> {
                 reset = true;
             }
             XEvent::Expose(e) => {
+                rebuild = true;
                 if e.count > 0 {
                     continue;
                 }
@@ -838,7 +848,7 @@ pub fn run(native: bool) -> Result<()> {
                 d.dirty = true;
                 viewport.rows.clear();
                 second.rows.clear();
-                c.clear_area(false, win, 0, 0, 0, 0)?;
+                rebuild = true;
             }
             if reset {
                 d.resize(&mut lab, width, height);
@@ -855,7 +865,12 @@ pub fn run(native: bool) -> Result<()> {
             if let Some(p) = paint.as_mut() {
                 p.previous.clear();
             }
-            c.clear_area(false, win, 0, 0, 0, 0)?;
+            if native {
+                backdrop = None;
+                rebuild = true;
+            } else {
+                c.clear_area(false, win, 0, 0, 0, 0)?;
+            }
         }
         // A minimized or covered window still receives PTY, profile,
         // clipboard and notification events. Repaint the current state once
@@ -868,32 +883,72 @@ pub fn run(native: bool) -> Result<()> {
             p.paint(&*c, win, gc, width, &lab)?;
         } else {
             let d = desk.as_mut().unwrap();
-            d.protect_menu(&*c, gc)?;
-            if crate::glyphs::begin_frame() {
-                viewport.rows.clear();
-                second.rows.clear();
+            let modal = d.modal();
+            let capture = modal && backdrop.is_none();
+            let compose = rebuild || capture || (!modal && backdrop.is_some());
+            if !modal {
+                backdrop = None;
             }
-            if !d.reading() {
-                let left = d.left() as i16;
-                viewport.paint(&*c, win, gc, &lab, left, lab.pane(0).unwrap())?;
-                if let Some(index) = lab.pane(1) {
-                    let x = left + lab.pane_width() as i16;
-                    second.paint(&*c, win, gc, &lab, x, index)?;
-                    if d.dirty || reset {
-                        d.divider(&*c, win, gc, x as i32, divider_drag.is_some())?;
+            // Keep a transition off screen until both the backdrop and the
+            // foreground are ready. Ordinary hover never allocates a pixmap.
+            let surface = if compose {
+                let frame = c.generate_id()?;
+                c.create_pixmap(24, frame, win, width, height)?;
+                if backdrop.is_none() {
+                    viewport.rows.clear();
+                    second.rows.clear();
+                    d.dirty = true;
+                    c.poly_fill_rectangle(
+                        frame,
+                        gc,
+                        &[Rectangle {
+                            x: 0,
+                            y: 0,
+                            width,
+                            height,
+                        }],
+                    )?;
+                }
+                frame
+            } else {
+                win
+            };
+            if backdrop.is_none() {
+                if crate::glyphs::begin_frame() {
+                    viewport.rows.clear();
+                    second.rows.clear();
+                }
+                if !d.reading() {
+                    let left = d.left() as i16;
+                    viewport.paint(&*c, surface, gc, &lab, left, lab.pane(0).unwrap())?;
+                    if let Some(index) = lab.pane(1) {
+                        let x = left + lab.pane_width() as i16;
+                        second.paint(&*c, surface, gc, &lab, x, index)?;
+                        if d.dirty || reset {
+                            d.divider(&*c, surface, gc, x as i32, divider_drag.is_some())?;
+                        }
+                    } else if !second.pixels.is_empty() {
+                        second = Viewport::default();
                     }
-                } else if !second.pixels.is_empty() {
-                    second = Viewport::default();
+                    if (d.dirty || reset)
+                        && let Some((edge, dragging)) = d.web_divider()
+                    {
+                        d.divider(&*c, surface, gc, edge, dragging)?;
+                    }
                 }
-                if (d.dirty || reset)
-                    && let Some((edge, dragging)) = d.web_divider()
-                {
-                    d.divider(&*c, win, gc, edge, dragging)?;
-                }
+                d.draw_base(&*c, surface, gc, &lab)?;
             }
-        }
-        if let Some(d) = desk.as_mut() {
-            d.draw(&*c, win, gc, &lab)?;
+            if capture {
+                backdrop = Some(backdrop::Backdrop::from_frame(&*c, surface, width, height)?);
+            }
+            if compose && let Some(bg) = &backdrop {
+                bg.paint(&*c, surface, gc, width, height)?;
+            }
+            d.draw_overlay(&*c, surface, gc)?;
+            if compose {
+                c.copy_area(surface, win, gc, 0, 0, 0, 0, width, height)?;
+                c.free_pixmap(surface)?;
+            }
             c.flush()?;
             d.request_glyphs();
         }

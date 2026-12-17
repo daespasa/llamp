@@ -24,6 +24,8 @@ The Windows and macOS packages are unsigned and the macOS app is unnotarized. In
 
 Open **⋯ → Perfil y preferencias** in the top bar. The last row shows your nickname. The sidebar footer switches between **Proyectos** and **Sesiones** and shows the item count for the destination view. **SSH** opens your devices separately. Enable **Reducir movimiento** for instant menu and sidebar transitions.
 
+Menus and dialogs appear over a dimmed, softly blurred view of Llamp. The background stays still while you navigate submenus. Terminals keep running and show the latest output when you dismiss the menu.
+
 Choose **Fuente del terminal**, a terminal size from 8 to 26 points and **Fuente de la interfaz**. Press Enter on a selector to search by name. The terminal supports monospaced fonts discovered by Fontconfig. JetBrains Mono and Inter are bundled as fallbacks. Preview changes in the form and select **Guardar** to save or press **Esc** to discard them.
 
 Open **⋯ → Cuotas de uso → Elegir cuotas visibles** or click a quota ring. Turn on the accounts and time windows you want and save your selection. You can hide every ring. **Restablecer selección automática** picks the first current reading per account and keeps your Codex accounts visible even if data is missing. Choosing rings leaves the default agent account unchanged.
