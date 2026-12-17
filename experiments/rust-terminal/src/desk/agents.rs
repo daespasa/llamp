@@ -113,7 +113,7 @@ impl Desk {
         rows.push(Field::action(
             "Nuevo agente",
             ico!("list-add"),
-            A::AddAgent(p),
+            A::QuickAgent(p, None),
         ));
         rows.push(Field::action(
             "Editar proyecto y agentes",

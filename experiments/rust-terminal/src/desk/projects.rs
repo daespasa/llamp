@@ -142,8 +142,11 @@ impl Desk {
         self.projects.draft = Some(draft);
         self.show(sheet);
     }
-    pub fn edit_agent(&mut self, index: Option<usize>) {
-        let Some(p) = &self.projects.draft else {
+    pub fn edit_agent(&mut self, index: Option<usize>, saved: Option<usize>) {
+        let Some(p) = (match saved {
+            Some(p) => self.workspace.projects.get(p),
+            None => self.projects.draft.as_ref(),
+        }) else {
             return;
         };
         let agent = index
@@ -161,7 +164,9 @@ impl Desk {
             ),
             Field::multi("prompt", "Instrucciones", agent.prompt),
         ];
-        if let Some(i) = index {
+        if saved.is_none()
+            && let Some(i) = index
+        {
             rows.push(
                 Field::action("Eliminar agente…", ico!("user-trash"), A::RemoveAgent(i))
                     .tint(ALERT),
@@ -169,32 +174,51 @@ impl Desk {
         }
         self.show(
             Sheet::new(
-                Page::Agent(index),
-                "Agente del proyecto",
-                "⇧ Intro para otra línea. Guarda el proyecto para aplicar los cambios.",
+                Page::Agent(index, saved),
+                format!("Agente · {}", p.name),
+                if saved.is_some() {
+                    "El modelo vacío usa el del perfil. ⇧ Intro para otra línea."
+                } else {
+                    "⇧ Intro para otra línea. Guarda el proyecto para aplicar los cambios."
+                },
                 ico!("codex"),
                 rows,
             )
-            .form("Aceptar"),
+            .form(if saved.is_some() {
+                "Guardar"
+            } else {
+                "Aceptar"
+            }),
         );
     }
-    pub fn remove_agent(&mut self, index: usize) {
+    pub fn remove_agent(&mut self, index: usize, saved: Option<usize>) {
+        let title = if let Some(p) = saved {
+            format!(
+                "¿Eliminar «{}» de {}?",
+                self.workspace.projects[p].agents[index].name, self.workspace.projects[p].name
+            )
+        } else {
+            "Este cambio queda pendiente hasta guardar el proyecto.".to_owned()
+        };
         self.show(
             Sheet::new(
-                Page::RemoveAgent(index),
+                Page::RemoveAgent(index, saved),
                 "Eliminar agente",
-                "Este cambio queda pendiente hasta guardar el proyecto.",
+                title,
                 ico!("user-trash"),
                 vec![],
             )
             .form("Eliminar"),
         );
     }
-    fn finish_agent(&mut self, idx: Option<usize>, remove: bool) {
+    fn finish_agent(&mut self, idx: Option<usize>, remove: bool, saved: Option<usize>) {
         let Some(sheet) = self.sheets.last() else {
             return;
         };
-        let Some(project) = &mut self.projects.draft else {
+        let Some(project) = (match saved {
+            Some(p) => self.workspace.projects.get_mut(p),
+            None => self.projects.draft.as_mut(),
+        }) else {
             return;
         };
         if remove {
@@ -203,7 +227,10 @@ impl Desk {
             {
                 project.agents.remove(i);
             }
-            self.sheets.pop();
+            if saved.is_none() {
+                // In the project editor, the confirmation sits on top of the agent form.
+                self.sheets.pop();
+            }
         } else {
             let name = sheet.field("name").trim();
             if name.is_empty() {
@@ -225,6 +252,25 @@ impl Desk {
             }
         }
         self.sheets.pop();
+        if let Some(p) = saved {
+            // Keep the session override and focus. Rebuild only this popover.
+            let index = idx.unwrap_or_else(|| project.agents.len() - 1);
+            let account = self.chosen_account();
+            self.back();
+            self.new_session(p);
+            if let Some(form) = self.sheets.last_mut() {
+                if let Some(field) = form.rows.iter_mut().find(|r| r.key == "account")
+                    && let Control::Choice(_, ref mut value) = field.control
+                {
+                    *value = account;
+                }
+                form.selected=form.rows.iter().position(|r| matches!(r.control, Control::Action(A::StartAgent(_,Some(i),false)) if i==index))
+                    .or_else(|| form.rows.iter().position(|r| matches!(r.control,Control::Action(A::QuickAgent(_,None)))))
+                    .unwrap_or(0);
+            }
+            self.persist();
+            return;
+        }
         if let Some(parent) = self.sheets.last_mut()
             && let Some(at) = parent
                 .rows
@@ -624,8 +670,8 @@ impl Desk {
     pub fn submit_projects(&mut self, lab: &mut Lab, page: Page) -> Result<()> {
         match page {
             Page::Project(idx) => self.save_project(idx, lab)?,
-            Page::Agent(i) => self.finish_agent(i, false),
-            Page::RemoveAgent(i) => self.finish_agent(Some(i), true),
+            Page::Agent(i, saved) => self.finish_agent(i, false, saved),
+            Page::RemoveAgent(i, saved) => self.finish_agent(Some(i), true, saved),
             Page::Browse(key) => {
                 let text = self.projects.dir.display().to_string();
                 self.back();

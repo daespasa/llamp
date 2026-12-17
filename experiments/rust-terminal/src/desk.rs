@@ -64,7 +64,8 @@ pub enum Action {
     StartAgent(usize, Option<usize>, bool),
     Options(usize),
     Choose(usize),
-    AddAgent(usize),
+    QuickAgent(usize, Option<usize>),
+    RemoveQuick(usize, usize),
     Accounts(usize),
     Blocks,
     Block(usize),
@@ -1570,11 +1571,8 @@ impl Desk {
             A::StartAgent(i, j, resume) => self.start_agent(lab, i, j, resume),
             A::Options(i) => self.field_options(i),
             A::Choose(i) => self.choose(i),
-            A::AddAgent(i) => {
-                self.dismiss();
-                self.edit_project(Some(i));
-                self.edit_agent(None);
-            }
+            A::QuickAgent(p, i) => self.edit_agent(i, Some(p)),
+            A::RemoveQuick(p, i) => self.remove_agent(i, Some(p)),
             A::Blocks => self.list_blocks(lab),
             A::Block(i) => self.block(i),
             A::CopyBlock(i, output) => {
@@ -1609,8 +1607,8 @@ impl Desk {
                 self.dismiss();
                 self.edit_project(i)
             }
-            A::EditAgent(i) => self.edit_agent(i),
-            A::RemoveAgent(i) => self.remove_agent(i),
+            A::EditAgent(i) => self.edit_agent(i, None),
+            A::RemoveAgent(i) => self.remove_agent(i, None),
             A::Browse(key) => self.browse(key, None),
             A::Folder(i) => self.folder(i),
             A::Import => self.import_git(),

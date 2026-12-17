@@ -2188,6 +2188,59 @@ def choices(d):
     assert (pid, path) == (active[0], active[2]) and cols < active[1]
 
 
+def quick_agents(d):
+    body = 'exec /usr/bin/python3 -c \'import json,sys,os; json.dump(sys.argv[1:],open(os.environ["HOME"]+"/args","w"))\' "$(basename "$0")" "$@"'
+    for name in ("codex-personal", "codex-work"):
+        fixture(d, name, body)
+    d.projects[0]["agents"] = [
+        dict(name="Docs", model="model-x", effort="low", prompt="Original", unknown=42)
+    ]
+    d.launch()
+    active = d.probe()
+    d.key("alt+n", "Down", "Right")
+    d.screenshot("agent-actions")
+    d.click(877, 447)
+    d.key("ctrl+a")
+    d.type("Revision")
+    d.key("Tab", "Tab", "Return", "Down", "Down", "Return", "Tab", "ctrl+a")
+    d.type("Analiza el cambio")
+    d.key("ctrl+s")
+    d.saved(lambda w: w["projects"][0]["agents"][0]["name"] == "Revision")
+    agent = native(d)["projects"][0]["agents"][0]
+    assert (
+        agent["unknown"] == 42
+        and agent["model"] == "model-x"
+        and agent["effort"] == "high"
+    ), agent
+    d.key("F2", "ctrl+a")
+    d.type("Descartar")
+    d.key("Escape", "Return")
+    args = json.loads(d.read("args"))
+    assert args == [
+        "codex-personal",
+        "--model",
+        "model-x",
+        "-c",
+        'developer_instructions="Analiza el cambio"',
+        "-c",
+        'model_reasoning_effort="high"',
+    ], args
+    time.sleep(0.25)
+    d.key("alt+n")
+    d.click(912, 447)
+    d.key("Escape")
+    assert len(native(d)["projects"][0]["agents"]) == 1
+    d.key("Delete", "ctrl+s")
+    d.saved(lambda w: not w["projects"][0]["agents"])
+    d.key("Return", "ctrl+a")
+    d.type("QA")
+    d.key("ctrl+s")
+    d.saved(lambda w: len(w["projects"][0]["agents"]) == 1)
+    assert native(d)["projects"][0]["agents"][0]["name"] == "QA"
+    d.key("Escape")
+    assert d.probe() == active and native(d)["default_account"] == "codex-work"
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2230,6 +2283,7 @@ SCENARIOS = [
     keyboard_layout,
     project_tabs,
     choices,
+    quick_agents,
 ]
 if __name__ == "__main__":
     if (

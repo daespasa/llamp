@@ -45,8 +45,8 @@ pub enum Page {
     Options(usize, usize),
     Quotas(usize),
     Project(Option<usize>),
-    Agent(Option<usize>),
-    RemoveAgent(usize),
+    Agent(Option<usize>, Option<usize>),
+    RemoveAgent(usize, Option<usize>),
     Browse(&'static str),
     Roots,
     Scanning(u64),
@@ -423,6 +423,20 @@ impl Sheet {
         let n = self.visible.len().max(1) as isize;
         self.focus((self.selected as isize + delta).rem_euclid(n) as usize)
     }
+    fn agent_action(&self, delete: bool) -> A {
+        if self.page == Page::Session
+            && let Some(&row) = self.visible.get(self.selected)
+            && let Control::Action(A::StartAgent(p, Some(i), false)) = self.rows[row].control
+        {
+            if delete {
+                A::RemoveQuick(p, i)
+            } else {
+                A::QuickAgent(p, Some(i))
+            }
+        } else {
+            A::None
+        }
+    }
     fn activate(&mut self, delta: isize) -> A {
         let Some(&i) = self.visible.get(self.selected) else {
             return A::None;
@@ -455,6 +469,9 @@ impl Sheet {
         }
         match lower.as_str() {
             "escape" => return A::Back,
+            "f2" | "delete" if self.page == Page::Session => {
+                return self.agent_action(lower == "delete");
+            }
             "s" if m.ctrl && !self.ok.is_empty() => return A::Submit,
             "enter" if m.ctrl && !self.ok.is_empty() => return A::Submit,
             "v" if m.ctrl => return A::Paste(crate::transfer::Kind::Text),
@@ -556,6 +573,13 @@ impl Sheet {
             let index = f.row(self.offset, y);
             if index < self.visible.len() {
                 self.focus(index);
+                let right = f.x + f.w - x;
+                if (13..=85).contains(&right) {
+                    let action = self.agent_action(right <= 49);
+                    if action != A::None {
+                        return action;
+                    }
+                }
                 self.filtering = self.search.is_some();
                 if f.expanded == Some(index) {
                     let top = f.list + (index - self.offset) as i32 * ROW;
@@ -682,14 +706,32 @@ impl Sheet {
                 let right = w - 24;
                 match &row.control {
                     Control::Action(_) | Control::Note => {
-                        let max = w - lx - 35;
+                        let agent = self.page == Page::Session
+                            && matches!(
+                                row.control,
+                                Control::Action(A::StartAgent(_, Some(_), false))
+                            );
+                        let max = w - lx - if agent { 92 } else { 45 };
                         if row.hint.is_empty() {
                             p.text(lx, 27, max, &row.label, row.color, 16.)
                         } else {
                             p.text(lx, 19, max, &row.label, row.color, 15.7);
                             p.text(lx, 36, max, &row.hint, MUTED, 13.8);
                         }
-                        if matches!(self.page, Page::Options(_, current) if current == idx) {
+                        if agent {
+                            p.icon(
+                                w - 75,
+                                14,
+                                ico!("document-edit"),
+                                if focused { TEXT } else { MUTED },
+                            );
+                            p.icon(
+                                w - 39,
+                                14,
+                                ico!("user-trash"),
+                                if focused { ALERT } else { MUTED },
+                            );
+                        } else if matches!(self.page, Page::Options(_, current) if current == idx) {
                             p.icon(w - 38, 14, ico!("check"), MINT);
                         } else if focused && matches!(row.control, Control::Action(_)) {
                             p.icon(w - 35, 14, ico!("corner-down-left"), MUTED);
