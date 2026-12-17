@@ -1,15 +1,19 @@
-//! Compact scrollback for the lab's plain-text renderers.
+//! Text and sparse style changes are compressed separately so search never decodes styles.
 //! Keep the live grid and a small reflow window in Alacritty. Older physical
 //! rows retain the text they displayed at their original width.
+use crate::codec;
 use alacritty_terminal::{
     Term,
     event::EventListener,
     grid::{Dimensions, Scroll},
     index::{Column, Line},
-    term::{Config, TermMode, cell::LineLength, test::TermSize},
+    term::{
+        Config, TermMode,
+        cell::{Cell, LineLength},
+        test::TermSize,
+    },
     vte::ansi::Processor,
 };
-use lz4_flex::block::{compress_prepend_size, decompress_size_prepended};
 use std::collections::VecDeque;
 
 const LIMIT: usize = 30_000;
@@ -36,11 +40,14 @@ impl Archive {
                 self.tail.extend(extra);
             }
         }
+        self.finish_line();
+    }
+    fn finish_line(&mut self) {
         self.tail.push('\n');
         self.tail_rows += 1;
         if self.tail_rows == PAGE {
             self.pages
-                .push_back(compress_prepend_size(self.tail.as_bytes()).into_boxed_slice());
+                .push_back(codec::pack(self.tail.as_bytes()).into_boxed_slice());
             self.tail.clear();
             self.tail_rows = 0;
         }
@@ -61,7 +68,7 @@ impl Archive {
             let text = if page == self.pages.len() {
                 self.tail.as_str()
             } else {
-                decoded = decompress_size_prepended(&self.pages[page]).expect("in-memory LZ4 page");
+                decoded = codec::unpack(&self.pages[page]);
                 std::str::from_utf8(&decoded).expect("archived UTF-8")
             };
             out.extend(
@@ -77,9 +84,11 @@ impl Archive {
 }
 
 pub struct Screen<E> {
-    term: Term<E>,
+    pub(crate) term: Term<E>,
     archive: Archive,
-    offset: usize,
+    styles: Archive,
+    pub(crate) offset: usize,
+    pub(crate) discarded: usize,
     recent: usize,
     spare_rows: bool,
     resized_alt: bool,
@@ -97,7 +106,9 @@ impl<E: EventListener> Screen<E> {
                 events,
             ),
             archive: Archive::default(),
+            styles: Archive::default(),
             offset: 0,
+            discarded: 0,
             recent: 0,
             spare_rows: false,
             resized_alt: false,
@@ -123,6 +134,8 @@ impl<E: EventListener> Screen<E> {
         let n = self.term.grid().history_size();
         if !resizing && n < self.recent {
             self.archive = Archive::default();
+            self.styles = Archive::default();
+            self.discarded = 0;
             self.offset = 0;
         }
         if self.offset != 0 {
@@ -135,22 +148,49 @@ impl<E: EventListener> Screen<E> {
         }
         self.recent = n;
         if n >= RECENT + PAGE {
-            for row in (RECENT + 1..=n).rev() {
-                self.archive.append(&self.term, Line(-(row as i32)));
-            }
-            let grid = self.term.grid_mut();
-            grid.update_history(RECENT);
-            grid.update_history(LIMIT);
-            self.recent = RECENT;
-            self.spare_rows = true;
+            self.archive_rows(RECENT);
         }
+        self.discarded += (self.archive.len() + self.recent).saturating_sub(LIMIT);
         self.archive.retain_last(LIMIT - self.recent);
+        self.styles.retain_last(LIMIT - self.recent);
+    }
+    fn archive_rows(&mut self, keep: usize) {
+        for row in (keep + 1..=self.recent).rev() {
+            let y = Line(-(row as i32));
+            self.archive.append(&self.term, y);
+            let mut runs = Vec::new();
+            let default = Cell::default();
+            let mut prior = &default;
+            for (col, cell) in self.term.grid()[y][..].iter().enumerate() {
+                if (cell.fg, cell.bg, cell.flags, &cell.extra)
+                    != (prior.fg, prior.bg, prior.flags, &prior.extra)
+                {
+                    runs.push((col, cell));
+                    prior = cell;
+                }
+            }
+            if !runs.is_empty() {
+                self.styles
+                    .tail
+                    .push_str(&serde_json::to_string(&runs).expect("cell runs"));
+            }
+            self.styles.finish_line();
+        }
+        let grid = self.term.grid_mut();
+        grid.update_history(keep);
+        grid.update_history(LIMIT);
+        self.recent = keep;
+        self.spare_rows = true;
     }
     pub fn has_spare_rows(&self) -> bool {
         self.spare_rows && !self.alternate()
     }
     pub fn trim_cache(&mut self) -> bool {
         if self.has_spare_rows() {
+            // A short reflow window is sufficient once a burst has settled.
+            if self.recent > 16 {
+                self.archive_rows(16);
+            }
             self.spare_rows = false;
             self.term.grid_mut().truncate();
             return true;
@@ -171,7 +211,7 @@ impl<E: EventListener> Screen<E> {
             return;
         }
         let rows = self.term.grid().screen_lines();
-        let max = self.archive.len() + self.recent;
+        let max = self.history_len();
         self.offset = match scroll {
             Scroll::PageUp => (self.offset + rows).min(max),
             Scroll::PageDown => self.offset.saturating_sub(rows),
@@ -180,13 +220,84 @@ impl<E: EventListener> Screen<E> {
             Scroll::Delta(d) => self.offset.saturating_add_signed(d as isize).min(max),
         };
     }
+    pub fn history_len(&self) -> usize {
+        if self.alternate() {
+            0
+        } else {
+            self.archive.len() + self.recent
+        }
+    }
+
+    /// The public row numbers used by the desktop start at the oldest saved row.
+    pub fn text(&self, start: usize, count: usize) -> Vec<String> {
+        let grid = self.term.grid();
+        let history = self.history_len();
+        let end = start
+            .saturating_add(count)
+            .min(history + grid.screen_lines());
+        let archived = if self.alternate() {
+            0
+        } else {
+            self.archive.len()
+        };
+        let mut lines = self
+            .archive
+            .read(start, end.min(archived).saturating_sub(start));
+        for n in start.max(archived)..end {
+            let row = &grid[Line(n as i32 - history as i32)];
+            let mut s = String::new();
+            for cell in &row[..row.line_length()] {
+                s.push(cell.c);
+                if let Some(extra) = cell.zerowidth() {
+                    s.extend(extra);
+                }
+            }
+            lines.push(s);
+        }
+        lines
+    }
+
+    /// Only the desktop needs archived color and link information.
+    #[allow(dead_code)]
+    pub fn saved_cells(&self, row: usize) -> Vec<Cell> {
+        if self.alternate() || row >= self.archive.len() {
+            return Vec::new();
+        }
+        let changes = self.styles.read(row, 1).pop().unwrap();
+        let runs: Vec<(usize, Cell)> = if changes.is_empty() {
+            vec![]
+        } else {
+            serde_json::from_str(&changes).expect("internal style page")
+        };
+        let text = self.text(row, 1).pop().unwrap();
+        let mut result = Vec::new();
+        let mut chars = text.chars().peekable();
+        let mut style = Cell::default();
+        let mut changes = runs.into_iter().peekable();
+        for col in 0..self.term.grid().columns() {
+            if changes.peek().is_some_and(|(x, _)| *x == col) {
+                style = changes.next().unwrap().1;
+            }
+            if chars.peek().is_none() && style.bg == Cell::default().bg && changes.peek().is_none()
+            {
+                break;
+            }
+            style.c = chars.next().unwrap_or(' ');
+            if let Some(extra) = style.zerowidth() {
+                for _ in extra {
+                    chars.next();
+                }
+            }
+            result.push(style.clone());
+        }
+        result
+    }
+
     pub fn lines(&self) -> Vec<String> {
         let g = self.term.grid();
         let offset = if self.alternate() { 0 } else { self.offset };
         let old = offset.saturating_sub(self.recent);
-        let mut lines = self
-            .archive
-            .read(self.archive.len() - old, old.min(g.screen_lines()));
+        let mut lines = self.text(self.archive.len() - old, old.min(g.screen_lines()));
         for row in lines.len()..g.screen_lines() {
             let y = Line(row as i32 - offset as i32);
             let mut s = String::new();
@@ -302,6 +413,33 @@ mod tests {
     }
 
     #[test]
+    fn repeated_idle_trims_keep_absolute_rows_and_style_pages_aligned() {
+        let mut s = Screen::new(TermSize::new(60, 10), VoidListener);
+        let mut p = Processor::new();
+        let mut count = 0;
+        for _ in 0..87 {
+            let mut input = String::new();
+            for _ in 0..393 {
+                count += 1;
+                input.push_str(&format!("\x1b[34m{count}\x1b[0m\r\n"));
+            }
+            s.advance(&mut p, input.as_bytes());
+            assert!(s.trim_cache());
+            assert!(s.recent <= 16);
+            assert_eq!(s.discarded + s.history_len() + 9, count);
+            for row in [0, 255, 256, s.archive.len() - 1] {
+                let cells = s.saved_cells(row);
+                assert!(cells.iter().all(|c| c.fg == cells[0].fg));
+                assert_ne!(cells[0].fg, Cell::default().fg);
+                let text: String = cells.iter().map(|c| c.c).collect();
+                assert_eq!(text, (s.discarded + row + 1).to_string());
+            }
+        }
+        s.advance(&mut p, b"\x1b[3J");
+        assert_eq!((s.discarded, s.history_len()), (0, 0));
+    }
+
+    #[test]
     fn resizing_the_alternate_screen_keeps_primary_history() {
         let mut s = filled(1200);
         let mut p = Processor::new();
@@ -310,5 +448,19 @@ mod tests {
         s.advance(&mut p, b"\x1b[?1049l");
         s.scroll_display(Scroll::Top);
         assert_eq!(s.lines()[0], "1");
+    }
+
+    #[test]
+    fn archived_cells_preserve_sgr_and_osc8() {
+        let mut s = Screen::new(TermSize::new(80, 10), VoidListener);
+        let mut p = Processor::new();
+        s.advance(
+            &mut p,
+            b"\x1b[31mred\x1b[0m \x1b]8;;https://example.org\x07click\x1b]8;;\x07\r\n",
+        );
+        let before = s.term.grid()[Line(0)][..Column(9)].to_vec();
+        s.advance(&mut p, &b"line\r\n".repeat(900));
+        assert_eq!(s.saved_cells(0), before);
+        assert_eq!(s.text(0, 1), ["red click"]);
     }
 }
