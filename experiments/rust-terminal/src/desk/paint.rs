@@ -17,7 +17,7 @@ pub const ALERT: u32 = 0xff9088;
 pub const POP: u32 = 0x202126;
 
 // Pixel coverage of the edge, evaluated once per scanline.
-fn round_inset(radius: i32, distance: i32) -> f32 {
+pub(super) fn round_inset(radius: i32, distance: i32) -> f32 {
     if distance >= radius {
         return 0.;
     }
@@ -34,6 +34,7 @@ pub struct Paint {
     height: i32,
 }
 
+pub(super) const POPUP_RADIUS: usize = 12;
 impl Paint {
     pub(super) fn builtin() -> FontArc {
         FontArc::try_from_slice(include_bytes!("../../../../public/assets/fonts/Inter.ttf"))
@@ -108,7 +109,7 @@ impl Paint {
         (x, y): (i32, i32),
         (top, bottom): (bool, bool),
     ) -> Result<()> {
-        const R: usize = 12;
+        const R: usize = POPUP_RADIUS;
         const OUTLINE: u32 = 0x3c3f47;
         let (w, h) = (self.width, self.height);
         let mut clip = [Rectangle::default(); 2 * R + 1];

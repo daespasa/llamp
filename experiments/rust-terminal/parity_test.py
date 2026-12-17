@@ -3155,6 +3155,57 @@ def quota_selection(d):
     assert d.close_status() == 0
 
 
+def menu_hover(d):
+    from Xlib import display, X
+
+    d.launch()
+    # A busy PTY must not paint through the right-hand side of the popup.
+    d.run(
+        r"for i in {1..160}; do printf '\033[5;1H%05d output' $i; sleep .012; done; touch $HOME/printed"
+    )
+    d.click(93, 22)
+    time.sleep(0.25)
+    conn = display.Display()
+    win = conn.create_resource_object("window", int(d.win))
+
+    # Watch the vertical outline across both the sidebar and the terminal.
+    def edges():
+        return tuple(
+            win.get_image(x, 68, 1, 310, X.ZPixmap, 0xFFFFFFFF).data for x in (72, 357)
+        )
+
+    stable = edges()
+
+    def move(y):
+        win.warp_pointer(140, y)
+        conn.sync()
+
+    bad = 0
+    count = 0
+    for _ in range(5):
+        for y in (95, 111, 135, 174, 215, 235, 255, 288, 322, 346, 375, 411):
+            move(y)
+            end = time.monotonic() + 0.007
+            while time.monotonic() < end:
+                bad += edges() != stable
+                count += 1
+    move(135)
+    time.sleep(0.08)
+    row = win.get_image(86, 138, 1, 1, X.ZPixmap, 0xFFFFFFFF).data
+    move(174)
+    time.sleep(0.08)
+    assert row != win.get_image(86, 138, 1, 1, X.ZPixmap, 0xFFFFFFFF).data
+    conn.close()
+    print("Menu outline flashes", bad, "of", count)
+    assert not bad
+    d.wait((d.home / "printed").is_file)
+    d.key("Right")
+    d.key("Escape", "Escape")
+    assert d.probe()[2] == "Atlas"
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -3214,6 +3265,7 @@ SCENARIOS = [
     navigation,
     typefaces,
     quota_selection,
+    menu_hover,
 ]
 if __name__ == "__main__":
     if (

@@ -968,7 +968,7 @@ impl Desk {
             return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height), None);
         }
         if self.menu.is_some() {
-            self.draw_menu(c, win, gc)?;
+            self.draw_menu(c, win, gc, None)?;
         } else if matches!(self.edit, Some(Edit::Find)) {
             self.search_bar(c, win, gc)?;
         } else if let A::Quotas(i) = self.hover
@@ -1155,6 +1155,9 @@ impl Desk {
             .unwrap_or(if y < HEADER { A::Move } else { A::None })
     }
     pub fn motion(&mut self, x: i32, y: i32) -> bool {
+        if self.menu.is_some() {
+            return false;
+        }
         if self.extend_reader(x, y) || self.drag_motion(x, y) {
             return true;
         }
@@ -1171,12 +1174,6 @@ impl Desk {
         }
         self.hover = a;
         self.arm_hint(x, y);
-        if let A::Item(i) = a
-            && let Some(m) = &mut self.menu
-        {
-            m.selected = i;
-            return true;
-        }
         self.dirty = true;
         true
     }

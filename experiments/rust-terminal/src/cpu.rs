@@ -686,6 +686,17 @@ pub fn run(native: bool) -> Result<()> {
                 }
             }
             XEvent::MotionNotify(e) if native => {
+                if showing
+                    && desk.as_mut().unwrap().menu_hover(
+                        &*c,
+                        win,
+                        gc,
+                        e.event_x.into(),
+                        e.event_y.into(),
+                    )?
+                {
+                    continue;
+                }
                 if desk.as_mut().unwrap().web_drag(e.event_x.into(), false) {
                 } else if let Some(project) = divider_drag {
                     if project != lab.tabs[lab.active].project || lab.divider_ratio().is_none() {
@@ -857,6 +868,7 @@ pub fn run(native: bool) -> Result<()> {
             p.paint(&*c, win, gc, width, &lab)?;
         } else {
             let d = desk.as_mut().unwrap();
+            d.protect_menu(&*c, gc)?;
             if crate::glyphs::begin_frame() {
                 viewport.rows.clear();
                 second.rows.clear();
