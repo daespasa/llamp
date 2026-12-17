@@ -9,10 +9,15 @@ async function exerciseDesktop() {
     }
     throw Error("Timeout");
   };
-  cfg.projects = [];
+  await report("webview loaded");
+  const root = await query("ci_root");
+  cfg.projects = [{ name: "Test", path: root, group: "Local", agents: [] }];
+  cfg.selected = root;
+  cfg.alerts = false;
   cfg.collapsed = [];
   cfg.restore = false;
   await boot();
+  await report("interface ready");
   if (dlg.open) dlg.close();
   stage = "shell ready";
   await wait(() => active?.ready);
@@ -58,8 +63,48 @@ async function exerciseDesktop() {
   document.querySelector("#rows .group-heading").click();
   await Promise.resolve();
   if (!cfg.collapsed.length) throw Error("Groups");
+  await report(stage);
+  stage = "rename";
+  rename(first);
+  dlg.querySelector("input").value = "Local shell";
+  dlg.querySelector(".ok").click();
+  await Promise.resolve();
+  if (first.params.title !== "Local shell") throw Error("Rename");
+  await report(stage);
   stage = "tree";
-  await query("tree", { root: p.path, parts: [] });
+  const tree = await query("tree", { root, parts: [] });
+  if (!tree.rows.some((r) => r.name === "hello.md" && !r.dir))
+    throw Error("Directory");
+  const data = await invoke("read_file", { root, parts: ["hello.md"] });
+  if (new TextDecoder().decode(new Uint8Array(data)) !== "# Llamp · València\n")
+    throw Error("Preview");
+  await report(stage);
+  stage = "project discovery";
+  const consent = await query("prepare_projects", { roots: [root] });
+  const found = await query("search_projects", {
+    id: consent.id,
+    existing: [],
+  });
+  if (found.rows.length !== 1) throw Error("Git discovery");
+  const items = await query("discover", { cwd: root });
+  if (!items.includes("npm run smoke")) throw Error("Script discovery");
+  await report(stage);
+  stage = "history";
+  const command = "echo llamp-ci-history";
+  await query("record", { project: root, q: command });
+  const commands = await query("complete", {
+    project: root,
+    items,
+    q: "echo llamp-ci",
+  });
+  if (commands[0] !== command) throw Error("Completion");
+  const unrelated = await query("history", {
+    project: root + "-other",
+    q: "llamp-ci-history",
+  });
+  if (unrelated.length) throw Error("Project history isolation");
+  await report(stage);
+  stage = "workflows";
   await query("save", { project: p.path, name: "Demo", q: "git status" });
   const flows = await query("flows", { project: p.path });
   if (!flows.some(([name, body]) => name === "Demo" && body === "git status"))
@@ -74,6 +119,7 @@ async function exerciseDesktop() {
   dlg.close();
   if (!document.querySelector("#quick .quick-ring")) throw Error("Quota");
 
+  await report(stage);
   stage = "second shell";
   const second = launch();
   await wait(() => second.ready && second.prompt);
@@ -85,6 +131,7 @@ async function exerciseDesktop() {
   if (!active?.ready) throw Error("Focus");
   preferences();
   if (!dlg.open || sessions.length !== 2) throw Error("Desktop");
+  await report(stage);
   await query("ci_result", { ok: true });
 }
 exerciseDesktop().catch(async () => {
