@@ -568,7 +568,17 @@ pub fn run(native: bool) -> Result<()> {
                 if let Some(key) = composed_key(sym, &mut compose) {
                     if let Some(d) = desk.as_mut() {
                         if let Some(a) = d.key(&lab, &key, ctrl, shift, m.alt) {
-                            action = a;
+                            // Focus-only keys leave the PTY, geometry and other
+                            // widgets unchanged. Output still has its own wake.
+                            if let Action::RedrawFocus(previous) = a {
+                                if d.redraw_focus(&*c, win, gc, previous)? {
+                                    c.flush()?;
+                                    d.request_glyphs();
+                                    continue;
+                                }
+                            } else {
+                                action = a;
+                            }
                         } else if shift
                             && matches!(key.as_str(), "pageup" | "pagedown" | "home" | "end")
                         {

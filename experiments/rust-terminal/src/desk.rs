@@ -47,6 +47,7 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    RedrawFocus(usize),
     Browser,
     SystemBrowser,
     WindowBrowser,
@@ -897,6 +898,29 @@ impl Desk {
             || !self.message.is_empty()
             || matches!(self.edit, Some(Edit::Rename(_) | Edit::Find))
     }
+    pub fn redraw_focus(
+        &mut self,
+        c: &impl Connection,
+        win: u32,
+        gc: u32,
+        previous: usize,
+    ) -> Result<bool> {
+        if self.dirty || self.redraw {
+            return Ok(false);
+        }
+        let Some(sheet) = self.sheets.last_mut() else {
+            return Ok(false);
+        };
+        sheet.draw(
+            &mut self.paint,
+            c,
+            win,
+            gc,
+            (self.width, self.height),
+            Some(previous),
+        )?;
+        Ok(true)
+    }
     pub fn draw(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
         if self.dirty {
             self.hits.clear();
@@ -928,7 +952,7 @@ impl Desk {
             }
         }
         if let Some(sheet) = self.sheets.last_mut() {
-            return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height));
+            return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height), None);
         }
         if let Some(menu) = &self.menu {
             for (i, Entry(icon, title, action)) in menu

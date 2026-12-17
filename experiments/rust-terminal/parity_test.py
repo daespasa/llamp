@@ -2714,6 +2714,16 @@ def refined_menus(d):
     d.key(*(["Tab"] * 5), "Right")
     updated = d.screenshot("project-live-color")
     assert all(contains(updated, region, (105, 222, 187)) for region in [header, thumb])
+    # Moving focus between two rows must match a full render byte for
+    # byte. Resizing forces both the terminal and sheet to be painted.
+    d.key("Tab")
+    focus = d.screenshot()
+    box = (x0, top, x0 + 588, updated.height - top)
+    assert focus.crop(box).tobytes() != updated.crop(box).tobytes()
+    for delta in (4, 0):
+        x("windowsize", "--sync", d.win, before.width - delta, before.height)
+        time.sleep(0.18)
+    assert focus.crop(box).tobytes() == d.screenshot().crop(box).tobytes()
     d.key("Escape")
     assert d.probe() == active
     assert not d.settings.exists()

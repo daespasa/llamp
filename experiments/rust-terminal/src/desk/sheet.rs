@@ -458,6 +458,7 @@ impl Sheet {
         A::None
     }
     pub fn key(&mut self, k: &str, m: input::Modifiers) -> A {
+        let had_error = !self.error.is_empty();
         self.error.clear();
         if self.page == Page::Results && k == " " {
             return self.activate(1);
@@ -480,9 +481,18 @@ impl Sheet {
             "c" if m.ctrl => return A::Copy,
             "tab" | "up" | "down" => {
                 let reverse = k == "up" || k == "tab" && m.shift;
+                let before = self.selected;
                 self.step(if reverse { -1 } else { 1 });
                 if self.search.is_some() {
                     self.filtering = true;
+                } else if !had_error
+                    && self.frame.visible != 0
+                    && self.frame.visible >= self.visible.len()
+                    && self.frame.expanded.is_none()
+                {
+                    // With no scrolling, filter, error or multi-line editor,
+                    // changing focus cannot change the header or footer.
+                    return A::RedrawFocus(before);
                 }
             }
             "pageup" | "pagedown" => self.scroll(if k == "pageup" {
@@ -640,6 +650,7 @@ impl Sheet {
         win: u32,
         gc: u32,
         (width, height): (i32, i32),
+        focus_from: Option<usize>,
     ) -> Result<()> {
         let sample = matches!(self.page, Page::Preferences | Page::Welcome) && height >= 360;
         let head = HEAD
@@ -692,46 +703,54 @@ impl Sheet {
         let custom = matches!(self.page, Page::Project(_) | Page::EditDevice(_));
         let glyph = projects::icon(self.field("icon"), self.icon);
         let tint = projects::color(self.field("color"), MINT);
-        p.begin(w, HEAD, SURFACE);
-        p.icon(
-            20,
-            22,
-            if custom { glyph } else { self.icon },
-            if custom { tint } else { MINT },
-        );
-        p.text(49, 26, w - 108, &self.title, TEXT, 19.);
-        p.text(49, 47, w - 74, &self.subtitle, MUTED, 14.);
-        p.icon(w - 35, 21, ico!("window-close"), MUTED);
-        p.popup(c, win, gc, (x, y), (true, false))?;
-        y += HEAD;
-        if sample {
-            self.prompt_sample(p, w);
-            p.popup(c, win, gc, (x, y), (false, false))?;
-            y += SAMPLE;
-        }
-        if let Some(filter) = &self.search {
-            p.begin(w, SEARCH, SURFACE);
-            p.rect(12, 2, w - 24, 35, 7, 0x0d0e11);
-            p.icon(24, 12, ico!("edit-find"), MUTED);
-            let value = if filter.text.is_empty() {
-                "Buscar…".to_owned()
-            } else {
-                filter.visible(self.filtering, w - 90)
-            };
-            p.text(
-                49,
-                25,
-                w - 83,
-                &value,
-                if filter.text.is_empty() { MUTED } else { TEXT },
-                16.,
+        if focus_from.is_some() {
+            y = self.frame.list;
+        } else {
+            p.begin(w, HEAD, SURFACE);
+            p.icon(
+                20,
+                22,
+                if custom { glyph } else { self.icon },
+                if custom { tint } else { MINT },
             );
-            p.popup(c, win, gc, (x, y), (false, false))?;
-            y += SEARCH;
+            p.text(49, 26, w - 108, &self.title, TEXT, 19.);
+            p.text(49, 47, w - 74, &self.subtitle, MUTED, 14.);
+            p.icon(w - 35, 21, ico!("window-close"), MUTED);
+            p.popup(c, win, gc, (x, y), (true, false))?;
+            y += HEAD;
+            if sample {
+                self.prompt_sample(p, w);
+                p.popup(c, win, gc, (x, y), (false, false))?;
+                y += SAMPLE;
+            }
+            if let Some(filter) = &self.search {
+                p.begin(w, SEARCH, SURFACE);
+                p.rect(12, 2, w - 24, 35, 7, 0x0d0e11);
+                p.icon(24, 12, ico!("edit-find"), MUTED);
+                let value = if filter.text.is_empty() {
+                    "Buscar…".to_owned()
+                } else {
+                    filter.visible(self.filtering, w - 90)
+                };
+                p.text(
+                    49,
+                    25,
+                    w - 83,
+                    &value,
+                    if filter.text.is_empty() { MUTED } else { TEXT },
+                    16.,
+                );
+                p.popup(c, win, gc, (x, y), (false, false))?;
+                y += SEARCH;
+            }
         }
         for pos in self.offset..self.offset + visible {
             let expanded = self.frame.expanded == Some(pos);
             let row_height = ROW + if expanded { extra } else { 0 };
+            if focus_from.is_some_and(|from| pos != from && pos != self.selected) {
+                y += row_height;
+                continue;
+            }
             p.begin(w, row_height, SURFACE);
             if let Some(&idx) = self.visible.get(pos) {
                 let row = &mut self.rows[idx];
@@ -899,6 +918,9 @@ impl Sheet {
             }
             p.popup(c, win, gc, (x, y), (false, false))?;
             y += ROW;
+        }
+        if focus_from.is_some() {
+            return Ok(());
         }
         if self.frame.expanded.is_none() && extra > 0 {
             p.begin(w, extra, SURFACE);
