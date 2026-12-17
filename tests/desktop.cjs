@@ -332,6 +332,10 @@ const { chromium } = require("playwright"),
     });
     await dialog.locator(".clipboard-preview").waitFor({ state: "attached" });
     await esc();
+    assert.equal(await p.locator("#quick .quick-ring").count(), 2);
+    await p.keyboard.press("F1");
+    await dialog.getByText("Atajos de teclado", { exact: true }).waitFor();
+    await esc();
     const previous = await config();
     delete previous.devices;
     previous.hosts = ["existing"];

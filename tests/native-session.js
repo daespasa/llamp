@@ -40,10 +40,28 @@ async function exerciseDesktop() {
   await Promise.resolve();
   if (!cfg.collapsed.length) throw Error("Groups");
   await query("tree", { root: p.path, parts: [] });
-  await query("flows", { project: p.path });
+  await query("save", { project: p.path, name: "Demo", q: "git status" });
+  const flows = await query("flows", { project: p.path });
+  if (!flows.some(([name, body]) => name === "Demo" && body === "git status"))
+    throw Error("Workflow");
+  await query("delete", { project: p.path, q: "Demo" });
+  const png = await query("clip_png", {
+    data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  });
+  if (!png.endsWith(".png")) throw Error("PNG");
+  shortcuts();
+  if (!dlg.textContent.includes("F2")) throw Error("Shortcuts");
+  dlg.close();
+  if (!document.querySelector("#quick .quick-ring")) throw Error("Quota");
+
   const second = launch();
   await wait(() => second.ready);
   focus(first);
+  split();
+  if (document.querySelectorAll(".pane:not([hidden])").length !== 2)
+    throw Error("Split");
+  split();
+  if (!active?.ready) throw Error("Focus");
   preferences();
   if (!dlg.open || sessions.length !== 2) throw Error("Desktop");
   await query("ci_result", { ok: true });

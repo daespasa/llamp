@@ -15,6 +15,19 @@ npm run tauri dev
 
 The desktop build starts real processes and can detect local CLI profiles. Use a disposable OS account for demos. To work with fictional data, use the browser tests below.
 
+## Linux desktop
+
+Install the Ubuntu packages listed in the Desktop workflow. Run these commands from the repository root. Tests use a temporary home and Xvfb. The package is written to `linux/target/release/bundle/deb`.
+
+```sh
+cargo build --manifest-path linux/Cargo.toml --release --locked --features native --bins
+cargo test --manifest-path linux/Cargo.toml --locked --lib
+bash linux/test.sh
+bash linux/package.sh
+```
+
+The GTK 3 and VTE desktop uses system Python and shares Rust commands, quotas, discovery and Jira modules with macOS and Windows. WebKitGTK loads when opening the browser. The GTK 4 helper is optional at runtime.
+
 ## Where to make changes
 
 | Area | Entry points |

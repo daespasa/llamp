@@ -53,6 +53,7 @@ export function fail(err) {
   timer = setTimeout(() => ($("#toast").textContent = ""), 4500);
 }
 export function modal(title, anchor) {
+  dlg.onpaste = null;
   if (dlg.open) dlg.close();
   dlg.replaceChildren(el("h2", "", title));
   dlg.className = anchor ? "pop" : "";

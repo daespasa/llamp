@@ -1096,3 +1096,12 @@ footer button:last-child .icon:last-child {
   width: auto;
   height: auto;
 }
+#quick button {
+  width: 27px;
+  flex: 0 1 27px;
+  min-width: 0;
+}
+#quick .quick-ring svg {
+  width: 17px;
+  height: 17px;
+}

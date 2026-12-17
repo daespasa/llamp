@@ -15,6 +15,19 @@ npm run tauri dev
 
 La aplicación de escritorio ejecuta procesos reales y puede detectar perfiles locales. Usa una cuenta temporal del sistema para las demostraciones. Para trabajar con datos ficticios, sigue las pruebas de navegador que aparecen más abajo.
 
+## Escritorio de Linux
+
+Instala los paquetes de Ubuntu indicados en el flujo Desktop. Desde la raíz, ejecuta los comandos siguientes. Las pruebas usan una carpeta personal temporal y Xvfb. El paquete se crea en `linux/target/release/bundle/deb`.
+
+```sh
+cargo build --manifest-path linux/Cargo.toml --release --locked --features native --bins
+cargo test --manifest-path linux/Cargo.toml --locked --lib
+bash linux/test.sh
+bash linux/package.sh
+```
+
+La interfaz GTK 3 y VTE usa Python del sistema y comparte los módulos Rust de comandos, cuotas, descubrimiento y Jira con macOS y Windows. WebKitGTK se carga al abrir el navegador. El ejecutable auxiliar GTK 4 es opcional durante el uso.
+
 ## Dónde hacer cada cambio
 
 | Área | Archivos principales |

@@ -20,6 +20,14 @@ Los paquetes de Windows y macOS están sin firmar. La app de macOS también est�
 
 ## Proyectos
 
+### Sesiones y perfiles en 1.4
+
+Usa la estrella para destacar un proyecto y pulsa su grupo para plegarlo. Cada agente admite un nivel de razonamiento. **Ctrl + ,** permite configurar el perfil y la reapertura de proyectos. Al salir, se recuerdan las carpetas y se abren shells nuevas. Las conexiones SSH y los comandos requieren una acción explícita. Para conservar los procesos, elige mantener la sesión en segundo plano.
+
+**F1** muestra los atajos. **F2** renombra una sesión. **Ctrl + Mayús + J** abre Jira y **Ctrl + Mayús + N** abre Obsidian. La consulta de Jira utiliza la sesión del cliente local `acli`. **Ctrl + Alt + V** permite revisar una imagen antes de adjuntarla a Codex. Las capturas temporales se eliminan al cerrar normalmente.
+
+En Linux, pulsa **Proyectos** al pie de la barra y elige **Importar proyectos Git**. En **Herramientas y cuentas** puedes ver clientes instalados y acceder a GitHub, GitLab y Jira. Usa `llamp-img ejemplo.png` para mostrar una miniatura en la terminal. El navegador se abre en un panel. El icono de estrella en SSH vincula el dispositivo al proyecto para que aparezca primero. Conectar sigue abriendo una sesión independiente.
+
 En macOS, los botones rojo, amarillo y verde están arriba a la izquierda. Linux y Windows conservan los controles a la derecha.
 
 En **Importar proyectos Git**, selecciona las carpetas y pulsa **Permitir y buscar** para autorizar una búsqueda. Revisa los resultados antes de añadirlos. En **Perfil → Herramientas de IA** puedes consultar los clientes detectados o registrar la ruta de un ejecutable.
@@ -98,7 +106,9 @@ En macOS también puedes usar Cmd en lugar de Ctrl Mayús. La integración con e
 
 ## Datos locales
 
-Los proyectos, instrucciones, alias y preferencias se guardan en el almacenamiento local de la aplicación. El historial y los flujos se guardan en `commands.sqlite3` en el directorio de datos de `io.github.daespasa.termy`. Estos datos no están cifrados por Llamp. Evita guardar secretos. Un espacio al principio de la orden la excluye del historial de Llamp. La paleta permite borrar el historial de cada proyecto. El shell y los proveedores tienen sus propios historiales y políticas.
+Linux conserva `~/.config/termy/workspace.json` y `~/.local/share/termy/commands.sqlite3`. Si no hay un perfil nativo, intenta recuperar los datos de la instalación anterior de WebKitGTK sin sobrescribirla.
+
+En macOS y Windows, los proyectos, instrucciones, alias y preferencias se guardan en el almacenamiento local de la aplicación. El historial y los flujos se guardan en `commands.sqlite3` en el directorio de datos de `io.github.daespasa.termy`. Estos datos no están cifrados por Llamp. Evita guardar secretos. Un espacio al principio de la orden la excluye del historial de Llamp. La paleta permite borrar el historial de cada proyecto. El shell y los proveedores tienen sus propios historiales y políticas.
 
 ## Solución de problemas
 

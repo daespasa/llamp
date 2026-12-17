@@ -136,6 +136,8 @@ fn launch(kind: &str, args: &Value, base: &Path) -> Result<CommandBuilder, Strin
             c.args(args);
             c
         }
+        "git-status" => command("git", &["status", "-sb"])?,
+        "cerebro" => command("cerebro", &["context"])?,
         "github-login" => command("gh", &["auth", "login", "--web"])?,
         "github-status" => command("gh", &["auth", "status"])?,
         "github-switch" => command("gh", &["auth", "switch"])?,

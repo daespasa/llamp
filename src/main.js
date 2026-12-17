@@ -58,7 +58,11 @@ const color = (key) =>
   ];
 const scan = async () => {
   info = await query("scan");
-  if (!info.codex.some((c) => c.key === cfg.account)) cfg.account = "codex";
+  info.codex.sort(
+    (a, b) => Number(b.key === "codex-work") - Number(a.key === "codex-work"),
+  );
+  if (!info.codex.some((c) => c.key === cfg.account))
+    cfg.account = info.codex[0]?.key || "codex";
   account = cfg.account;
 };
 const fleet = devices({
@@ -87,6 +91,7 @@ async function refreshTools() {
         .map((r) => [r.profile, r.sample]),
     );
   }
+  if (info && active) updateRings();
   return tools;
 }
 function toolSettings() {
@@ -415,6 +420,30 @@ function ring(key, [mins, left, end]) {
   d.append(svg, text);
   return d;
 }
+function updateRings() {
+  const target = $("#quick");
+  target.querySelectorAll(".quick-ring").forEach((node) => node.remove());
+  for (const { key } of info.codex.slice(0, 2)) {
+    const [stamp, limits] = quotas[key] || [null, []];
+    const valid = limits
+      .filter((v) => v[2] > Date.now() / 1000)
+      .sort((a, b) => a[0] - b[0]);
+    const reading = ring(key, valid[0] || [300, 0, 0]);
+    const b = btn("Cuota · " + key, null, () => sessionMenu(true));
+    b.className = "quick-ring";
+    b.replaceChildren(reading.firstChild);
+    b.title = [
+      key,
+      ...(valid.length
+        ? valid
+            .map((v) => ring(key, v))
+            .map((r) => r.textContent + " · " + r.title)
+        : ["Sin lectura vigente"]),
+      ...(stamp ? ["Muestra " + new Date(stamp).toLocaleString()] : []),
+    ].join("\n");
+    target.append(b);
+  }
+}
 function sessionMenu(direct = false) {
   modal(
     direct ? "Abrir Codex con…" : project().name,
@@ -726,11 +755,12 @@ function render() {
   $("#quick").replaceChildren(
     quick,
     tool("GitHub y GitLab", "git", connect),
-    tool("Jira", "issue", connect, "#8ab8fc"),
+    tool("Jira", "issue", jira, "#8ab8fc"),
     tool("Obsidian", "accessories-text-editor", vault, "#bea6ff"),
     tool("Imagen para Codex", "image-x-generic", image),
     tool("Conexiones", "settings", connect),
   );
+  updateRings();
   const user = btn(cfg.name || "Perfil", "profile", () => preferences());
   user.title = "Perfil y preferencias · Ctrl+,";
   user.append(icon("settings"));
@@ -810,10 +840,7 @@ async function clipboardImage() {
       show(file);
     }
   };
-  dlg.addEventListener("paste", paste);
-  dlg.addEventListener("close", () => dlg.removeEventListener("paste", paste), {
-    once: true,
-  });
+  dlg.onpaste = paste;
   try {
     const item = (await navigator.clipboard.read()).find((i) =>
       i.types.includes("image/png"),
@@ -958,6 +985,31 @@ async function alerts() {
   save();
   if (!cfg.alerts) fail("Avisos desactivados");
 }
+function shortcuts() {
+  modal("Atajos de teclado");
+  for (const [keys, action] of [
+    ["Ctrl P", "Comandos del proyecto"],
+    ["Ctrl ⇧ P", "Comandos desde otra aplicación"],
+    ["Ctrl R", "Historial"],
+    ["Ctrl K", "Buscar proyecto"],
+    ["Ctrl B", "Barra lateral"],
+    ["Tab / →", "Sugerir o completar"],
+    ["Alt N", "Nueva sesión y cuentas"],
+    ["Alt 1–3", "Agentes del proyecto"],
+    ["F2", "Renombrar sesión"],
+    ["Ctrl ⇧ T / W", "Abrir o cerrar pestaña"],
+    ["Ctrl ⇧ D", "Dividir o reunir"],
+    ["Ctrl ⇧ E", "Bloques de terminal"],
+    ["Ctrl ⇧ F", "Buscar en la terminal"],
+    ["Ctrl ⇧ B", "Navegador"],
+    ["Ctrl ⇧ L / O", "Árbol o visor de archivos"],
+    ["Ctrl ⇧ J / N", "Jira u Obsidian"],
+    ["Ctrl Alt V", "Imagen del portapapeles"],
+    ["Ctrl ,", "Perfil y preferencias"],
+  ])
+    dlg.append(line(el("span", "ellipsis", action), el("kbd", "", keys)));
+  dlg.append(item("Cerrar", "window-close", () => {}));
+}
 async function commands() {
   const s = active,
     path = project().path;
@@ -1010,6 +1062,21 @@ async function commands() {
     ["Buscar en Jira", "issue", jira],
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
     ["Perfil y preferencias", "profile", () => preferences()],
+    ["Atajos de teclado", "keyboard", shortcuts, "F1"],
+    [
+      "Estado Git",
+      "git",
+      () => launch({ kind: "git-status", title: "Estado Git" }),
+    ],
+    ...(info.tools.cerebro
+      ? [
+          [
+            "Cerebro",
+            "accessories-text-editor",
+            () => launch({ kind: "cerebro", title: "Cerebro" }),
+          ],
+        ]
+      : []),
     ["Añadir proyecto", "folder-new", addProject],
     ["Importar proyectos Git", "edit-find", discover.search],
     ["Ajustes · Herramientas de IA", "settings", toolSettings],
@@ -1095,6 +1162,7 @@ function shortcut(e) {
       v: async () => active.t.paste(await navigator.clipboard.readText()),
     }[k];
   }
+  if (k === "f1") fn = shortcuts;
   if (k === "f2") fn = () => rename(active);
   if (ctrl && e.altKey && k === "v") fn = clipboardImage;
   if (ctrl && ["pageup", "pagedown"].includes(k))
@@ -1236,7 +1304,12 @@ async function boot() {
     )
       shortcut(e);
   });
-  dlg.onclose = () => active?.focus();
+  dlg.onclose = () => {
+    if (!dlg.open) {
+      dlg.onpaste = null;
+      active?.focus();
+    }
+  };
   const selected = project().path;
   if (cfg.restore) {
     for (const cwd of cfg.openProjects || []) {

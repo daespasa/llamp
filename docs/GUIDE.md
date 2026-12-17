@@ -20,6 +20,14 @@ The Windows and macOS packages are unsigned and the macOS app is unnotarized. In
 
 ## Projects
 
+### Sessions and profiles in 1.4
+
+Use the star to pin a project and click its group to collapse it. Each agent has a reasoning effort setting. **Ctrl + ,** opens the profile and project restore settings. On exit, Llamp remembers folders and starts fresh shells next time. SSH connections and commands require an explicit action. Choose the background option to keep processes running.
+
+**F1** shows shortcuts. **F2** renames a session. **Ctrl + Shift + J** opens Jira and **Ctrl + Shift + N** opens Obsidian. Jira search uses the local `acli` session. **Ctrl + Alt + V** lets you review an image before attaching it to Codex. Temporary captures are removed on normal exit.
+
+On Linux, use **Proyectos** at the bottom of the sidebar and select **Importar proyectos Git**. Open **Herramientas y cuentas** to review installed clients and connect GitHub, GitLab and Jira. Run `llamp-img example.png` for an inline thumbnail. The browser opens in a side panel. The SSH star links a device to the current project for priority listing. Connecting still opens a separate session.
+
 On macOS, the red, yellow and green window buttons are on the top left. Linux and Windows keep their controls on the right.
 
 Choose **Importar proyectos Git** to select folders, then **Permitir y buscar** to allow one search. Review the results before adding them. Open **Perfil → Herramientas de IA** to review detected clients or register one by its executable path.
@@ -97,7 +105,9 @@ On macOS, use Cmd in place of Ctrl + Shift. Prompt integration works with local 
 
 ## Local data
 
-Projects, instructions, aliases and preferences live in application local storage. History and workflows use `commands.sqlite3` in the app data directory for `io.github.daespasa.termy`. Llamp does not encrypt these stores. Avoid secrets in commands, agent instructions and workflows. SSH authentication stays with OpenSSH.
+Linux keeps `~/.config/termy/workspace.json` and `~/.local/share/termy/commands.sqlite3`. If there is no native profile, it attempts to import the previous WebKitGTK data without overwriting it.
+
+On macOS and Windows, projects, instructions, aliases and preferences live in application local storage. History and workflows use `commands.sqlite3` in the app data directory for `io.github.daespasa.termy`. Llamp does not encrypt these stores. Avoid secrets in commands, agent instructions and workflows. SSH authentication stays with OpenSSH.
 
 Prefix a command with a space to exclude it from Llamp's history. Use **Borrar historial del proyecto** to clear that project's history. Your shell and external services maintain independent records.
 
