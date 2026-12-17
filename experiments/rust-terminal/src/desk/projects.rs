@@ -79,7 +79,7 @@ pub struct Projects {
     scan: Arc<Search>,
     import: Vec<Project>,
 }
-fn agent_rows(agents: &[Agent]) -> Vec<Field> {
+fn agent_rows(agents: &[Agent], page: Page) -> Vec<Field> {
     let mut rows = vec![Field::action(
         "Nuevo agente",
         ico!("list-add"),
@@ -97,6 +97,13 @@ fn agent_rows(agents: &[Agent]) -> Vec<Field> {
                 a.effort
             )),
         );
+    }
+    if let Page::Project(Some(i)) = page {
+        rows.push(Field::action(
+            "Quitar proyecto de la lista…",
+            ico!("user-trash"),
+            A::RemoveProject(i),
+        ));
     }
     rows
 }
@@ -121,7 +128,7 @@ impl Desk {
             Field::text("notes", "Carpeta en Obsidian", &draft.notes_folder),
         ]);
         appearance(&mut rows, &draft.icon, &draft.color);
-        rows.extend(agent_rows(&draft.agents));
+        rows.extend(agent_rows(&draft.agents, Page::Project(idx)));
         let sheet = Sheet::new(
             Page::Project(idx),
             if idx.is_some() {
@@ -140,6 +147,50 @@ impl Desk {
         .form("Guardar");
         self.projects.draft = Some(draft);
         self.show(sheet);
+    }
+    fn can_forget(&self, lab: &Lab, idx: usize) -> Result<()> {
+        anyhow::ensure!(self.workspace.warning.is_none(), "Perfil de solo lectura");
+        anyhow::ensure!(
+            self.workspace.projects.len() > 1,
+            "Conserva al menos un proyecto"
+        );
+        anyhow::ensure!(
+            !lab.tabs.iter().any(|t| t.project == idx),
+            "Cierra las sesiones del proyecto antes de quitarlo"
+        );
+        Ok(())
+    }
+    pub(super) fn confirm_project(&mut self, lab: &Lab, idx: usize) {
+        if let Err(e) = self.can_forget(lab, idx) {
+            self.error(e);
+            return;
+        }
+        let Some(p) = self.workspace.projects.get(idx) else {
+            return;
+        };
+        self.show(
+            Sheet::new(
+                Page::RemoveProject(idx),
+                format!("¿Quitar «{}»?", p.name),
+                "Se quitarán sus ajustes y agentes. Se conservan los archivos y el historial.",
+                ico!("user-trash"),
+                vec![],
+            )
+            .form("Quitar"),
+        );
+    }
+    fn forget_project(&mut self, lab: &mut Lab, idx: usize) -> Result<()> {
+        self.can_forget(lab, idx)?;
+        self.workspace.forget_project(idx)?;
+        lab.shift_projects_after(idx);
+        self.dismiss();
+        self.projects.draft = None;
+        self.devices.clear();
+        self.hover = A::None;
+        self.hits.clear();
+        self.hide_hint();
+        self.offset = 0;
+        self.remember(lab)
     }
     pub fn edit_agent(&mut self, index: Option<usize>, saved: Option<usize>) {
         let Some(p) = (match saved {
@@ -277,7 +328,7 @@ impl Desk {
                 .position(|f| matches!(f.control, Control::Action(A::EditAgent(_))))
         {
             parent.rows.truncate(at);
-            parent.rows.extend(agent_rows(&project.agents));
+            parent.rows.extend(agent_rows(&project.agents, parent.page));
             parent.filter();
             parent.selected = at;
         }
@@ -586,6 +637,7 @@ impl Desk {
     pub fn submit_projects(&mut self, lab: &mut Lab, page: Page) -> Result<()> {
         match page {
             Page::Project(idx) => self.save_project(idx, lab)?,
+            Page::RemoveProject(i) => self.forget_project(lab, i)?,
             Page::Trees(..) => self.save_tree(lab),
             Page::Agent(i, saved) => self.finish_agent(i, false, saved),
             Page::RemoveAgent(i, saved) => self.finish_agent(Some(i), true, saved),

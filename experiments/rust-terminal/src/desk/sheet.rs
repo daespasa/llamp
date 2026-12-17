@@ -45,6 +45,7 @@ pub enum Page {
     Options(usize, usize),
     Quotas(usize),
     Project(Option<usize>),
+    RemoveProject(usize),
     Agent(Option<usize>, Option<usize>),
     RemoveAgent(usize, Option<usize>),
     Browse(&'static str),

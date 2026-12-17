@@ -9,6 +9,22 @@ pub(super) struct Split {
 }
 
 impl Lab {
+    /// The caller has verified that no tab belongs to the removed project.
+    /// Keep the sentinel for independent SSH sessions outside this index space.
+    pub(super) fn shift_projects_after(&mut self, removed: usize) {
+        fn shift(index: &mut usize, removed: usize) {
+            if *index > removed && *index != usize::MAX {
+                *index -= 1;
+            }
+        }
+        for tab in &mut self.tabs {
+            shift(&mut tab.project, removed);
+        }
+        for split in &mut self.splits {
+            shift(&mut split.project, removed);
+        }
+    }
+
     pub(super) fn is_split(&self, project: usize) -> bool {
         self.splits.iter().any(|pair| pair.project == project)
     }

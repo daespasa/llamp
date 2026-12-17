@@ -2414,6 +2414,62 @@ echo "Local test complete" """
     ]
 
 
+def forget_project(d):
+    # Removing a project drops list metadata. It must leave the repository,
+    # open splits of unrelated projects, history and standalone devices intact.
+    atlas, llamp, notes = [p["path"] for p in d.projects]
+    sentinel = Path(llamp, "KEEP")
+    sentinel.write_text("unchanged")
+    d.config.update(
+        selected=2,
+        restore=True,
+        open_projects=[atlas, notes],
+        devices=[
+            dict(
+                name="Demo", target="host.test", projects=[llamp, notes], custom="kept"
+            )
+        ],
+    )
+    d.launch()
+    active = d.probe()
+    assert active[2] == "Notas"
+    d.key("ctrl+shift+d")
+    time.sleep(0.25)
+    split = d.probe()
+    assert split[2] == "Notas" and split[1] < active[1]
+    d.click(64, 177, 3)
+    d.key("Return", "shift+Tab", "Return")
+    d.screenshot("busy-project")
+    d.key("Escape")
+    assert d.probe() == split
+    d.click(64, 211, 3)
+    d.key("Return", "shift+Tab", "Return")
+    d.screenshot("forget-project")
+    d.key("Escape", "Escape")
+    assert sentinel.read_text() == "unchanged"
+    assert d.probe() == split
+    d.click(64, 211, 3)
+    d.key("Return", "shift+Tab", "Return", "ctrl+s")
+    d.saved(lambda w: len(w["projects"]) == 2)
+    w = native(d)
+    assert [p["path"] for p in w["projects"]] == [atlas, notes]
+    assert w["devices"] == [
+        dict(name="Demo", target="host.test", projects=[notes], custom="kept")
+    ]
+    assert w["selected"] == 1 and w["open_projects"] == [atlas, notes]
+    assert d.probe() == split
+    d.key("ctrl+shift+d", "ctrl+Page_Up")
+    assert d.probe() == active
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+    d.launch(existing=True)
+    assert d.probe()[2] == "Notas" and sentinel.read_text() == "unchanged"
+    d.key("ctrl+Tab")
+    assert d.probe()[2] == "Atlas"
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2460,6 +2516,7 @@ SCENARIOS = [
     pointer_hints,
     git_worktrees,
     project_commands,
+    forget_project,
 ]
 if __name__ == "__main__":
     if (

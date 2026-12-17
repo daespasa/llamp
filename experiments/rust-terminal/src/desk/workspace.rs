@@ -366,6 +366,37 @@ impl Workspace {
         w.favorites.retain(|i| *i < w.projects.len());
         w
     }
+    /// Only remove entries from the workspace. Project files and the path-keyed
+    /// command database are independent of this list.
+    pub(super) fn forget_project(&mut self, idx: usize) -> Result<()> {
+        anyhow::ensure!(
+            self.projects.len() > 1 && idx < self.projects.len(),
+            "Proyecto no disponible"
+        );
+        let project = self.projects.remove(idx);
+        self.favorites.retain_mut(|i| {
+            if *i == idx {
+                return false;
+            }
+            *i -= usize::from(*i > idx);
+            true
+        });
+        if self.selected > idx || self.selected >= self.projects.len() {
+            self.selected -= 1;
+        }
+        if !self.projects.iter().any(|p| p.group == project.group) {
+            self.collapsed.retain(|group| *group != project.group);
+        }
+        if !self.projects.iter().any(|p| p.path == project.path) {
+            self.open_projects.retain(|path| *path != project.path);
+            for device in &mut self.devices {
+                if let Some(paths) = device.get_mut("projects").and_then(Value::as_array_mut) {
+                    paths.retain(|v| v.as_str().is_none_or(|s| Path::new(s) != project.path));
+                }
+            }
+        }
+        Ok(())
+    }
     pub fn snapshot(&self) -> Result<Snapshot> {
         if self.warning.is_some() {
             bail!("Perfil de solo lectura")
@@ -432,6 +463,31 @@ impl Snapshot {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    #[test]
+    fn forgetting_projects_keeps_favorites_selection_and_unknown_device_fields() {
+        let mut w:Workspace = serde_json::from_value(json!({
+            "projects":[{"path":"/a","group":"A"},{"path":"/b","group":"B"},{"path":"/c","group":"A"}],
+            "favorites":[2,1,0],"selected":2,"collapsed":["B","A"],"open_projects":["/b","/c"],
+            "devices":[{"projects":["/b","/c"],"custom":true},{"alias":"server"}]
+        })).unwrap();
+        assert!(w.forget_project(3).is_err());
+        w.forget_project(1).unwrap();
+        assert_eq!(w.favorites, [1, 0]);
+        assert_eq!(w.selected, 1);
+        assert_eq!(w.collapsed, ["A"]);
+        assert_eq!(w.open_projects, [PathBuf::from("/c")]);
+        assert_eq!(
+            w.devices,
+            [
+                json!({"projects":["/c"],"custom":true}),
+                json!({"alias":"server"})
+            ]
+        );
+        w.forget_project(1).unwrap();
+        assert_eq!(w.selected, 0);
+        assert!(w.forget_project(0).is_err());
+        assert_eq!(w.projects[0].path, Path::new("/a"));
+    }
     #[test]
     fn migrates_once_preserves_unknown_fields_and_privacy() {
         let folder = tempfile::tempdir().unwrap();

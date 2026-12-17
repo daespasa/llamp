@@ -101,6 +101,7 @@ pub enum Action {
     Attach(u64, usize),
     ProjectMenu,
     EditProject(Option<usize>),
+    RemoveProject(usize),
     EditAgent(Option<usize>),
     RemoveAgent(usize),
     Browse(&'static str),
@@ -1640,6 +1641,7 @@ impl Desk {
                 self.dismiss();
                 self.edit_project(i)
             }
+            A::RemoveProject(i) => self.confirm_project(lab, i),
             A::EditAgent(i) => self.edit_agent(i, None),
             A::RemoveAgent(i) => self.remove_agent(i, None),
             A::Browse(key) => self.browse(key, None),
