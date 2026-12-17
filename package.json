@@ -1,6 +1,6 @@
 {
   "name": "llamp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "A desktop terminal for projects, Codex profiles and SSH sessions on Linux, macOS and Windows.",
   "homepage": "https://github.com/daespasa/llamp#readme",
