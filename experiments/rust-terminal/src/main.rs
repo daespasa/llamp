@@ -53,6 +53,7 @@ struct Program {
     env: Vec<(&'static str, std::ffi::OsString)>,
     title: String,
     account: Option<usize>,
+    retain: bool,
 }
 impl Program {
     fn new(executable: impl Into<std::path::PathBuf>, title: impl Into<String>) -> Self {
@@ -62,6 +63,7 @@ impl Program {
             env: vec![],
             title: title.into(),
             account: None,
+            retain: false,
         }
     }
     fn arg(&mut self, value: impl Into<std::ffi::OsString>) {
@@ -73,6 +75,7 @@ struct Tab {
     shell: Option<shell::Shell>,
     activity: Session,
     account: Option<usize>,
+    retain: bool,
     local: bool,
     id: u64,
     selection: input::Selection,
@@ -215,6 +218,7 @@ impl Lab {
             activity,
             local: program.is_none(),
             account: program.as_ref().and_then(|p| p.account),
+            retain: program.as_ref().is_some_and(|p| p.retain),
             id,
             selection: input::Selection::default(),
             idle: idle.clone(),

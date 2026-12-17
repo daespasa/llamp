@@ -694,6 +694,64 @@ def completion(d):
     d.app.wait(timeout=4)
 
 
+def palette(d, query):
+    d.key("ctrl+shift+p")
+    d.type(query)
+    time.sleep(0.2)
+    d.key("Return")
+
+
+def workflows(d):
+    import sqlite3
+
+    d.launch()
+    first = d.probe()
+    palette(d, "nuevo flujo")
+    d.type("Quickfix")
+    d.key("Tab")
+    d.put("printf first > result\nfalse\nprintf wrong >> result")
+    d.key("ctrl+v", "ctrl+s")
+    time.sleep(0.25)
+    result = d.home / "Atlas/result"
+    with sqlite3.connect(history_db(d)) as db:
+
+        def rows():
+            return db.execute("SELECT name, body FROM flows").fetchall()
+
+        assert rows() and rows()[0][0] == "Quickfix", rows()
+        palette(d, "Quickfix")
+        d.screenshot("workflow-review")
+        d.key("Escape")
+        assert not result.exists()
+        palette(d, "Quickfix")
+        d.key("ctrl+Return")
+        d.wait(lambda: result.exists())
+        time.sleep(0.25)
+        assert result.read_text() == "first"
+        d.key("ctrl+shift+w")
+        assert d.probe() == first
+        palette(d, "Quickfix")
+        d.key("Return", "ctrl+a")
+        d.type("Quickbuild")
+        d.key("Tab", "ctrl+a")
+        d.type("export TOKEN=bad")
+        d.key("ctrl+s")
+        time.sleep(0.2)
+        assert rows()[0][0] == "Quickfix"
+        d.key("ctrl+a")
+        d.type("echo test")
+        d.key("ctrl+s")
+        time.sleep(0.2)
+        assert rows() == [("Quickbuild", "echo test")], rows()
+        palette(d, "Quickbuild")
+        d.key("Down", "Return", "Escape")
+        assert rows()
+        d.key("Return", "ctrl+s")
+        d.wait(lambda: not rows())
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -706,6 +764,7 @@ SCENARIOS = [
     blocks,
     commands,
     completion,
+    workflows,
 ]
 if __name__ == "__main__":
     if (

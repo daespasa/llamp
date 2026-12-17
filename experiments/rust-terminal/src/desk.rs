@@ -19,6 +19,7 @@ mod agents;
 mod blocks;
 mod complete;
 mod engine;
+mod flows;
 mod jobs;
 mod palette;
 mod preferences;
@@ -52,6 +53,9 @@ pub enum Action {
     ClearHistory,
     Alerts,
     FocusSession(u64),
+    Flow(usize, usize),
+    EditFlow(usize, Option<usize>),
+    DeleteFlow(usize, usize),
     ProjectMenu,
     EditProject(Option<usize>),
     EditAgent(Option<usize>),
@@ -128,6 +132,7 @@ enum Edit {
 pub struct Desk {
     workspace: Workspace,
     jobs: jobs::Jobs,
+    flows: Vec<flows::Flow>,
     generation: u64,
     engine: engine::Engine,
     completion: complete::Completion,
@@ -163,6 +168,7 @@ impl Desk {
         let mut desk = Self {
             workspace,
             jobs: jobs::Jobs::new(lab),
+            flows: vec![],
             generation: 0,
             engine: engine::Engine::default(),
             completion: complete::Completion::default(),
@@ -1109,6 +1115,9 @@ impl Desk {
                 lab.tabs[lab.active].suggestion = None;
                 return A::None;
             }
+            A::Flow(p, i) => self.flow(p, i),
+            A::EditFlow(p, i) => self.edit_flow(p, i),
+            A::DeleteFlow(p, i) => self.remove_flow(p, i),
             A::Palette => self.palette(lab, false),
             A::History => self.palette(lab, true),
             A::Insert(id) => self.insert(lab, id),

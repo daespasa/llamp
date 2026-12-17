@@ -38,6 +38,11 @@ impl Desk {
                 ico!("document-edit"),
                 A::EditProject(Some(p)),
             ),
+            Field::action(
+                "Nuevo flujo de trabajo",
+                ico!("workflow"),
+                A::EditFlow(p, None),
+            ),
             Field::action("Añadir proyecto", ico!("folder-new"), A::EditProject(None)),
             Field::action("Importar proyectos Git", ico!("git"), A::Import),
             Field::action("Ramas y worktrees", ico!("branch"), A::Trees(p)),
@@ -123,6 +128,11 @@ impl Desk {
         );
         self.task(move |ctx, sender| {
             let past = ctx.history(&project, if history { 1000 } else { 30 })?;
+            let flows: Vec<flows::Flow> = if history {
+                vec![]
+            } else {
+                serde_json::from_value(ctx.query(json!({"op":"flows","project":project}))?)?
+            };
             let scripts = if history {
                 vec![]
             } else {
@@ -133,6 +143,13 @@ impl Desk {
                     return;
                 };
                 let mut extra = Vec::new();
+                d.flows = flows;
+                for (i, (name, _)) in d.flows.iter().enumerate() {
+                    extra.push(
+                        Field::action(name, ico!("workflow"), A::Flow(p, i))
+                            .hint("Flujo · Revisar antes de ejecutar"),
+                    );
+                }
                 for label in scripts {
                     extra.push(
                         Field::action(label, ico!("system-run"), A::Insert(id))

@@ -110,6 +110,10 @@ impl Tab {
             self.activity.emitted = true;
             self.activity.last = Instant::now();
         }
+        if self.retain && self.status.get().is_some() && !self.activity.done {
+            self.activity.done = true;
+            *dirty = true;
+        }
         if self.account.is_none() || self.activity.done {
             return None;
         }

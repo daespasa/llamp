@@ -231,6 +231,9 @@ impl Desk {
             return;
         };
         match sheet.page {
+            Page::Flow(p, i) => self.run_flow(lab, p, i),
+            Page::EditFlow(p, index) => self.save_flow(p, index, false),
+            Page::DeleteFlow(p, i) => self.save_flow(p, Some(i), true),
             Page::ClearHistory(p) => self.forget(p),
             Page::Explain(p) => {
                 if let Err(e) = self.send_error(lab, p) {
