@@ -1,0 +1,25 @@
+[package]
+name = "llamp-lab"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+gpui = { optional = true, version = "=0.2.2", default-features = false, features = ["x11", "font-kit"] }
+alacritty_terminal = "=0.25.1"
+portable-pty = "0.9"
+anyhow = "1"
+async-channel = "2"
+x11rb = "0.13"
+fontdue = "0.9"
+
+[features]
+default = ["gpui"]
+
+[profile.release]
+opt-level = 2
+strip = true
+
+# The old xattr 0.2 expects libc::ENOATTR on Linux.
+[patch.crates-io]
+xattr = { path = "compat/xattr" }

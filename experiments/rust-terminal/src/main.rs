@@ -1,0 +1,252 @@
+mod cpu;
+#[cfg(feature = "gpui")]
+mod gpu;
+
+use alacritty_terminal::{
+    Term,
+    event::{Event, EventListener},
+    grid::{Dimensions, Scroll},
+    index::{Column, Line},
+    term::{Config, test::TermSize},
+    vte::ansi::Processor,
+};
+use anyhow::Result;
+use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
+use std::{
+    io::{Read, Write},
+    sync::{Arc, Mutex},
+    thread,
+};
+
+type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
+struct Reply(Writer);
+impl EventListener for Reply {
+    fn send_event(&self, e: Event) {
+        if let Event::PtyWrite(s) = e {
+            let _ = self.0.lock().unwrap().write_all(s.as_bytes());
+        }
+    }
+}
+struct Tab {
+    screen: Arc<Mutex<Term<Reply>>>,
+    writer: Writer,
+    master: Box<dyn MasterPty + Send>,
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+}
+impl Drop for Tab {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+struct Lab {
+    tabs: Vec<Tab>,
+    active: usize,
+    size: PtySize,
+    wake: async_channel::Sender<()>,
+}
+impl Lab {
+    fn new(wake: async_channel::Sender<()>) -> Result<Self> {
+        let mut app = Self {
+            tabs: vec![],
+            active: 0,
+            wake,
+            size: PtySize {
+                rows: 37,
+                cols: 127,
+                ..Default::default()
+            },
+        };
+        app.open()?;
+        Ok(app)
+    }
+    fn open(&mut self) -> Result<()> {
+        let size = self.size;
+        let pair = native_pty_system().openpty(size)?;
+        let mut cmd = CommandBuilder::new("/bin/bash");
+        cmd.arg("-i");
+        cmd.env("TERM", "xterm-256color");
+        let mut reader = pair.master.try_clone_reader()?;
+        let writer = Arc::new(Mutex::new(pair.master.take_writer()?));
+        let child = pair.slave.spawn_command(cmd)?;
+        let screen = Arc::new(Mutex::new(Term::new(
+            Config {
+                scrolling_history: 30_000,
+                ..Default::default()
+            },
+            &TermSize::new(size.cols as _, size.rows as _),
+            Reply(writer.clone()),
+        )));
+        let wake = self.wake.clone();
+        self.tabs.push(Tab {
+            screen: screen.clone(),
+            writer,
+            master: pair.master,
+            child,
+        });
+        self.active = self.tabs.len() - 1;
+        thread::spawn(move || {
+            let mut parser = Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new();
+            let mut buf = [0; 32768];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                parser.advance(&mut *screen.lock().unwrap(), &buf[..n]);
+                let _ = wake.try_send(());
+            }
+            let _ = wake.try_send(());
+        });
+        Ok(())
+    }
+    fn resize(&mut self, w: usize, h: usize) {
+        let cols = (w.saturating_sub(24) / 10).clamp(10, 500) as u16;
+        let rows = (h.saturating_sub(56) / 20).clamp(2, 240) as u16;
+        if (self.size.cols, self.size.rows) == (cols, rows) {
+            return;
+        }
+        self.size.cols = cols;
+        self.size.rows = rows;
+        for t in &self.tabs {
+            t.screen
+                .lock()
+                .unwrap()
+                .resize(TermSize::new(cols as _, rows as _));
+            let _ = t.master.resize(self.size);
+        }
+    }
+    fn reap(&mut self) -> bool {
+        self.tabs
+            .retain_mut(|t| !matches!(t.child.try_wait(), Ok(Some(_))));
+        self.active = self.active.min(self.tabs.len().saturating_sub(1));
+        self.tabs.is_empty()
+    }
+    fn key(&mut self, key: &str, ctrl: bool, shift: bool) -> Result<bool> {
+        if ctrl && shift && key.eq_ignore_ascii_case("t") {
+            self.open()?;
+            return Ok(false);
+        }
+        if ctrl && shift && key.eq_ignore_ascii_case("w") {
+            self.tabs.remove(self.active);
+            return Ok(self.reap());
+        }
+        if ctrl && key == "tab" {
+            self.active = (self.active + 1) % self.tabs.len();
+            return Ok(false);
+        }
+        let t = &self.tabs[self.active];
+        if shift && matches!(key, "pageup" | "pagedown") {
+            t.screen.lock().unwrap().scroll_display(if key == "pageup" {
+                Scroll::PageUp
+            } else {
+                Scroll::PageDown
+            });
+            return Ok(false);
+        }
+        let s = match key {
+            "enter" => "\r",
+            "backspace" => "\x7f",
+            "tab" => "\t",
+            "escape" => "\x1b",
+            "space" => " ",
+            "up" => "\x1b[A",
+            "down" => "\x1b[B",
+            "right" => "\x1b[C",
+            "left" => "\x1b[D",
+            k if ctrl && k.len() == 1 => {
+                t.writer
+                    .lock()
+                    .unwrap()
+                    .write_all(&[k.as_bytes()[0] & 31])?;
+                return Ok(false);
+            }
+            k if k.chars().count() == 1 => k,
+            _ => return Ok(false),
+        };
+        t.screen.lock().unwrap().scroll_display(Scroll::Bottom);
+        t.writer.lock().unwrap().write_all(s.as_bytes())?;
+        Ok(false)
+    }
+    fn lines(&self) -> Vec<String> {
+        let term = self.tabs[self.active].screen.lock().unwrap();
+        let g = term.grid();
+        let offset = g.display_offset() as i32;
+        (0..g.screen_lines())
+            .map(|row| {
+                let y = Line(row as i32 - offset);
+                let mut s = String::new();
+                for col in 0..g.columns() {
+                    let c = g[y][Column(col)].c;
+                    s.push(
+                        if offset == 0
+                            && g.cursor.point.line == y
+                            && g.cursor.point.column == Column(col)
+                            && c == ' '
+                        {
+                            '▏'
+                        } else {
+                            c
+                        },
+                    );
+                }
+                s.truncate(s.trim_end().len());
+                s
+            })
+            .collect()
+    }
+    fn header(&self, backend: &str) -> String {
+        let mut s = format!(" LLAMP  /  {backend}     ");
+        for i in 0..self.tabs.len() {
+            s.push_str(&format!(
+                "{}  bash {}    ",
+                if i == self.active { "●" } else { "·" },
+                i + 1
+            ));
+        }
+        s
+    }
+}
+fn main() -> Result<()> {
+    match std::env::args().nth(1).as_deref() {
+        Some("cpu") => cpu::run(),
+        #[cfg(feature = "gpui")]
+        Some("gpui") => {
+            gpu::run();
+            Ok(())
+        }
+        _ => anyhow::bail!("usage: llamp-lab cpu | gpui"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alacritty_terminal::event::VoidListener;
+    #[test]
+    fn interprets_split_utf8_and_control_sequences() {
+        let mut term = Term::new(Config::default(), &TermSize::new(30, 5), VoidListener);
+        let mut parser = Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new();
+        for b in "abc\r\x1b[2K\x1b[32màé\x1b[0m".as_bytes() {
+            parser.advance(&mut term, &[*b]);
+        }
+        let row = &term.grid()[Line(0)];
+        assert_eq!(
+            (row[Column(0)].c, row[Column(1)].c, row[Column(2)].c),
+            ('à', 'é', ' ')
+        );
+    }
+    #[test]
+    fn scrollback_survives_ten_thousand_lines() {
+        let mut term = Term::new(Config::default(), &TermSize::new(127, 37), VoidListener);
+        let mut parser = Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new();
+        for i in 1..=10000 {
+            parser.advance(&mut term, format!("{i}\r\n").as_bytes());
+        }
+        assert_eq!(term.grid().history_size(), 10001 - 37);
+        let row = &term.grid()[Line(35)];
+        assert_eq!(
+            (0..5).map(|i| row[Column(i)].c).collect::<String>(),
+            "10000"
+        );
+    }
+}
