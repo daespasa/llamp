@@ -1,4 +1,5 @@
 mod activity;
+mod address;
 use activity::{Filter, Session, Signals};
 mod codec;
 mod connect;

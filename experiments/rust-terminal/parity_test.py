@@ -1467,6 +1467,145 @@ echo '{"issues":[{"key":"ABC-75","self":"https://demo.atlassian.net/rest/test","
     assert d.probe() == start
 
 
+def browser(d):
+    import http.server
+    import threading
+    import psutil
+
+    # No automatic D-Bus service activation. In particular, a real portal
+    # would try to mount a FUSE filesystem inside the throwaway home.
+    config = d.home / "dbus.conf"
+    config.write_text("""<busconfig><type>session</type><auth>EXTERNAL</auth><listen>unix:tmpdir=/tmp</listen>
+        <policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>
+        <allow own="*"/><allow user="*"/></policy></busconfig>""")
+    bus = subprocess.Popen(
+        [
+            "dbus-daemon",
+            "--config-file=" + str(config),
+            "--nofork",
+            "--print-address=1",
+            "--address=unix:path=" + str(d.home / "session-bus"),
+        ],
+        env=d.env,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    d.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+    assert d.env["DBUS_SESSION_BUS_ADDRESS"]
+    seen = []
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b"""<html><title>Local page</title>
+            <body style="background:#13151a;color:#a7e7ce;font:22px sans-serif">
+            <h1>Local page</h1><a href="/two">Next</a>
+            <script>window.open('/popup','_blank');</script></body></html>""")
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        base = f"127.0.0.1:{server.server_port}"
+        d.env["PRIVATE_TEST_SENTINEL"] = "no-transfer"
+        d.launch()
+
+        def browsers():
+            return [
+                p
+                for p in psutil.Process(d.app.pid).children()
+                if p.name() == "llamp-browser"
+            ]
+
+        def focus():
+            return x("getwindowname", x("getactivewindow"))
+
+        def address():
+            d.key("ctrl+l", "ctrl+c")
+            return d.get()
+
+        assert "libgtk" not in Path(f"/proc/{d.app.pid}/maps").read_text()
+        d.key("ctrl+shift+b")
+        d.run("file:///etc/hosts")
+        assert not browsers()
+        d.key("ctrl+a")
+        d.run(base + "/one")
+        d.wait(lambda: "/one" in seen, 15)
+        d.wait(lambda: "Navegador" in focus())
+        assert len(browsers()) == 1
+        helper = browsers()[0]
+        assert "PRIVATE_TEST_SENTINEL" not in helper.environ()
+        assert len(helper.cmdline()) == 1
+        assert helper.environ().get("WEBKIT_DISABLE_DMABUF_RENDERER") == "1"
+        assert address() == "http://" + base + "/one"
+        d.run(base + "/two")
+        d.wait(lambda: "/two" in seen)
+        d.key("alt+Left")
+        time.sleep(0.35)
+        assert address() == "http://" + base + "/one"
+        count = seen.count("/one")
+        d.key("ctrl+r")
+        d.wait(lambda: seen.count("/one") > count)
+        x("windowactivate", "--sync", d.win)
+        d.click(194, 22)
+        d.run(base + "/three")
+        d.wait(lambda: "/three" in seen)
+        d.wait(lambda: "Navegador" in focus())
+        assert browsers() == [helper]
+        x("mousemove", 800, 700)
+        time.sleep(0.4)
+        d.screenshot("browser")
+        assert "/popup" not in seen
+        d.key("ctrl+w")
+        d.wait(lambda: not browsers())
+        x("windowactivate", "--sync", d.win)
+        assert d.probe()[2] == "Atlas"
+        d.screenshot("browser-closed")
+        d.key("ctrl+shift+b", "Return")
+        d.wait(lambda: "Navegador" in focus())
+        browser = browsers()[0]
+        browser.kill()
+        d.wait(lambda: not browsers())
+        x("windowactivate", "--sync", d.win)
+        assert d.probe()[2] == "Atlas"
+    finally:
+        server.shutdown()
+        server.server_close()
+        bus.terminate()
+        bus.wait(timeout=3)
+
+
+def external_browser(d):
+    import shutil
+
+    # Deliberately separate the desktop executable from any installed WebKit helper.
+    tmp = d.home / "isolated"
+    tmp.mkdir()
+    d.binary = Path(shutil.copy2(d.binary, tmp / "llamp-lab"))
+    log = d.home / "browser-url"
+    launcher = d.tools / "xdg-open"
+    launcher.write_text('#!/bin/sh\nprintf "%s" "$1" >"$HOME/browser-url"\n')
+    launcher.chmod(0o755)
+    d.launch()
+    d.key("ctrl+shift+b")
+    d.type("file:///etc/hosts")
+    d.key("Tab", "Return")
+    assert not log.exists()
+    d.key("shift+Tab", "ctrl+a")
+    d.run("localhost:6000/test")
+    d.screenshot("browser-choice")
+    assert not log.exists()
+    d.key("Tab", "Return")
+    assert d.read("browser-url") == "http://localhost:6000/test"
+    assert d.probe()[2] == "Atlas"
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1491,6 +1630,8 @@ SCENARIOS = [
     local_tools,
     obsidian,
     jira,
+    browser,
+    external_browser,
 ]
 if __name__ == "__main__":
     if (
@@ -1521,7 +1662,7 @@ if __name__ == "__main__":
                         test(d)
                         print(test.__name__, "OK")
                     except Exception:
-                        if d.app and d.app.poll() is None:
+                        if d.app and d.app.poll() is None and hasattr(d, "win"):
                             d.screenshot("error-" + test.__name__)
                         raise
                     finally:

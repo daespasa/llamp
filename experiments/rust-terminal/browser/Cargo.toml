@@ -1,0 +1,15 @@
+[package]
+name = "llamp-browser"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-channel = "2"
+gtk = "0.19"
+webkit2gtk = { version = "3.1", features = ["v2_40"] }
+url = "2.5"
+
+[profile.release]
+opt-level = 1
+strip = true

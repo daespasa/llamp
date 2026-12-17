@@ -232,6 +232,7 @@ impl Desk {
                 "Obsidian · Abrir nota en la aplicación",
                 "Ctrl ⇧ N   ·   Ctrl Intro",
             ),
+            ("Navegador", "Ctrl ⇧ B"),
             ("Buscar en Jira", "Ctrl ⇧ J"),
             ("Dispositivos SSH y SFTP", "Ctrl ⇧ S"),
             (
@@ -300,6 +301,7 @@ impl Desk {
                     self.error(e)
                 }
             }
+            Page::Browser => self.submit_web(false),
             Page::Jira(_) => self.jira_search(),
             Page::Vault | Page::DisconnectVault => {
                 if let Err(e) = self.save_vault(lab, sheet.page == Page::DisconnectVault) {

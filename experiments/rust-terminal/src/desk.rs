@@ -19,6 +19,7 @@ const MENU: i32 = 244;
 mod agents;
 mod attachment;
 mod blocks;
+mod browser;
 mod complete;
 pub(crate) mod devices;
 mod engine;
@@ -41,6 +42,8 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Browser,
+    SystemBrowser,
     Jira(jira::Jira),
     Notes(notes::Notes),
     Tool(tools::Tool),
@@ -163,6 +166,7 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    browser: Option<browser::Browser>,
     jira: jira::Issues,
     library: notes::Library,
     toolbox: tools::Inventory,
@@ -208,6 +212,7 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            browser: None,
             jira: Default::default(),
             library: Default::default(),
             toolbox: Default::default(),
@@ -493,6 +498,7 @@ impl Desk {
             for (x, a, icon) in [
                 (112, A::Files, ico!("tree")),
                 (146, A::Palette, ico!("command")),
+                (180, A::Browser, ico!("web-browser")),
             ] {
                 if self.hover == a || a == A::Files && self.has_tree() {
                     self.paint.rect(x, 7, 30, 30, 7, ACTIVE)
@@ -1002,6 +1008,7 @@ impl Desk {
                 "Abrir archivo…".into(),
                 A::PickFile,
             ));
+            items.push(Entry(ico!("web-browser"), "Navegador".into(), A::Browser));
             items.push(Entry(
                 ico!("command"),
                 "Herramientas y cuentas".into(),
@@ -1288,6 +1295,7 @@ impl Desk {
             "d" if ctrl && shift => Some(A::Divide),
             "f" if ctrl && shift => Some(A::Find),
             "e" if ctrl && shift => Some(A::Blocks),
+            "b" if ctrl && shift => Some(A::Browser),
             "j" if ctrl && shift => Some(A::Jira(jira::Jira::Open)),
             "n" if ctrl && shift => Some(A::Notes(notes::Notes::Open)),
             "s" if ctrl && shift => Some(A::Devices),
@@ -1340,6 +1348,8 @@ impl Desk {
             self.dismiss();
         }
         match a {
+            A::Browser => self.web(),
+            A::SystemBrowser => self.submit_web(true),
             A::Jira(op) => return self.jira(lab, op),
             A::Notes(op) => self.notes(lab, op),
             A::Tool(op) => {
