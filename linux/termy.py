@@ -76,8 +76,12 @@ def prefs():
     )
 
 
+SHELL = ["/bin/bash", "--rcfile", str(ROOT / "shell.rc"), "-i"]
+
+
 class Window(Gtk.ApplicationWindow):
-    def __init__(self, app, data, save_fn=save):
+    def __init__(self, app, data, save_fn=save, startup=None):
+        self.startup = startup
         super().__init__(application=app, title="Llamp")
         self.data = data
         self.engine = Engine()
@@ -1454,7 +1458,7 @@ class Window(Gtk.ApplicationWindow):
         while ("Terminal" if number == 1 else f"Terminal {number}") in used:
             number += 1
         self.run(
-            ["/bin/bash", "--rcfile", str(ROOT / "shell.rc"), "-i"],
+            SHELL,
             "Terminal" if number == 1 else f"Terminal {number}",
         )
 
@@ -1534,7 +1538,9 @@ class Window(Gtk.ApplicationWindow):
                     ).encode()
                 )
 
-        term = page.term = Terminal(path, argv, self.data["font"], finished)
+        args = (path, argv, self.data["font"], finished)
+        prepared = self.startup and self.startup.take(self.index, path, argv)
+        term = page.term = Terminal(*args, prepared=prepared) if prepared else Terminal(*args)
         term.set_color_cursor(
             color(ACCENTS.get(self.data.get("accent"), ACCENTS["Menta"]))
         )
@@ -1954,10 +1960,20 @@ def activate(app):
     if window:
         window.present()
         return
-    prefs()
     data = load()
     first = data.pop("welcome", False)
-    window = Window(app, data)
+    startup = None
+    if not first and os.getenv("LLAMP_RENDERER") == "compact":
+        from compact_terminal import Startup
+
+        startup = Startup(data, SHELL)
+    try:
+        prefs()
+        window = Window(app, data, startup=startup)
+        window.startup = None
+    finally:
+        if startup:
+            startup.close()
     if first:
         window.preferences(first=True)
 

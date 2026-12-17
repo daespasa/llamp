@@ -15,6 +15,7 @@ _spec = importlib.util.spec_from_file_location(
 )
 _native = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_native)
+quota_pixels = _native.quota_ring
 
 CTRL = Gdk.ModifierType.CONTROL_MASK
 SHIFT = Gdk.ModifierType.SHIFT_MASK
@@ -52,13 +53,88 @@ for i, suffix in enumerate(
     KEYS["F" + str(i)] = "\x1b" + suffix
 
 
+def open_pty(path, argv, rows, cols, mark):
+    env = environment()
+    env["PWD"] = path
+    env.pop("LLAMP_RENDERER", None)
+    for key in ("MALLOC_ARENA_MAX", "MALLOC_TRIM_THRESHOLD_"):
+        if "LLAMP_ORIGINAL_" + key in env:
+            old = env.pop("LLAMP_ORIGINAL_" + key)
+            if old:
+                env[key] = old
+            else:
+                env.pop(key, None)
+    if argv[:2] == ["/bin/bash", "--rcfile"]:
+        env["TERMY_MARK"] = mark
+    master, slave = os.openpty()
+    try:
+        os.set_blocking(master, False)
+        termios.tcsetwinsize(slave, (rows, cols))
+        # Reopen the slave after setsid so Bash owns a controlling tty.
+        actions = [
+            (os.POSIX_SPAWN_OPEN, 0, os.ttyname(slave), os.O_RDWR, 0),
+            (os.POSIX_SPAWN_DUP2, 0, 1),
+            (os.POSIX_SPAWN_DUP2, 0, 2),
+        ]
+        pid = os.posix_spawn(
+            "/usr/bin/env",
+            ["env", "-C", path, "--", *argv],
+            env,
+            setsid=True,
+            file_actions=actions,
+            setsigdef=(signal.SIGPIPE,),
+        )
+    except BaseException:
+        os.close(master)
+        raise
+    finally:
+        os.close(slave)
+    return master, pid, mark
+
+
+class Startup:
+    """Own the selected project's PTY until its GTK tab takes over."""
+
+    def __init__(self, data, argv):
+        self.pty = None
+        self.index = data["selected"]
+        self.path = data["projects"][self.index]["path"]
+        self.argv = argv
+        if not os.path.isdir(self.path) or not os.access(argv[0], os.X_OK):
+            return
+        # Initial estimate for a 1420x890 window. GTK supplies the exact grid.
+        font = data["font"]
+        rows = max(1, 818 // max(10, round(font * 1.76)))
+        cols = max(2, 1119 // max(5, round(font * 0.8)))
+        try:
+            self.pty = open_pty(self.path, argv, rows, cols, secrets.token_hex(12))
+        except OSError:
+            pass  # The regular launch path will display the error in the tab.
+
+    def take(self, index, path, argv):
+        if (index, path, argv) == (self.index, self.path, self.argv):
+            value, self.pty = self.pty, None
+            return value
+
+    def close(self):
+        if self.pty:
+            dispose_pty(self.pty)
+            self.pty = None
+
+
+def dispose_pty(pty):
+    fd, pid, _ = pty
+    os.close(fd)
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, lambda *_: None)
+
+
 class Terminal(Session, Gtk.DrawingArea):
     __gsignals__ = {
         name: (GObject.SignalFlags.RUN_LAST, None, ())
         for name in ("window-title-changed", "cursor-moved", "contents-changed", "bell")
     }
 
-    def __init__(self, path, argv, font, finished):
+    def __init__(self, path, argv, font, finished, prepared=None):
         super().__init__()
         self.path = path
         self.title = ""
@@ -102,55 +178,32 @@ class Terminal(Session, Gtk.DrawingArea):
         self.connect("destroy", lambda *_: self.stop())
         # GTK requests an initial allocation before the next idle callback.
         # Even a hidden restored tab must get a shell, so do not wait for map.
-        GLib.idle_add(self.spawn, argv, finished)
+        GLib.idle_add(self.spawn, argv, finished, prepared)
 
-    def spawn(self, argv, finished):
+    def spawn(self, argv, finished, prepared=None):
         if self.closed:
+            if prepared:
+                dispose_pty(prepared)
             return False
         if self.resize_source:
             GLib.source_remove(self.resize_source)
         self.resize_grid()
-        path = self.path
-        env = environment()
-        env["PWD"] = path
-        env.pop("LLAMP_RENDERER", None)
-        for key in ("MALLOC_ARENA_MAX", "MALLOC_TRIM_THRESHOLD_"):
-            if "LLAMP_ORIGINAL_" + key in env:
-                old = env.pop("LLAMP_ORIGINAL_" + key)
-                if old:
-                    env[key] = old
-                else:
-                    env.pop(key, None)
-        if argv[:2] == ["/bin/bash", "--rcfile"]:
-            env["TERMY_MARK"] = self.mark
-        master, slave = os.openpty()
-        self.fd = master
         try:
-            termios.tcsetwinsize(slave, (self.rows, self.cols))
-            # Reopen the slave after setsid so Bash owns a controlling tty.
-            actions = [
-                (os.POSIX_SPAWN_OPEN, 0, os.ttyname(slave), os.O_RDWR, 0),
-                (os.POSIX_SPAWN_DUP2, 0, 1),
-                (os.POSIX_SPAWN_DUP2, 0, 2),
-            ]
-            self.pid = os.posix_spawn(
-                "/usr/bin/env",
-                ["env", "-C", path, "--", *argv],
-                env,
-                setsid=True,
-                file_actions=actions,
-                setsigdef=(signal.SIGPIPE,),
+            self.fd, self.pid, self.mark = prepared or open_pty(
+                self.path, argv, self.rows, self.cols, self.mark
             )
         except OSError as exc:
             self.disconnect_fd()
             self.feed(str(exc).encode())
             GLib.idle_add(self.finish, finished, -1)
             return
-        finally:
-            os.close(slave)
-        os.set_blocking(master, False)
+        if prepared:
+            try:
+                termios.tcsetwinsize(self.fd, (self.rows, self.cols))
+            except OSError:
+                pass  # A child may exit before the window is mapped.
         self.watch = GLib.io_add_watch(
-            master,
+            self.fd,
             GLib.PRIORITY_DEFAULT,
             GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
             self.read,
@@ -520,13 +573,7 @@ class Terminal(Session, Gtk.DrawingArea):
     def selected_text(self):
         if not self.get_has_selection():
             return ""
-        (a, x), (b, y) = sorted(self.selection)
-        lines = self.canvas.lines(a, b - a + 1)
-        if not lines:
-            return ""
-        lines[-1] = lines[-1][:y]
-        lines[0] = lines[0][x:]
-        return "\n".join(lines)
+        return self.canvas.selected_text(self.selection)
 
     def select_all(self):
         self.selection = ((0, 0), (self.canvas.state()[2] + self.rows - 1, self.cols))
@@ -550,48 +597,16 @@ class Terminal(Session, Gtk.DrawingArea):
         self.feed_child(value.encode())
 
     def set_search(self, text):
-        import re
-
         self.match = None
-        self.pattern = re.compile(re.escape(text), re.I)
+        self.pattern = text
 
     def search_move(self, back):
-        # Read at most one compressed page at a time, even for "a" in 30k lines.
-        end = self.canvas.state()[2] + self.rows
-        row, col = (
-            self.match
-            if self.match
-            else ((end - 1, self.cols + 1) if back else (0, -1))
-        )
-        row = min(row, end - 1)
-        intervals = ((0, row + 1), (row, end)) if back else ((row, end), (0, row + 1))
-        for turn, (lo, hi) in enumerate(intervals):
-            while hi > lo:
-                start = max(lo, hi - 256) if back else lo
-                stop = hi if back else min(hi, lo + 256)
-                lines = self.canvas.lines(start, stop - start)
-                for i in (reversed(range(len(lines))) if back else range(len(lines))):
-                    last = None
-                    for m in self.pattern.finditer(lines[i]):
-                        if (
-                            start + i == row
-                            and not turn
-                            and (m.start() >= col if back else m.start() <= col)
-                        ):
-                            continue
-                        last = m
-                        if not back:
-                            break
-                    if last is not None:
-                        self.match = (start + i, last.start())
-                        self.selection = (self.match, (start + i, last.end()))
-                        self.adjust.set_value(start + i - self.rows // 2)
-                        self.queue_draw()
-                        return
-                if back:
-                    hi = start
-                else:
-                    lo = stop
+        found = self.canvas.find(self.pattern, back, self.match)
+        if found:
+            self.selection = found
+            self.match = found[0]
+            self.adjust.set_value(self.match[0] - self.rows // 2)
+            self.queue_draw()
 
     def search_find_previous(self):
         self.search_move(True)

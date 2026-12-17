@@ -5,6 +5,7 @@ from presentation import ACCOUNT_COLORS, symbol
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 import math
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -155,6 +156,36 @@ def color(code):
     return c
 
 
+def quota_ring(title, left, compact):
+    if os.getenv("LLAMP_RENDERER") == "compact":
+        from compact_terminal import quota_pixels
+
+        side = 19 if compact else 32
+        rgba = quota_pixels(compact, int(ACCOUNT_COLORS[title][1:], 16), left)
+        image = GdkPixbuf.Pixbuf.new_from_bytes(
+            GLib.Bytes.new(rgba), GdkPixbuf.Colorspace.RGB, True, 8, side, side, side * 4
+        )
+        return Gtk.Image.new_from_pixbuf(image)
+
+    stroke = ACCOUNT_COLORS[title] if left is None or left >= 15 else "#ff9178"
+    length = 2 * math.pi * 12
+    arc = length * (left or 0) / 100
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+      <circle cx="16" cy="16" r="12" fill="none" stroke="#39404d" stroke-width="3"/>
+      <circle cx="16" cy="16" r="12" fill="none" stroke="{stroke}" stroke-width="3"
+        transform="rotate(-90 16 16)" stroke-dasharray="{arc} {length}"/>
+    </svg>"""
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.write(svg.encode())
+    loader.close()
+    ring = Gtk.Image.new_from_pixbuf(loader.get_pixbuf())
+    if compact:
+        ring.set_from_pixbuf(
+            loader.get_pixbuf().scale_simple(19, 19, GdkPixbuf.InterpType.BILINEAR)
+        )
+    return ring
+
+
 def quota_widget(title, sample, compact=True):
     stamp, windows = sample
     row = box(spacing=7)
@@ -175,24 +206,8 @@ def quota_widget(title, sample, compact=True):
         details.append("Sin lecturas recientes de Codex")
     for idx, (mins, left, reset) in enumerate(windows or [(0, None, None)]):
         period = {300: "5 h", 10080: "7 días", 0: "—"}.get(mins, str(mins) + " min")
-        stroke = ACCOUNT_COLORS[title] if left is None or left >= 15 else "#ff9178"
-        length = 2 * math.pi * 12
-        arc = length * (left or 0) / 100
-        svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
-          <circle cx="16" cy="16" r="12" fill="none" stroke="#39404d" stroke-width="3"/>
-          <circle cx="16" cy="16" r="12" fill="none" stroke="{stroke}" stroke-width="3"
-            transform="rotate(-90 16 16)" stroke-dasharray="{arc} {length}"/>
-        </svg>"""
-        loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
-        loader.write(svg.encode())
-        loader.close()
-        ring = Gtk.Image.new_from_pixbuf(loader.get_pixbuf())
-        if compact:
-            ring.set_from_pixbuf(
-                loader.get_pixbuf().scale_simple(19, 19, GdkPixbuf.InterpType.BILINEAR)
-            )
         if not compact or idx == 0:
-            add(row, ring)
+            add(row, quota_ring(title, left, compact))
         value = f"{left:.0f}%" if left is not None else "—"
         if compact and idx == 0:
             summary = (

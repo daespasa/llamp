@@ -70,7 +70,8 @@ with tempfile.TemporaryDirectory() as d:
 
 
 def test_restored_shells(root):
-    from termy import Window, prefs, load
+    from termy import Window, prefs, load, SHELL
+    from compact_terminal import Startup
 
     prefs()
     config = load(root / "test.json")
@@ -80,8 +81,27 @@ def test_restored_shells(root):
     ]
     for p in config["projects"]:
         Path(p["path"]).mkdir()
-    config.update(selected=1, restore=True, open_projects=[p["path"] for p in config["projects"]])
-    window = Window(None, config, lambda _: None)
+    config.update(
+        selected=1, restore=True,
+        open_projects=[p["path"] for p in config["projects"]],
+    )
+    abandoned = Startup(config, SHELL)
+    fd, pid, _ = abandoned.pty
+    descriptor = Path(f"/proc/self/fd/{fd}")
+    original = descriptor.readlink()
+    abandoned.close()
+    abandoned.close()
+    spin(lambda: not Path(f"/proc/{pid}").exists())
+    # GLib can reuse the descriptor number for a child watch.
+    assert not descriptor.is_symlink() or descriptor.readlink() != original
+
+    startup = Startup(config, SHELL)
+    assert startup.take(0, startup.path, SHELL) is None
+    assert startup.take(1, str(root / "alpha"), SHELL) is None
+    assert startup.take(1, startup.path, ["/bin/false"]) is None
+    early_pid = startup.pty[1]
+    window = Window(None, config, lambda _: None, startup=startup)
+    assert startup.pty is None
     window.present()
     try:
         spin(lambda: window.count(0) == window.count(1) == 1)
@@ -89,6 +109,8 @@ def test_restored_shells(root):
         spin(lambda: all(t.pid and t.prompt.line() == "" for t in tabs))
         assert tabs[0].pid != tabs[1].pid
         t = window.active()
+        assert t is tabs[1] and t.pid == early_pid
+        assert t.path == str(root / "beta")
         t.feed_child(b"seq 1 31000\r")
         spin(lambda: t.canvas.state()[2] == 30000 and t.prompt.line() == "")
         t.feed_child(b"echo after-limit\r")

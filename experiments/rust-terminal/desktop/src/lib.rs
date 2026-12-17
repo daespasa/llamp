@@ -2,6 +2,8 @@
 #[allow(dead_code)]
 #[path = "../../src/history.rs"]
 mod history;
+mod quota;
+mod selection;
 mod codec {
     pub fn pack(bytes: &[u8]) -> Vec<u8> {
         zstd::bulk::compress(bytes, 1).expect("in-memory zstd page")
@@ -185,6 +187,17 @@ impl Canvas {
     fn lines(&self, start: usize, count: usize) -> Vec<String> {
         self.screen.text(start, count)
     }
+    fn selected_text(&self, bounds: selection::Range) -> String {
+        self.copy_range(bounds)
+    }
+    fn find(
+        &self,
+        query: &str,
+        back: bool,
+        previous: Option<selection::Point>,
+    ) -> Option<selection::Range> {
+        self.locate(query, previous, back)
+    }
     fn link(&self, row: usize, col: usize) -> Option<String> {
         let g = self.screen.term.grid();
         let y = row as i32 - self.screen.history_len() as i32;
@@ -319,5 +332,6 @@ impl Canvas {
 }
 #[pymodule]
 fn llamp_screen(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(quota::quota_ring, m)?)?;
     m.add_class::<Canvas>()
 }
