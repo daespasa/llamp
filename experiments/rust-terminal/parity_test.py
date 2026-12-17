@@ -2738,6 +2738,63 @@ def refined_menus(d):
     assert d.screenshot().getpixel((460, 245)) == before.getpixel((460, 245))
 
 
+def hidden_output(d):
+    # A full-screen program is still writing while the window is hidden.
+    # The PTY and scrollback must keep up without drawing invisible frames.
+    frame = d.tools / "frame-fixture"
+    frame.write_text("""#!/usr/bin/python3
+from pathlib import Path
+import sys,time
+root=Path.home()
+while not (root/'go').exists():
+    time.sleep(.02)
+for i in range(150):
+    print('\\x1b[2J\\x1b[H' + ('\\x1b[3%dm'% (i % 7 + 1)) + (str(i).zfill(3)+'ABCdef0123'*9+'\\n')*28,end='',flush=True)
+    time.sleep(.014)
+print('\\x1b[0m\\nLLAMP_BACKGROUND_FINAL_82',flush=True)
+(root/'complete').touch()
+""")
+    frame.chmod(0o700)
+    d.launch()
+    active = d.probe()
+    d.run("frame-fixture")
+    d.key("ctrl+shift+q", "Home", "Down", "Down", "Return")
+
+    def visible():
+        return (
+            subprocess.run(
+                ["xdotool", "search", "--onlyvisible", "--name", "^Llamp( Rust)?$"],
+                stdout=subprocess.DEVNULL,
+            ).returncode
+            == 0
+        )
+
+    d.wait(lambda: not visible())
+    desk = psutil.Process(d.app.pid)
+    baseline = sum(desk.cpu_times()[:2])
+    (d.home / "go").touch()
+    d.wait((d.home / "complete").exists, seconds=15)
+    time.sleep(0.3)
+    print(
+        "Hidden frames CPU ms",
+        round((sum(desk.cpu_times()[:2]) - baseline) * 1000),
+        flush=True,
+    )
+    assert not visible()
+    subprocess.run([d.binary, "desktop"], cwd=d.home, env=d.env, check=True, timeout=5)
+    d.wait(visible)
+    x("windowactivate", "--sync", d.win)
+    time.sleep(0.28)
+    shot = d.screenshot("reopen-with-output")
+    assert len(shot.crop((320, 130, 1100, 480)).getcolors(65536) or []) > 4
+    d.key("ctrl+shift+f")
+    d.type("llamp_background_final_82")
+    d.key("Return", "ctrl+shift+c")
+    assert d.get() == "LLAMP_BACKGROUND_FINAL_82"
+    d.key("Escape")
+    assert d.probe() == active
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2791,6 +2848,7 @@ SCENARIOS = [
     reader_selection,
     reader_pending,
     refined_menus,
+    hidden_output,
 ]
 if __name__ == "__main__":
     if (

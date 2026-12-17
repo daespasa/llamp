@@ -285,6 +285,7 @@ pub fn run(native: bool) -> Result<()> {
                         EventMask::BUTTON_PRESS
                             | EventMask::BUTTON_RELEASE
                             | EventMask::FOCUS_CHANGE
+                            | EventMask::VISIBILITY_CHANGE
                             | EventMask::POINTER_MOTION
                             | EventMask::PROPERTY_CHANGE
                             | EventMask::LEAVE_WINDOW
@@ -452,6 +453,7 @@ pub fn run(native: bool) -> Result<()> {
     } else {
         None
     };
+    let mut showing = true;
     let mut last_click = 0u32;
     let mut divider_click = 0u32;
     let mut divider_drag = None;
@@ -528,6 +530,29 @@ pub fn run(native: bool) -> Result<()> {
                 compose = None;
                 continue;
             }
+            XEvent::UnmapNotify(e) if native && e.window == win => {
+                showing = false;
+                let d = desk.as_mut().unwrap();
+                d.focused = false;
+                d.cancel_reader_copy();
+                d.hide_hint();
+                continue;
+            }
+            XEvent::MapNotify(e) if native && e.window == win && !showing => {
+                showing = true;
+                desk.as_mut().unwrap().redraw = true;
+            }
+            XEvent::VisibilityNotify(e) if native && e.window == win => {
+                let visible = e.state != Visibility::FULLY_OBSCURED;
+                if visible == showing {
+                    continue;
+                }
+                showing = visible;
+                if !showing {
+                    continue;
+                }
+                desk.as_mut().unwrap().redraw = true;
+            }
             XEvent::FocusIn(_) | XEvent::FocusOut(_) if native => {
                 let d = desk.as_mut().unwrap();
                 d.focused = matches!(event, XEvent::FocusIn(_));
@@ -571,7 +596,7 @@ pub fn run(native: bool) -> Result<()> {
                             // Focus-only keys leave the PTY, geometry and other
                             // widgets unchanged. Output still has its own wake.
                             if let Action::RedrawFocus(previous) = a {
-                                if d.redraw_focus(&*c, win, gc, previous)? {
+                                if showing && d.redraw_focus(&*c, win, gc, previous)? {
                                     c.flush()?;
                                     d.request_glyphs();
                                     continue;
@@ -814,6 +839,13 @@ pub fn run(native: bool) -> Result<()> {
                 p.previous.clear();
             }
             c.clear_area(false, win, 0, 0, 0, 0)?;
+        }
+        // A minimized or covered window still receives PTY, profile,
+        // clipboard and notification events. Repaint the current state once
+        // on return instead of rasterizing and sending every hidden frame.
+        if !showing {
+            c.flush()?;
+            continue;
         }
         if let Some(p) = paint.as_mut() {
             p.paint(&*c, win, gc, width, &lab)?;
