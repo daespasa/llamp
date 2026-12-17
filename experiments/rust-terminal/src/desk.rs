@@ -22,6 +22,7 @@ pub(crate) mod devices;
 mod engine;
 mod flows;
 mod jobs;
+mod move_session;
 mod palette;
 mod preferences;
 mod projects;
@@ -66,6 +67,8 @@ pub enum Action {
     HideHost(usize),
     RevealHosts,
     Connect(usize, bool),
+    MoveSession(u64),
+    Attach(u64, usize),
     ProjectMenu,
     EditProject(Option<usize>),
     EditAgent(Option<usize>),
@@ -142,6 +145,7 @@ enum Edit {
 pub struct Desk {
     workspace: Workspace,
     jobs: jobs::Jobs,
+    drag: Option<move_session::Drag>,
     devices: Vec<devices::Device>,
     flows: Vec<flows::Flow>,
     generation: u64,
@@ -179,6 +183,7 @@ impl Desk {
         let mut desk = Self {
             workspace,
             jobs: jobs::Jobs::new(lab),
+            drag: None,
             devices: vec![],
             flows: vec![],
             generation: 0,
@@ -284,7 +289,7 @@ impl Desk {
         self.workspace.save()
     }
     pub fn left(&self) -> i32 {
-        if self.hidden || self.width < 680 {
+        if !self.dragging() && (self.hidden || self.width < 680) {
             0
         } else {
             SIDE
@@ -496,6 +501,9 @@ impl Desk {
     }
     fn sidebar(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
         let p = self.project(lab);
+        if self.dragging() {
+            return self.drop_targets(c, win, gc);
+        }
         self.schedule_ages(lab);
         if self.sessions {
             self.filters(c, win, gc, lab)?;
@@ -841,6 +849,27 @@ impl Desk {
             items.push(Entry(ico!("codex"), path.name.clone(), A::Agent(p, i)));
         }
         if let Some(tab) = index {
+            if lab.tabs[tab].device.is_some() && target != A::More {
+                let t = &lab.tabs[tab];
+                items.insert(
+                    0,
+                    Entry(
+                        ico!("folder"),
+                        "Mover sesión a…".into(),
+                        A::MoveSession(t.id),
+                    ),
+                );
+                if t.project != devices::INDEPENDENT {
+                    items.insert(
+                        1,
+                        Entry(
+                            ico!("server"),
+                            "Separar del proyecto".into(),
+                            A::Attach(t.id, devices::INDEPENDENT),
+                        ),
+                    );
+                }
+            }
             items.push(Entry(
                 ico!("document-edit"),
                 "Renombrar pestaña".into(),
@@ -943,6 +972,9 @@ impl Desk {
             .unwrap_or(if y < HEADER { A::Move } else { A::None })
     }
     pub fn motion(&mut self, x: i32, y: i32) -> bool {
+        if self.drag_motion(x, y) {
+            return true;
+        }
         let a = self.target(x, y);
         if a == self.hover {
             return false;
@@ -962,6 +994,7 @@ impl Desk {
     pub fn changed(&mut self) {
         self.menu = None;
         self.edit = None;
+        self.drag = None;
         self.hover = A::None;
         self.dirty = true;
     }
@@ -985,6 +1018,10 @@ impl Desk {
         self.dirty = true;
         if button == 4 || button == 5 {
             let up = button == 4;
+            if self.dragging() {
+                self.scroll_move(up);
+                return A::None;
+            }
             if y < HEADER {
                 return if up { A::Prev } else { A::Next };
             }
@@ -1013,9 +1050,21 @@ impl Desk {
         {
             return A::Close(i);
         }
+        if button == 1
+            && let A::Select(i) = a
+        {
+            self.start_move(&lab.tabs[i], x, y);
+        }
         if button == 1 { a } else { A::None }
     }
     pub fn key(&mut self, lab: &Lab, key: &str, ctrl: bool, shift: bool, alt: bool) -> Option<A> {
+        if self.dragging() {
+            if key == "escape" {
+                self.drag = None;
+                self.dirty = true;
+            }
+            return Some(A::None);
+        }
         if let Some(sheet) = self.sheets.last_mut() {
             return Some(sheet.key(key, input::Modifiers { ctrl, alt, shift }));
         }
@@ -1165,6 +1214,8 @@ impl Desk {
             A::Flow(p, i) => self.flow(p, i),
             A::EditFlow(p, i) => self.edit_flow(p, i),
             A::DeleteFlow(p, i) => self.remove_flow(p, i),
+            A::MoveSession(id) => self.destinations(lab, id),
+            A::Attach(id, dest) => self.attach(lab, id, dest),
             A::Devices => {
                 self.dismiss();
                 self.devices(lab);

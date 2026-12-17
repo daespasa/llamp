@@ -858,6 +858,57 @@ def devices(d):
     d.app.wait(timeout=4)
 
 
+def move_device(d):
+    fake_ssh(d)
+    d.launch()
+    d.key("ctrl+shift+s", "Down", "Return", "Return")
+    pid = d.read("ssh.starts")
+
+    def check(word):
+        (d.home / "reply").unlink(missing_ok=True)
+        d.run(word)
+        assert d.read("reply") == pid + " " + word
+        assert d.read("ssh.starts") == pid
+
+    check("first")
+    before = d.screenshot()
+    d.drag(522, 22, 78, 115)
+    moved = d.screenshot("device-moved")
+    assert (
+        before.crop((12, 166, 200, 193)).tobytes()
+        != moved.crop((12, 166, 200, 193)).tobytes()
+    )
+    check("attached")
+    d.click(521, 22, 3)
+    d.key("Down", "Return")
+    check("detached")
+    picture = d.screenshot()
+    assert (
+        before.crop((12, 166, 200, 193)).tobytes()
+        == picture.crop((12, 166, 200, 193)).tobytes()
+    )
+    d.click(521, 22, 3)
+    d.key("Return")
+    d.type("Notas")
+    d.key("Return")
+    check("attached2")
+    d.drag(521, 22, 58, 115)
+    check("independent")
+    picture = d.screenshot()
+    assert (
+        before.crop((12, 166, 200, 193)).tobytes()
+        == picture.crop((12, 166, 200, 193)).tobytes()
+    )
+    d.drag(66, 215, 120, 157)
+    check("fromsession")
+    assert (
+        before.crop((12, 166, 200, 193)).tobytes()
+        != d.screenshot().crop((12, 166, 200, 193)).tobytes()
+    )
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -872,6 +923,7 @@ SCENARIOS = [
     completion,
     workflows,
     devices,
+    move_device,
 ]
 if __name__ == "__main__":
     if (

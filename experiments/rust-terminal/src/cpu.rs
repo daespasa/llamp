@@ -545,7 +545,14 @@ pub fn run(native: bool) -> Result<()> {
                 }
             }
             XEvent::ButtonRelease(e) if native => {
-                if let Some(text) = mouse.release(&mut lab, desk.as_ref().unwrap(), &e) {
+                if e.detail == 1
+                    && let Some(a) = desk
+                        .as_mut()
+                        .unwrap()
+                        .end_move(e.event_x.into(), e.event_y.into())
+                {
+                    action = a;
+                } else if let Some(text) = mouse.release(&mut lab, desk.as_ref().unwrap(), &e) {
                     let _ = clipboard.as_mut().unwrap().copy(&*c, text, true);
                 }
             }
