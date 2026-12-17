@@ -38,6 +38,8 @@ impl Desk {
                     self.persist();
                 }
                 Page::PickFile(_) => self.files.picker.clear(),
+                Page::Tools(_) => self.toolbox = Default::default(),
+                Page::Provider => self.toolbox.commands.truncate(self.toolbox.initial),
                 Page::Blocks => self.blocks.entries.clear(),
                 Page::Scanning(id) => self.cancel_scan(id),
                 _ => {}
@@ -49,6 +51,7 @@ impl Desk {
     pub fn dismiss(&mut self) {
         self.blocks.entries.clear();
         self.sheets.clear();
+        self.toolbox = Default::default();
         self.redraw = true;
         self.dirty = true;
     }
@@ -107,6 +110,14 @@ impl Desk {
                 A::Help,
             ));
         }
+        rows.push(
+            Field::action(
+                "Herramientas y cuentas",
+                ico!("command"),
+                A::Tool(tools::Tool::Open),
+            )
+            .hint("GitHub · GitLab · Jira · IA"),
+        );
         let mut sheet = Sheet::new(
             if first {
                 Page::Welcome
@@ -241,6 +252,21 @@ impl Desk {
             return;
         };
         match sheet.page {
+            Page::RemoveTool(i) => {
+                if let Err(e) = self.register_tool(Some(i)) {
+                    self.error(e)
+                }
+            }
+            Page::RegisterTool => {
+                if let Err(e) = self.register_tool(None) {
+                    self.error(e)
+                }
+            }
+            Page::SwitchAccount(i) => {
+                if let Err(e) = self.tool(lab, tools::Tool::Run(i)) {
+                    self.error(e)
+                }
+            }
             Page::Image(n, p) => self.attach_image(lab, n, p),
             Page::PickFile(_) => self.picked_path(lab),
             Page::Flow(p, i) => self.run_flow(lab, p, i),

@@ -141,6 +141,7 @@ fn snapshot(root: &Path, now: i64, cache: &mut Cache) -> Sample {
 }
 #[derive(Default)]
 pub struct Quotas {
+    series: u64,
     tx: Option<SyncSender<()>>,
     samples: Vec<Sample>,
     icons: Vec<Vec<u8>>,
@@ -156,6 +157,8 @@ impl Desk {
             .iter()
             .map(|a| a.root.clone())
             .collect::<Vec<_>>();
+        self.quotas.series += 1;
+        let series = self.quotas.series;
         let (tx, rx) = mpsc::sync_channel(1);
         self.quotas.tx = Some(tx);
         self.update_samples(vec![Sample::default(); roots.len()]);
@@ -177,7 +180,11 @@ impl Desk {
                     .collect::<Vec<_>>();
                 let state = (samples.clone(), windows);
                 if force || last.as_ref() != Some(&state) {
-                    sender.post(move |d, _| d.update_samples(samples));
+                    sender.post(move |d, _| {
+                        if d.quotas.series == series {
+                            d.update_samples(samples)
+                        }
+                    });
                     last = Some(state);
                 }
                 force = match rx.recv_timeout(Duration::from_secs(60)) {
@@ -216,6 +223,18 @@ impl Desk {
         if let Some(tx) = &self.quotas.tx {
             let _ = tx.try_send(());
         }
+    }
+    pub fn quota_reset(&self, i: usize) -> String {
+        self.quotas.samples[i]
+            .readings(now())
+            .into_iter()
+            .filter(|(_, v, reset)| v.is_some() && *reset > 0)
+            .map(|(_, _, reset)| reset)
+            .min()
+            .map_or_else(
+                || "Sin fecha de reinicio".into(),
+                |t| format!("Siguiente reinicio  ·  {}", date(t)),
+            )
     }
     pub fn brief(&self, i: usize) -> String {
         let parts = self.quotas.samples[i]

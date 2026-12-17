@@ -11,6 +11,7 @@ macro_rules! ico {
     };
 }
 mod terminal;
+mod tools;
 const SIDE: i32 = 248;
 const HEADER: i32 = 44;
 const MENU: i32 = 244;
@@ -38,6 +39,7 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Tool(tools::Tool),
     Files,
     PickFile,
     Pick(usize),
@@ -157,6 +159,7 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    toolbox: tools::Inventory,
     files: files::Files,
     reader: Option<reader::Reader>,
     loading: bool,
@@ -199,6 +202,7 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            toolbox: Default::default(),
             files: Default::default(),
             reader: None,
             loading: false,
@@ -866,7 +870,7 @@ impl Desk {
             && self.message.is_empty()
             && self.edit.is_none()
         {
-            self.paint.begin(284, 58, POP);
+            self.paint.begin(296, 80, POP);
             self.paint.text(
                 14,
                 22,
@@ -875,9 +879,11 @@ impl Desk {
                 self.workspace.account_color(i),
                 15.8,
             );
-            self.paint.text(14, 43, 256, &self.brief(i), TEXT, 15.);
+            self.paint.text(14, 43, 268, &self.brief(i), TEXT, 15.);
             self.paint
-                .show(c, win, gc, self.left() + 6, self.height - 108)?;
+                .text(14, 65, 268, &self.quota_reset(i), MUTED, 14.);
+            self.paint
+                .show(c, win, gc, self.left() + 6, self.height - 128)?;
         } else if self.overlay() {
             let text = if matches!(self.edit, Some(Edit::Rename(_))) {
                 format!("Nombre   {}▏", self.input)
@@ -987,6 +993,11 @@ impl Desk {
                 ico!("document-open"),
                 "Abrir archivo…".into(),
                 A::PickFile,
+            ));
+            items.push(Entry(
+                ico!("command"),
+                "Herramientas y cuentas".into(),
+                A::Tool(tools::Tool::Open),
             ));
             items.push(Entry(
                 ico!("settings"),
@@ -1319,6 +1330,11 @@ impl Desk {
             self.dismiss();
         }
         match a {
+            A::Tool(op) => {
+                if let Err(e) = self.tool(lab, op) {
+                    self.error(e)
+                }
+            }
             A::Files
             | A::HiddenFiles
             | A::FilterFiles

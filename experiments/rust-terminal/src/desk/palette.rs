@@ -52,6 +52,12 @@ impl Desk {
                 A::Paste(crate::transfer::Kind::Image),
             )
             .hint("Ctrl Alt V"),
+            Field::action(
+                "Herramientas y cuentas",
+                ico!("command"),
+                A::Tool(tools::Tool::Open),
+            )
+            .hint("GitHub · GitLab · Jira · IA"),
             Field::action("Añadir proyecto", ico!("folder-new"), A::EditProject(None)),
             Field::action("Importar proyectos Git", ico!("git"), A::Import),
             Field::action("Ramas y worktrees", ico!("branch"), A::Trees(p)),

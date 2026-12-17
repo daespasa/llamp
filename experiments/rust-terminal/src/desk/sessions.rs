@@ -7,9 +7,11 @@ impl Desk {
             let visible = self.focused && lab.active == i;
             if let Some(message) = t.update_activity(visible, &mut redraw)
                 && self.workspace.notifications
-                && let Some(idx) = t.account
             {
-                let name = self.workspace.profiles[idx].name.clone();
+                let name = t
+                    .account
+                    .map(|idx| self.workspace.profiles[idx].name.clone())
+                    .unwrap_or_else(|| "Agente".to_string());
                 thread::spawn(move || {
                     let _ = std::process::Command::new("notify-send")
                         .args([

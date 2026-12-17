@@ -628,6 +628,17 @@ impl Desk {
     pub fn pick_path(&mut self, lab: &Lab, path: &Path) {
         if path.is_dir() {
             self.picker(path.to_path_buf());
+        } else if self
+            .sheets
+            .iter()
+            .rev()
+            .nth(1)
+            .is_some_and(|s| s.page == Page::RegisterTool)
+        {
+            self.back();
+            let sheet = self.sheets.last_mut().unwrap();
+            sheet.rows[0] = Field::text("exe", "Ejecutable", path.to_string_lossy());
+            sheet.selected = 0;
         } else {
             match Source::file(path) {
                 Ok(source) => {

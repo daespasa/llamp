@@ -57,6 +57,7 @@ impl EventListener for Reply {
 }
 /// One process launched directly in a PTY. Arguments never pass through an
 /// interactive shell, including prompts, paths and remote device names.
+#[derive(Clone)]
 struct Program {
     executable: std::path::PathBuf,
     args: Vec<std::ffi::OsString>,
@@ -64,6 +65,7 @@ struct Program {
     title: String,
     account: Option<usize>,
     retain: bool,
+    agent: bool,
 }
 impl Program {
     fn new(executable: impl Into<std::path::PathBuf>, title: impl Into<String>) -> Self {
@@ -74,6 +76,7 @@ impl Program {
             title: title.into(),
             account: None,
             retain: false,
+            agent: false,
         }
     }
     fn arg(&mut self, value: impl Into<std::ffi::OsString>) {
@@ -89,6 +92,7 @@ struct Tab {
     activity: Session,
     account: Option<usize>,
     retain: bool,
+    agent: bool,
     local: bool,
     id: u64,
     selection: input::Selection,
@@ -216,7 +220,9 @@ impl Lab {
         let status = Arc::new(OnceLock::new());
         let activity = Session::default();
         let signals = activity.signals.clone();
-        let agent = program.as_ref().is_some_and(|p| p.account.is_some());
+        let agent = program
+            .as_ref()
+            .is_some_and(|p| p.agent || p.account.is_some());
         let screen = Arc::new(Mutex::new(Screen::new(
             TermSize::new(size.cols as _, size.rows as _),
             Reply(writer.clone(), signals.clone(), shell.clone()),
@@ -235,6 +241,7 @@ impl Lab {
             activity,
             local: program.is_none(),
             account: program.as_ref().and_then(|p| p.account),
+            agent,
             retain: program.as_ref().is_some_and(|p| p.retain),
             id,
             selection: input::Selection::default(),

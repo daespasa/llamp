@@ -114,11 +114,11 @@ impl Tab {
         if self.attachment.is_some() && self.status.get().is_some() {
             self.attachment.take();
         }
-        if self.retain && self.status.get().is_some() && !self.activity.done {
+        if self.retain && !self.agent && self.status.get().is_some() && !self.activity.done {
             self.activity.done = true;
             *dirty = true;
         }
-        if self.account.is_none() || self.activity.done {
+        if !self.agent || self.activity.done {
             return None;
         }
         let mut alert = flags & BELL != 0;
@@ -131,17 +131,17 @@ impl Tab {
         let message = if let Some(&exit) = self.status.get() {
             // Silent, successful launcher stubs disappear like other short
             // commands. Preserve real output and failed processes for review.
-            self.activity.done = self.activity.emitted || exit != 0 || !visible;
+            self.activity.done = self.retain || self.activity.emitted || exit != 0 || !visible;
             self.activity.waiting = false;
             *dirty = true;
-            "La sesión de Codex ha terminado."
+            "El agente ha terminado."
         } else if alert
             && self
                 .activity
                 .notified
                 .is_none_or(|t| t.elapsed() >= Duration::from_secs(10))
         {
-            "Codex solicita tu atención."
+            "El agente solicita tu atención."
         } else {
             return None;
         };

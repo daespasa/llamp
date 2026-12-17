@@ -1267,6 +1267,81 @@ def inline_images(d):
     assert d.probe()[2] == "Atlas"
 
 
+def local_tools(d):
+    (d.home / ".config/gh").mkdir()
+    (d.home / ".config/glab-cli").mkdir()
+    (d.home / ".config/gh/hosts.yml").write_text(
+        "github.com:\n    user: octo-local\n    oauth_token: fake-do-not-copy\n"
+    )
+    (d.home / ".config/glab-cli/config.yml").write_text(
+        "hosts:\n  gitlab.com:\n    username: fox-local\n"
+    )
+    body = r"""printf '%s\n' "$(basename "$0")" "$PWD" "$@" > "$HOME/invoke"
+    echo "Demo CLI" """
+    for name in ("gh", "glab", "acli", "codex-work", "claude", "my assistant"):
+        fixture(d, name, body)
+    d.launch()
+    start = d.probe()
+    call = d.home / "invoke"
+
+    def action(name, *keys):
+        palette(d, "Herramientas y cuentas")
+        time.sleep(0.25)
+        d.type(name)
+        d.key("Return", *keys)
+
+    def verify(binary, *args):
+        line = d.read("invoke").splitlines()
+        assert line == [binary, str(d.home / "Atlas"), *args], line
+        call.unlink()
+        d.key("ctrl+shift+w")
+        assert d.probe() == start
+
+    palette(d, "Herramientas y cuentas")
+    time.sleep(0.2)
+    d.screenshot("tools-catalog")
+    assert not call.exists()
+    d.type("GitHub")
+    d.key("Return", "Down", "Down", "Return")
+    d.screenshot("tools-github-confirm")
+    assert not call.exists()
+    d.key("Escape", "Return", "ctrl+s")
+    verify("gh", "auth", "switch")
+    action("GitLab", "Down", "Down", "Down", "Return")
+    verify("glab", "mr", "list")
+    action("Jira", "Down", "Return")
+    verify("acli", "jira", "auth", "login", "--web")
+    action("Abrir claude")
+    verify("claude")
+    action("herramienta local")
+    d.type("~/no-such-exe")
+    d.key("ctrl+s")
+    assert not call.exists()
+    d.key("ctrl+a")
+    d.type("~/.local/bin/my assistant")
+    d.key("Tab")
+    d.type("Auxiliar")
+    d.key("ctrl+s")
+    time.sleep(0.3)
+    assert native(d)["manual"] == [
+        dict(path=str(d.tools / "my assistant"), name="Auxiliar")
+    ]
+    assert "fake-do-not-copy" not in json.dumps(native(d))
+    d.type("abrir auxiliar")
+    d.key("Return")
+    verify("my assistant")
+    action("quitar auxiliar", "ctrl+s")
+    time.sleep(0.25)
+    assert not native(d)["manual"] and (d.tools / "my assistant").exists()
+    fixture(d, "codex-personal", body)
+    d.type("actualizar")
+    d.key("Return")
+    time.sleep(0.2)
+    d.type("codex-personal")
+    d.key("Return")
+    verify("codex-personal", "login")
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1288,6 +1363,7 @@ SCENARIOS = [
     file_drop,
     image_attach,
     inline_images,
+    local_tools,
 ]
 if __name__ == "__main__":
     if (
