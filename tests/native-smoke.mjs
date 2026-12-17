@@ -21,6 +21,7 @@ try {
     rust.replace(
       "match op {",
       `match op {
+      "ci_progress"=>{ println!("Progress: {}",params["step"]);return Ok(Value::Null) }
       "ci_result" => {
         let passed = params["ok"] == true;
         println!("Native desktop flow passed: {}",passed);

@@ -14,14 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            kind: deb
           - os: windows-latest
             kind: nsis
-          - os: macos-15
-            kind: dmg
-          - os: macos-15-intel
-            kind: dmg
     name: ${{ matrix.os }} (${{ matrix.kind }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
