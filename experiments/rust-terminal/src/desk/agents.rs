@@ -140,7 +140,7 @@ impl Desk {
                 } else {
                     ""
                 };
-                Field::action(&a.name, ico!("codex"), A::Agent(p, i))
+                let mut row = Field::action(&a.name, ico!("codex"), A::Agent(p, i))
                     .tint(self.workspace.account_color(i))
                     .hint(
                         [label, &self.brief(i)]
@@ -148,7 +148,9 @@ impl Desk {
                             .filter(|s| !s.is_empty())
                             .collect::<Vec<_>>()
                             .join("   ·   "),
-                    )
+                    );
+                row.ring = Some(self.account_ring(i));
+                row
             })
             .collect();
         self.show(Sheet::new(

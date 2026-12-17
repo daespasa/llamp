@@ -20,6 +20,7 @@ mod agents;
 mod attachment;
 mod blocks;
 mod browser;
+mod choices;
 mod complete;
 pub(crate) mod devices;
 mod engine;
@@ -61,6 +62,8 @@ pub enum Action {
     RefreshQuotas,
     Session(usize),
     StartAgent(usize, Option<usize>, bool),
+    Options(usize),
+    Choose(usize),
     AddAgent(usize),
     Accounts(usize),
     Blocks,
@@ -1565,6 +1568,8 @@ impl Desk {
             A::Session(i) => self.new_session(i),
             A::Accounts(i) => self.accounts(i),
             A::StartAgent(i, j, resume) => self.start_agent(lab, i, j, resume),
+            A::Options(i) => self.field_options(i),
+            A::Choose(i) => self.choose(i),
             A::AddAgent(i) => {
                 self.dismiss();
                 self.edit_project(Some(i));

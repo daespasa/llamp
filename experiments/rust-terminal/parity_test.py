@@ -2151,6 +2151,43 @@ def project_tabs(d):
     assert d.app.wait(timeout=5) == 0
 
 
+def choices(d):
+    for name in ("codex-personal", "codex-work"):
+        fixture(d, name, 'basename "$0" >"$HOME"/picked')
+    d.launch()
+    active = d.probe()
+    d.key("ctrl+comma", "Tab", "Tab", "Return")
+    d.type("17")
+    d.key("Return", "Tab", "Return", "Down", "Down", "Return", "ctrl+s")
+    d.saved(lambda w: w["font"] == 17 and w["accent"] == "Lavanda")
+    d.click(60, 177, 3)
+    d.key("Return", *(["Tab"] * 4), "Return")
+    d.screenshot("choice-icons")
+    d.type("Git")
+    d.key("Return", "Down", "Return")
+    d.type("Violeta")
+    d.key("Return", "ctrl+s")
+    d.saved(
+        lambda w: w["projects"][0]["icon"] == "git"
+        and w["projects"][0]["color"] == "violet"
+    )
+    d.key("alt+n", "Down", "Return")
+    d.screenshot("choice-profiles")
+    d.key("Down", "Escape", "Down", "Return")
+    assert d.read("picked").strip() == "codex-work"
+    (d.home / "picked").unlink()
+    time.sleep(0.25)
+    d.key("alt+n")
+    # Six rows in a 1300 x 800 window.
+    d.click(730, 336)
+    d.key("Down", "Return", "Down", "Return")
+    assert d.read("picked").strip() == "codex-personal"
+    assert native(d)["default_account"] == "codex-work"
+    time.sleep(0.25)
+    pid, cols, path = d.probe()
+    assert (pid, path) == (active[0], active[2]) and cols < active[1]
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2192,6 +2229,7 @@ SCENARIOS = [
     first_skip,
     keyboard_layout,
     project_tabs,
+    choices,
 ]
 if __name__ == "__main__":
     if (

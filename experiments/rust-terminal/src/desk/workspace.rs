@@ -392,7 +392,10 @@ impl Workspace {
             .unwrap_or(0)
     }
     pub fn cursor(&self) -> u32 {
-        match self.accent.as_str() {
+        Self::cursor_color(&self.accent)
+    }
+    pub fn cursor_color(accent: &str) -> u32 {
+        match accent {
             "Cielo" => 0x87bdff,
             "Lavanda" => 0xc3abff,
             "Melocotón" => 0xffa984,

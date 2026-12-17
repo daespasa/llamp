@@ -42,6 +42,7 @@ pub enum Page {
     Blocks,
     Explain(usize),
     Session,
+    Options(usize, usize),
     Quotas(usize),
     Project(Option<usize>),
     Agent(Option<usize>),
@@ -430,6 +431,9 @@ impl Sheet {
             Control::Action(a) => return *a,
             Control::Toggle(enabled) => *enabled = !*enabled,
             Control::Choice(values, index) if !values.is_empty() => {
+                if delta == 0 {
+                    return A::Options(i);
+                }
                 *index = (*index as isize + delta).rem_euclid(values.len() as isize) as usize
             }
             Control::Text(_) => self.filtering = false,
@@ -475,8 +479,8 @@ impl Sheet {
             {
                 return A::Submit;
             }
-            "enter" if self.editor().is_none_or(|e| !e.multi) => return self.activate(1),
-            " " if self.editor().is_none() => return self.activate(1),
+            "enter" if self.editor().is_none_or(|e| !e.multi) => return self.activate(0),
+            " " if self.editor().is_none() => return self.activate(0),
             "right" | "left" if self.editor().is_none() => {
                 if let Some(i) = self.visible.get(self.selected)
                     && matches!(
@@ -559,7 +563,7 @@ impl Sheet {
                         e.position(paint, x - f.x, y - top)
                     }
                 }
-                return self.activate(1);
+                return self.activate(0);
             }
         } else if self.search.is_some() {
             self.filtering = true;
@@ -660,6 +664,9 @@ impl Sheet {
                 }
                 let lx = if let Some(ring) = &row.ring {
                     p.rgba(16, 6, 32, ring);
+                    if let Some(icon) = row.icon {
+                        p.icon(24, 14, icon, row.color);
+                    }
                     56
                 } else if let Some(icon) = row.icon {
                     p.icon(
@@ -682,7 +689,9 @@ impl Sheet {
                             p.text(lx, 19, max, &row.label, row.color, 15.7);
                             p.text(lx, 36, max, &row.hint, MUTED, 13.8);
                         }
-                        if focused && matches!(row.control, Control::Action(_)) {
+                        if matches!(self.page, Page::Options(_, current) if current == idx) {
+                            p.icon(w - 38, 14, ico!("check"), MINT);
+                        } else if focused && matches!(row.control, Control::Action(_)) {
                             p.icon(w - 35, 14, ico!("corner-down-left"), MUTED);
                         }
                     }

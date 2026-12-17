@@ -236,6 +236,16 @@ impl Desk {
                 |t| format!("Siguiente reinicio  ·  {}", date(t)),
             )
     }
+    pub fn account_ring(&self, i: usize) -> Vec<u8> {
+        crate::rings::raster(
+            false,
+            self.workspace.account_color(i),
+            self.quotas.samples[i]
+                .readings(now())
+                .first()
+                .and_then(|r| r.1),
+        )
+    }
     pub fn brief(&self, i: usize) -> String {
         let parts = self.quotas.samples[i]
             .readings(now())
