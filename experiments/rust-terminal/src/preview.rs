@@ -71,6 +71,13 @@ impl Text {
             .map_or(self.raw.len(), |i| *i as usize);
         self.raw[at..].lines().skip(index % 64)
     }
+    /// Compute the byte position of a slice returned by rows(), including
+    /// any original line terminators stripped by str::lines.
+    pub fn byte_offset(&self, part: &str) -> usize {
+        let start = part.as_ptr().addr() - self.raw.as_ptr().addr();
+        debug_assert!(start + part.len() <= self.raw.len());
+        start
+    }
     pub fn markdown(&self) -> bool {
         matches!(self.ext.as_str(), "md" | "markdown" | "mdx")
     }

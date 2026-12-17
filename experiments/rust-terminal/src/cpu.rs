@@ -533,6 +533,7 @@ pub fn run(native: bool) -> Result<()> {
                 d.focused = matches!(event, XEvent::FocusIn(_));
                 if !d.focused {
                     compose = None;
+                    d.cancel_reader_copy();
                     d.hide_hint();
                 }
                 let t = &lab.tabs[lab.active];
@@ -620,6 +621,13 @@ pub fn run(native: bool) -> Result<()> {
             }
             XEvent::ButtonRelease(e) if native => {
                 if e.detail == 1 && desk.as_mut().unwrap().web_drag(e.event_x.into(), true) {
+                } else if e.detail == 1
+                    && let Some(text) = desk
+                        .as_mut()
+                        .unwrap()
+                        .release_reader(e.event_x.into(), e.event_y.into())
+                {
+                    let _ = clipboard.as_mut().unwrap().copy(&*c, text, true);
                 } else if e.detail == 1 && divider_drag.take().is_some() {
                     desk.as_mut().unwrap().dirty = true;
                 } else if e.detail == 1
@@ -686,6 +694,7 @@ pub fn run(native: bool) -> Result<()> {
                         d.poll(&mut lab);
                         d.record(&lab);
                         d.activity(&mut lab);
+                        action = d.deferred_reader_action(&lab);
                     }
                     let n = lab.tabs.len();
                     if lab.reap() {

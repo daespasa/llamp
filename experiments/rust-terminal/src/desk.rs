@@ -1237,7 +1237,7 @@ impl Desk {
             .unwrap_or(if y < HEADER { A::Move } else { A::None })
     }
     pub fn motion(&mut self, x: i32, y: i32) -> bool {
-        if self.drag_motion(x, y) {
+        if self.extend_reader(x, y) || self.drag_motion(x, y) {
             return true;
         }
         let a = if x < 0 || y < 0 {
@@ -1301,7 +1301,7 @@ impl Desk {
             && y < self.height - if self.remote_bar { 30 } else { 0 }
         {
             self.focus_terminal();
-            return self.reader_click(a, button);
+            return self.reader_click(a, button, x, y);
         }
         if button == 4 || button == 5 {
             let up = button == 4;

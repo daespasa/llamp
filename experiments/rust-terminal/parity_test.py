@@ -2601,6 +2601,88 @@ def welcome_import(d):
     assert d.close_status() == 0
 
 
+def reader_selection(d):
+    root = d.home / "Atlas"
+    text = "uno València beta\r\n\t東京 e\u0301 fi\núltima línea\n"
+    (root / "note.txt").write_bytes(text.encode())
+    (root / "note.md").write_text("# Vista\n- **Título** aquí\n")
+    long = "contingut àmbit\n" * 80000
+    (root / "large.txt").write_text(long)
+    d.launch()
+    pick(d, "note.txt")
+    # Text starts after the sidebar and the line numbers.
+    start = 248 + 70
+    d.drag(start + 4 * 9, 97, start + 12 * 9, 97)
+    d.key("ctrl+c")
+    assert d.get() == "València"
+    assert d.get(True) == "València"
+    d.screenshot("viewer-selection")
+    # Reverse selection includes a CRLF, one real tab, two wide glyphs and
+    # a combining accent. The clipboard must preserve the original bytes.
+    d.drag(start + 10 * 9, 119, start + 13 * 9, 97)
+    d.key("ctrl+shift+c")
+    assert d.get() == "beta\r\n\t東京 e\u0301", repr(d.get())
+    d.click(start + 6 * 9, 97, n=2)
+    d.key("ctrl+c")
+    assert d.get() == "València"
+    d.key("ctrl+a", "ctrl+c")
+    assert d.get() == text
+    d.key("ctrl+equal", "ctrl+equal")
+    d.drag(start + 4 * 11, 99, start + 12 * 11, 99)
+    d.key("ctrl+c")
+    assert d.get() == "València"
+    d.key("Escape")
+    pick(d, "note.md")
+    d.drag(start + 18, 119, start + 72, 119)
+    d.key("ctrl+c")
+    assert d.get() == "Título", repr(d.get())
+    d.key("Escape")
+    pick(d, "large.txt")
+    d.key("ctrl+a", "ctrl+c")
+    assert d.get() == long
+    d.key("Escape")
+    assert d.probe()[2] == "Atlas"
+
+
+def reader_pending(d):
+    # Queue a text preview behind a controlled, slow image decoder. The
+    # disposable copy uses only its own sibling helper, even in package tests.
+    import shutil
+
+    exe = d.tools / d.binary.name
+    shutil.copy2(d.binary, exe)
+    d.binary = exe
+    gate = d.tools / "reading"
+    fixture(
+        d,
+        "llamp-media",
+        'gate="${0%/*}/reading"\n: >"$gate"\nwhile test -e "$gate"; do /bin/sleep .02; done\nexit 1',
+    )
+    root = d.home / "Atlas"
+    (root / "slow.svg").write_text("<svg/>")
+    (root / "file.md").write_text("# Nota en espera")
+    d.launch()
+    for cancel in (False, True):
+        pick(d, "slow.svg")
+        d.wait(gate.exists)
+        try:
+            d.key("Escape")
+            pick(d, "file.md")
+            d.put("clipboard sentinel")
+            d.key("ctrl+c")
+            assert d.get() == "clipboard sentinel", "Copy must wait for file contents"
+            if cancel:
+                d.key("Escape")
+        finally:
+            gate.unlink(missing_ok=True)
+        if cancel:
+            assert d.probe()[2] == "Atlas"
+            assert d.get() == "clipboard sentinel"
+        else:
+            d.wait(lambda: d.get() == "# Nota en espera")
+            d.key("Escape")
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2651,6 +2733,8 @@ SCENARIOS = [
     forget_project,
     profile_preview,
     welcome_import,
+    reader_selection,
+    reader_pending,
 ]
 if __name__ == "__main__":
     if (

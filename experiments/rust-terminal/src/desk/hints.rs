@@ -66,6 +66,24 @@ impl Desk {
                 return Some((tab.title.clone(), description));
             }
             A::Node(i) => return self.file_hint(i),
+            A::Read(op) => {
+                use reader::Op::*;
+                match op {
+                    Close => ("Cerrar visor", "Esc"),
+                    Copy => ("Copiar selección o archivo completo", "Ctrl C"),
+                    Path => ("Copiar ruta", ""),
+                    Zoom(0) => ("Ajustar al panel", "Ctrl 0"),
+                    Zoom(1..) => ("Ampliar", "Ctrl +"),
+                    Zoom(_) => ("Reducir", "Ctrl −"),
+                    Page(1..) => ("Página siguiente", "→"),
+                    Page(_) => ("Página anterior", "←"),
+                    Raw => ("Alternar vista previa y Markdown", "M"),
+                    Search => ("Buscar en el archivo", "Ctrl F"),
+                    Obsidian => ("Abrir en Obsidian", "Ctrl Intro"),
+                    Attach => ("Revisar imagen para Codex", "Ctrl Intro"),
+                    _ => return None,
+                }
+            }
             A::Pinned(i) => {
                 let device = self.workspace.devices.get(i)?;
                 (

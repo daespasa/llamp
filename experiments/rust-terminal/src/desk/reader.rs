@@ -3,6 +3,8 @@
 use super::*;
 use crate::preview::{self, Content, Source, Text};
 use sheet::Editor;
+mod line;
+mod select;
 
 const BG: u32 = 0x0b0c0f;
 const TOP: i32 = HEADER + 44;
@@ -38,6 +40,8 @@ pub struct Reader {
     raw: bool,
     find: Option<Editor>,
     found: Option<usize>,
+    selection: select::Selection,
+    copy_pending: bool,
 }
 impl Reader {
     fn text(&self) -> Option<&Text> {
@@ -107,6 +111,28 @@ impl Desk {
     pub fn reading(&self) -> bool {
         self.reader.is_some()
     }
+    pub fn cancel_reader_copy(&mut self) {
+        if let Some(reader) = &mut self.reader {
+            reader.copy_pending = false;
+        }
+    }
+    /// A fast Ctrl+C can arrive before an asynchronous file read. Keep that
+    /// request on this preview only. A replacement, focus loss or explicit
+    /// path copy invalidates it.
+    pub fn deferred_reader_action(&mut self, lab: &Lab) -> A {
+        if let Some(r) = &mut self.reader
+            && r.result.is_some()
+            && std::mem::take(&mut r.copy_pending)
+            && r.id == lab.tabs[lab.active].id
+            && self.sheets.is_empty()
+            && self.menu.is_none()
+            && self.focused
+        {
+            A::Read(Op::Copy)
+        } else {
+            A::None
+        }
+    }
     pub fn close_reader(&mut self) {
         if let Some(reader) = self.reader.take() {
             if reader.notes.is_some() {
@@ -146,6 +172,8 @@ impl Desk {
             raw: false,
             find: None,
             found: None,
+            selection: Default::default(),
+            copy_pending: false,
         });
         self.redraw = true;
         self.dirty = true;
@@ -189,9 +217,17 @@ impl Desk {
             });
         });
     }
-    pub fn reader_click(&self, a: A, button: u8) -> A {
+    pub fn reader_click(&mut self, a: A, button: u8, x: i32, y: i32) -> A {
+        let left = self.left();
         match button {
             1 if matches!(a, A::Read(_)) => a,
+            1 => {
+                if let Some(reader) = &mut self.reader {
+                    reader.start_selection(x - left, y, self.width - left);
+                    self.dirty = true;
+                }
+                A::None
+            }
             4 => A::Read(Op::Scroll(-4)),
             5 => A::Read(Op::Scroll(4)),
             6 => A::Read(Op::Pan(-4)),
@@ -215,6 +251,12 @@ impl Desk {
             "escape" => Op::Close,
             "w" if ctrl => Op::Close,
             "f" if ctrl => Op::Search,
+            "a" if ctrl && r.find.is_none() => {
+                if let Some(t) = r.text() {
+                    r.selection.all(t.raw.len());
+                }
+                return Some(A::None);
+            }
             "c" if ctrl => Op::Copy,
             "=" | "+" if ctrl => Op::Zoom(1),
             "-" if ctrl => Op::Zoom(-1),
@@ -280,9 +322,15 @@ impl Desk {
                 }
             }
             Op::Copy | Op::Path if r.source.root.as_os_str().is_empty() => return A::None,
+            Op::Copy if r.result.is_none() => {
+                r.copy_pending = true;
+            }
             Op::Copy | Op::Path => {
+                r.copy_pending = false;
                 self.clipboard = if op == Op::Copy {
-                    r.text().map(|t| t.raw.clone())
+                    r.selected()
+                        .map(str::to_owned)
+                        .or_else(|| r.text().map(|t| t.raw.clone()))
                 } else {
                     None
                 };
@@ -461,7 +509,8 @@ impl Desk {
                             if hit { GOLD } else { 0x737a88 },
                             line_h as f32 * 0.68,
                         );
-                        paint_line(p, t, line, (width, line_h), r.x, r.raw);
+                        line::Line::new(t, line, (width, line_h), r.x, r.raw)
+                            .draw(p, &r.selection.bytes);
                     }
                     if t.lines > max {
                         let track = (h as i64 * max as i64 / t.lines as i64)
@@ -628,84 +677,6 @@ fn token(s: &str, ext: &str) -> (usize, u32) {
         (at, tint)
     } else {
         (c.len_utf8(), MUTED)
-    }
-}
-fn paint_line(
-    p: &mut Paint,
-    text: &Text,
-    line: &str,
-    (width, h): (i32, i32),
-    offset: usize,
-    raw: bool,
-) {
-    let cw = (h * 43 / 100).max(5);
-    let count = ((width - 72) / cw).max(1) as usize;
-    let mut visible = String::new();
-    for c in line.chars().skip(offset).take(count) {
-        if c == '\t' {
-            visible.push_str("    ")
-        } else if !c.is_control() {
-            visible.push(c)
-        }
-    }
-    let mut x = 70;
-    let mut s = visible.as_str();
-    let mut font = (h * 85 / 100) as u16;
-    let mut tint = TEXT;
-    let md = text.markdown() && !raw;
-    if md {
-        let rest = s.trim_start_matches('#');
-        if rest.len() < s.len() && rest.starts_with(' ') {
-            s = rest.trim_start();
-            tint = MINT;
-            font = h as u16
-        } else if let Some(rest) = s.strip_prefix("> ") {
-            p.rect(x, 3, 2, h - 5, 0, LILAC);
-            x += 14;
-            s = rest;
-            tint = MUTED
-        } else if s.starts_with("- ") || s.starts_with("* ") {
-            p.rect(x + 2, h / 2 - 2, 5, 5, 2, MINT);
-            s = &s[2..];
-            x += 2 * cw
-        }
-    }
-    if text.ext == "ini" && s.trim_start().starts_with('[') {
-        tint = GOLD
-    }
-    let code = !text.markdown() && !matches!(text.ext.as_str(), "" | "txt" | "log") && tint == TEXT;
-    while !s.is_empty() && x < width - 6 {
-        let (n, fg) = if code {
-            token(s, &text.ext)
-        } else if md && s.starts_with("**") {
-            tint = if tint == GOLD { TEXT } else { GOLD };
-            s = &s[2..];
-            continue;
-        } else if md && s.starts_with('\x60') {
-            tint = if tint == BLUE { TEXT } else { BLUE };
-            s = &s[1..];
-            continue;
-        } else {
-            (s.chars().next().unwrap().len_utf8(), tint)
-        };
-        for ch in s[..n].chars() {
-            let width = cw * unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1) as i32;
-            if ch != ' '
-                && !crate::raster::mono_glyph(ch, font, |dx, dy, a| {
-                    p.pixel(x + dx, h * 76 / 100 + dy, fg, a)
-                })
-            {
-                crate::glyphs::paint(
-                    ch.to_string(),
-                    width.max(cw) as usize,
-                    h as usize,
-                    fg,
-                    |i, j, color, a| p.pixel(x + i as i32, j as i32, color, a),
-                )
-            }
-            x += width;
-        }
-        s = &s[n..];
     }
 }
 #[cfg(test)]
