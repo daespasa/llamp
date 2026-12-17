@@ -35,6 +35,7 @@ impl Paint {
         })
     }
     pub fn begin(&mut self, w: i32, h: i32, color: u32) {
+        let (w, h) = (w.max(1), h.max(1));
         self.width = w;
         self.height = h;
         self.buf.resize((w * h * 4) as usize, 0);
@@ -72,7 +73,7 @@ impl Paint {
             );
         }
     }
-    fn pixel(&mut self, x: i32, y: i32, rgb: u32, alpha: u8) {
+    pub fn pixel(&mut self, x: i32, y: i32, rgb: u32, alpha: u8) {
         if x < 0 || y < 0 || x >= self.width || y >= self.height || alpha == 0 {
             return;
         }

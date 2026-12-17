@@ -5,6 +5,7 @@ mod cpu;
 mod desk;
 mod history;
 mod input;
+mod preview;
 mod raster;
 mod rings;
 mod selection;
@@ -28,6 +29,14 @@ use std::{
     thread,
 };
 
+fn reclaim() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim is thread-safe, takes no pointers, and only
+    // releases unused memory. Call it outside any application locks.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
 type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
 struct Reply(Writer, Signals, Option<shell::Shell>);
 impl EventListener for Reply {
@@ -259,12 +268,7 @@ impl Lab {
                 if freed {
                     // Alacritty reserves 1,000 spare rows. Free glibc arena
                     // pages as well as truncating the unused rows.
-                    #[cfg(all(target_os = "linux", target_env = "gnu"))]
-                    // SAFETY: malloc_trim is thread-safe, takes no pointers
-                    // and only releases unused memory. No grid lock held.
-                    unsafe {
-                        libc::malloc_trim(0);
-                    }
+                    reclaim();
                 }
             }
         });
@@ -463,7 +467,19 @@ impl Lab {
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("cpu") => cpu::run(false),
-        Some("desktop") => cpu::run(true),
+        Some("desktop") => {
+            // Keep multi-MiB previews in independently releasable mappings.
+            // glibc's dynamic threshold otherwise grows after the first page
+            // and retains successive decoded bitmaps in worker thread arenas.
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            if std::env::var_os("MALLOC_MMAP_THRESHOLD_").is_none() {
+                // SAFETY: integer-only allocator tuning, before worker threads.
+                unsafe {
+                    libc::mallopt(libc::M_MMAP_THRESHOLD, 256 * 1024);
+                }
+            }
+            cpu::run(true)
+        }
         #[cfg(feature = "gpui")]
         Some("gpui") => {
             gpu::run();

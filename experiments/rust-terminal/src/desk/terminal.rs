@@ -13,12 +13,13 @@ impl Desk {
             && y < self.height - if self.remote_bar { 30 } else { 4 }
             && self.sheets.is_empty()
             && self.menu.is_none()
+            && self.reader.is_none()
             && self.edit.is_none()
             && self.message.is_empty()
     }
     pub fn allow_drop(&self, lab: &Lab) -> bool {
         let t = &lab.tabs[lab.active];
-        t.foreground() && self.edit.is_none() && !self.overlay()
+        self.reader.is_none() && t.foreground() && self.edit.is_none() && !self.overlay()
     }
     pub fn link(&mut self, link: String) {
         if let Ok(url) = url::Url::parse(&link)
@@ -86,6 +87,9 @@ impl Desk {
         }
         if let Some(sheet) = self.sheets.last_mut() {
             sheet.paste(&value);
+            return true;
+        }
+        if self.paste_filter(&value) || self.paste_reader(&value) {
             return true;
         }
         if let Some(edit) = self.edit.as_ref() {

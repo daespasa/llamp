@@ -20,6 +20,7 @@ mod blocks;
 mod complete;
 pub(crate) mod devices;
 mod engine;
+mod files;
 mod flows;
 mod jobs;
 mod move_session;
@@ -27,6 +28,7 @@ mod palette;
 mod preferences;
 mod projects;
 mod quota;
+mod reader;
 mod sessions;
 mod sheet;
 mod workspace;
@@ -35,6 +37,14 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Files,
+    PickFile,
+    Pick(usize),
+    HiddenFiles,
+    ReloadFiles,
+    FilterFiles,
+    Node(usize),
+    Read(reader::Op),
     Filter(Filter),
     Quotas(usize),
     RefreshQuotas,
@@ -146,6 +156,9 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    files: files::Files,
+    reader: Option<reader::Reader>,
+    loading: bool,
     jobs: jobs::Jobs,
     drag: Option<move_session::Drag>,
     devices: Vec<devices::Device>,
@@ -185,6 +198,9 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            files: Default::default(),
+            reader: None,
+            loading: false,
             jobs: jobs::Jobs::new(lab),
             drag: None,
             devices: vec![],
@@ -293,7 +309,9 @@ impl Desk {
         self.workspace.save()
     }
     pub fn left(&self) -> i32 {
-        if !self.dragging() && (self.hidden || self.width < 680) {
+        if (self.width < 420)
+            || (!self.has_tree() && !self.dragging() && (self.hidden || self.width < 680))
+        {
             0
         } else {
             SIDE
@@ -458,6 +476,27 @@ impl Desk {
                 self.hit(x, 6, 30, 32, a);
             }
         }
+        if self.left() > 0 && end - first == lab.tabs.len() {
+            for (x, a, icon) in [
+                (112, A::Files, ico!("tree")),
+                (146, A::Palette, ico!("command")),
+            ] {
+                if self.hover == a || a == A::Files && self.has_tree() {
+                    self.paint.rect(x, 7, 30, 30, 7, ACTIVE)
+                }
+                self.paint.icon(
+                    x + 7,
+                    14,
+                    icon,
+                    if a == A::Files && self.has_tree() {
+                        MINT
+                    } else {
+                        TEXT
+                    },
+                );
+                self.hit(x, 6, 30, 32, a);
+            }
+        }
         for i in first..end {
             let tab = &lab.tabs[i];
             let x = origin + (i - first) as i32 * span;
@@ -522,6 +561,9 @@ impl Desk {
         let p = self.project(lab);
         if self.dragging() {
             return self.drop_targets(c, win, gc);
+        }
+        if self.has_tree() {
+            return self.tree_sidebar(c, win, gc, p);
         }
         self.schedule_ages(lab);
         if self.sessions {
@@ -768,6 +810,9 @@ impl Desk {
             if self.left() > 0 {
                 self.sidebar(c, win, gc, lab)?;
             }
+            if self.reader.is_some() {
+                self.draw_reader(c, win, gc)?;
+            }
             if self.remote_bar {
                 self.remote_footer(c, win, gc, lab)?;
             }
@@ -933,6 +978,16 @@ impl Desk {
         }
         if target == A::More {
             items.push(Entry(
+                ico!("tree"),
+                "Archivos del proyecto".into(),
+                A::Files,
+            ));
+            items.push(Entry(
+                ico!("document-open"),
+                "Abrir archivo…".into(),
+                A::PickFile,
+            ));
+            items.push(Entry(
                 ico!("settings"),
                 "Perfil y preferencias".into(),
                 A::Preferences,
@@ -1045,6 +1100,17 @@ impl Desk {
         self.edit = None;
         self.message.clear();
         self.dirty = true;
+        if y >= HEADER && x < self.left() && self.has_tree() && !self.dragging() {
+            return self.tree_click(lab, a, button);
+        }
+        if self.reader.is_some()
+            && x >= self.left()
+            && y >= HEADER
+            && y < self.height - if self.remote_bar { 30 } else { 0 }
+        {
+            self.focus_terminal();
+            return self.reader_click(a, button);
+        }
         if button == 4 || button == 5 {
             let up = button == 4;
             if self.dragging() {
@@ -1121,6 +1187,21 @@ impl Desk {
                 _ => {}
             }
             return Some(A::None);
+        }
+        if self.edit.is_none() {
+            if ctrl && shift && key.eq_ignore_ascii_case("l") {
+                return Some(A::Files);
+            }
+            if ctrl && shift && key.eq_ignore_ascii_case("o") {
+                return Some(A::PickFile);
+            }
+            let m = input::Modifiers { ctrl, shift, alt };
+            if let Some(a) = self.tree_key(key, m) {
+                return Some(a);
+            }
+            if let Some(a) = self.reader_key(key, m) {
+                return Some(a);
+            }
         }
         if ctrl && shift && key.eq_ignore_ascii_case("v") {
             return Some(A::Paste(crate::transfer::Kind::Text));
@@ -1231,6 +1312,14 @@ impl Desk {
             self.dismiss();
         }
         match a {
+            A::Files
+            | A::HiddenFiles
+            | A::FilterFiles
+            | A::ReloadFiles
+            | A::PickFile
+            | A::Pick(_)
+            | A::Node(_) => self.files_action(lab, a),
+            A::Read(op) => return self.read_action(lab, op),
             A::Complete => {
                 self.complete(lab, true);
                 return A::None;
@@ -1356,14 +1445,17 @@ impl Desk {
             A::License(i) => self.license(i),
             A::Help => self.help(),
             A::None => return A::None,
+            A::Toggle if self.has_tree() => self.exit_tree(),
             A::Toggle => self.hidden = !self.hidden,
             A::Switch => {
+                self.exit_tree();
                 self.sessions = !self.sessions;
                 self.hidden = false;
                 self.query.clear();
                 self.offset = 0;
             }
             A::Search | A::FindProject => {
+                self.exit_tree();
                 if a == A::FindProject && self.sessions {
                     self.sessions = false;
                     self.query.clear();
@@ -1389,7 +1481,11 @@ impl Desk {
                     }
                 }
             }
-            A::Select(i) => lab.focus(i),
+            A::Select(i) => {
+                self.close_reader();
+                self.focus_terminal();
+                lab.focus(i)
+            }
             A::SelectAll => lab.tabs[lab.active].select_all(),
             A::Find => {
                 self.input.clear();

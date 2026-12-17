@@ -536,6 +536,7 @@ pub fn run(native: bool) -> Result<()> {
                 let d = desk.as_mut().unwrap();
                 let (x, y) = (i32::from(e.event_x), i32::from(e.event_y));
                 if d.in_terminal(x, y) {
+                    d.focus_terminal();
                     action = mouse.press(&mut lab, d, &e);
                 } else {
                     action = d.click(&lab, x, y, e.detail);
@@ -551,6 +552,14 @@ pub fn run(native: bool) -> Result<()> {
             }
             XEvent::ButtonRelease(e) if native => {
                 if e.detail == 1
+                    && let Some(a) = desk.as_mut().unwrap().end_file_drag(
+                        &mut lab,
+                        e.event_x.into(),
+                        e.event_y.into(),
+                    )
+                {
+                    action = a;
+                } else if e.detail == 1
                     && let Some(a) = desk
                         .as_mut()
                         .unwrap()
@@ -665,6 +674,7 @@ pub fn run(native: bool) -> Result<()> {
                 }
                 _ => {}
             }
+            d.sync_files(&lab);
             d.clear_notice(&mut lab);
             reset |= old_left != d.left()
                 || old_layout
@@ -700,16 +710,18 @@ pub fn run(native: bool) -> Result<()> {
             p.paint(&*c, win, gc, width, &lab)?;
         } else {
             let d = desk.as_mut().unwrap();
-            let left = d.left() as i16;
-            viewport.paint(&*c, win, gc, &lab, left, lab.pane(0).unwrap())?;
-            if let Some(index) = lab.pane(1) {
-                let x = left + lab.pane_width() as i16;
-                second.paint(&*c, win, gc, &lab, x, index)?;
-                if d.dirty || reset {
-                    d.divider(&*c, win, gc, x as i32)?;
+            if !d.reading() {
+                let left = d.left() as i16;
+                viewport.paint(&*c, win, gc, &lab, left, lab.pane(0).unwrap())?;
+                if let Some(index) = lab.pane(1) {
+                    let x = left + lab.pane_width() as i16;
+                    second.paint(&*c, win, gc, &lab, x, index)?;
+                    if d.dirty || reset {
+                        d.divider(&*c, win, gc, x as i32)?;
+                    }
+                } else if !second.pixels.is_empty() {
+                    second = Viewport::default();
                 }
-            } else if !second.pixels.is_empty() {
-                second = Viewport::default();
             }
         }
         if let Some(d) = desk.as_mut() {

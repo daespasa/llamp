@@ -13,6 +13,7 @@ const EDGE: u32 = 0x34363c;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    PickFile(u64),
     Devices,
     Device,
     EditDevice(Option<usize>),
@@ -130,7 +131,7 @@ impl Editor {
         }
         self.all = false;
     }
-    fn visible(&self, focused: bool, width: i32) -> String {
+    pub fn visible(&self, focused: bool, width: i32) -> String {
         let mut s = self.text.replace('\n', "↵").replace('\t', " ");
         if focused && !self.all {
             let at = self.text[..self.caret].chars().count();

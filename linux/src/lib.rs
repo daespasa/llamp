@@ -14,3 +14,5 @@ pub mod issues;
 
 #[path = "../../src-tauri/src/remote.rs"]
 pub mod remote;
+#[path = "../../src-tauri/src/files.rs"]
+pub mod files;

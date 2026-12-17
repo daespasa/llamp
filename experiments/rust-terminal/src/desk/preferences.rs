@@ -37,6 +37,7 @@ impl Desk {
                     self.workspace.welcome = false;
                     self.persist();
                 }
+                Page::PickFile(_) => self.files.picker.clear(),
                 Page::Blocks => self.blocks.entries.clear(),
                 Page::Scanning(id) => self.cancel_scan(id),
                 _ => {}
@@ -189,6 +190,14 @@ impl Desk {
                 "Ctrl ⇧ E   ·   Alt 1–3",
             ),
             ("Dispositivos SSH y SFTP", "Ctrl ⇧ S"),
+            (
+                "Árbol de archivos · Abrir archivo",
+                "Ctrl ⇧ L   ·   Ctrl ⇧ O",
+            ),
+            (
+                "Visor · Buscar, Markdown o texto, volver",
+                "Ctrl F   ·   M   ·   Esc",
+            ),
             ("Dividir o reunir los paneles", "Ctrl ⇧ D"),
             (
                 "Buscar en la terminal · Siguiente o anterior",
@@ -232,6 +241,7 @@ impl Desk {
             return;
         };
         match sheet.page {
+            Page::PickFile(_) => self.picked_path(lab),
             Page::Flow(p, i) => self.run_flow(lab, p, i),
             Page::EditFlow(p, index) => self.save_flow(p, index, false),
             Page::DeleteFlow(p, i) => self.save_flow(p, Some(i), true),

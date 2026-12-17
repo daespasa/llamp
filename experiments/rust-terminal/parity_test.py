@@ -949,6 +949,117 @@ def device_shortcuts(d):
     d.app.wait(timeout=4)
 
 
+def pick(d, name):
+    d.key("ctrl+shift+o")
+    d.key("ctrl+a")
+    d.type(str(name))
+    d.key("Return")
+    time.sleep(0.13)
+
+
+def file_view(d):
+    root = d.home / "Atlas"
+    sub = root / "src"
+    sub.mkdir()
+    fn = sub / "hello's world.js"
+    content = "// Función de prueba\nconst status = 'Listo';\nfunction start() {\n    return status;\n}\n"
+    fn.write_text(content)
+    (root / "ignore").symlink_to(sub)
+    (root / "README.md").write_text(
+        "# Proyecto de muestra\n\n- **Uno**\n- Más \x60comandos\x60\n> Nota local"
+    )
+    (root / ".test").write_text("oculto")
+    (root / "query.sql").write_text(
+        "SELECT * FROM projects WHERE active = true;\n" * 30000 + "UltimaLinea"
+    )
+    (root / "other.bin").write_bytes(b"abc\0def")
+    (root / "too-big.txt").write_bytes(b"a" * (2 * 1024 * 1024 + 1))
+    d.launch()
+    original = d.probe()
+    d.click(128, 22)
+    d.key("Right")
+    d.screenshot("file-tree")
+    d.click(117, 174)
+    d.key("ctrl+c")
+    assert d.get() == content
+    d.screenshot("file-javascript")
+    d.key("Escape")
+    d.drag(114, 174, 484, 355)
+    assert inspect_line(d) == "'" + str(fn).replace("'", "'\\''") + "'"
+    d.key("ctrl+u")
+    d.click(94, 105)
+    d.type("readme")
+    d.key("Return", "ctrl+shift+c")
+    assert d.get() == (root / "README.md").read_text()
+    md = d.screenshot("file-markdown")
+    d.key("m")
+    assert md.tobytes() != d.screenshot().tobytes()
+    d.key("Escape")
+    d.click(95, 105)
+    d.key("ctrl+u", "ctrl+h")
+    d.type(".test")
+    d.key("Return", "ctrl+c")
+    assert d.get() == "oculto"
+    d.key("Escape", "ctrl+shift+l")
+    pick(d, "query.sql")
+    d.key("ctrl+f")
+    d.type("UltimaLinea")
+    d.screenshot("file-find")
+    d.key("Escape", "ctrl+c")
+    assert d.get() == (root / "query.sql").read_text()
+    d.key("Escape")
+    for f in ("other.bin", "too-big.txt", "ignore"):
+        if f == "ignore":
+            (root / "link.txt").symlink_to(fn)
+            f = "link.txt"
+        pick(d, f)
+        d.key("ctrl+c")
+        assert d.get() == str(root / f)
+        d.key("Escape")
+    assert d.probe() == original
+
+
+def file_graphics(d):
+    from PIL import Image
+
+    root = d.home / "Atlas"
+    colors = [(220, 56, 40), (30, 176, 77)]
+    images = [Image.new("RGB", (500, 300), c) for c in colors]
+    for ext in ["png", "jpg", "gif", "webp", "bmp"]:
+        images[0].save(root / ("demo." + ext))
+    images[0].save(root / "demo.pdf", save_all=True, append_images=images[1:])
+    d.launch()
+
+    def color_matches(c):
+        shot = d.screenshot()
+        p = shot.getpixel((shot.width // 2, shot.height // 2))
+        return all(abs(a - b) < 10 for a, b in zip(p, c))
+
+    for ext in ["png", "jpg", "gif", "webp", "bmp", "pdf"]:
+        pick(d, "demo." + ext)
+        d.wait(lambda: color_matches(colors[0]))
+    d.screenshot("file-pdf")
+    d.key("Right")
+    d.wait(lambda: color_matches(colors[1]))
+    a = d.screenshot()
+    d.key("ctrl+equal")
+    assert a.tobytes() != d.screenshot().tobytes()
+    d.key("Left")
+    d.key("ctrl+shift+t")
+    assert d.probe()[2] == "Atlas"
+    d.key("ctrl+shift+w")
+    d.probe()
+    time.sleep(0.5)
+    d.screenshot("file-after-close")
+    closed = sample(d.app.pid)[0]
+    for _ in range(2):
+        pick(d, "demo.pdf")
+        d.wait(lambda: color_matches(colors[0]))
+        d.key("Escape")
+    assert sample(d.app.pid)[0] < closed + 2.5
+    print("Cerrado de nuevo", sample(d.app.pid)[0], "MiB")
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -965,6 +1076,8 @@ SCENARIOS = [
     devices,
     move_device,
     device_shortcuts,
+    file_view,
+    file_graphics,
 ]
 if __name__ == "__main__":
     if (

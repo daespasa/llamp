@@ -48,6 +48,14 @@ thread_local! {
         glyphs: HashMap::new(),
     });
 }
+#[allow(dead_code)]
+pub fn mono_glyph(ch: char, h: u16, mut put: impl FnMut(i32, i32, u8)) {
+    PAINTER.with_borrow_mut(|painter| {
+        for &(x, y, a) in painter.glyph(ch, h) {
+            put(i32::from(x), i32::from(y), a)
+        }
+    })
+}
 impl Painter {
     fn glyph(&mut self, c: char, h: u16) -> &Glyph {
         if self.glyphs.len() > 4096 {
