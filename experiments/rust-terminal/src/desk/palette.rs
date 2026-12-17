@@ -27,11 +27,7 @@ impl Desk {
                 ico!("document-open-recent"),
                 A::StartAgent(p, None, true),
             ),
-            Field::action(
-                "Cuotas de Codex",
-                ico!("codex"),
-                A::Quotas(self.workspace.account()),
-            ),
+            Field::action("Cuotas de uso", ico!("llamp-gauge"), A::Quotas(usize::MAX)),
             Field::action(
                 "Editar proyecto y agentes",
                 ico!("document-edit"),

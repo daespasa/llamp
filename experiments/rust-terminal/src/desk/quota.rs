@@ -139,12 +139,109 @@ fn snapshot(root: &Path, now: i64, cache: &mut Cache) -> Sample {
     *cache = next;
     newest.unwrap_or_default()
 }
+mod claude;
+mod providers;
+pub(super) use claude::for_session;
+pub(crate) use claude::status;
+
+#[derive(Clone, Debug, PartialEq)]
+struct Meter {
+    id: String,
+    provider: String,
+    label: String,
+    tint: u32,
+    left: Option<f32>,
+    unlimited: bool,
+    stamp: i64,
+    reset: i64,
+}
+impl Meter {
+    fn new(id: impl Into<String>, provider: &str, label: &str, tint: u32) -> Self {
+        Self {
+            id: id.into(),
+            provider: provider.into(),
+            label: label.into(),
+            tint,
+            left: None,
+            unlimited: false,
+            stamp: 0,
+            reset: 0,
+        }
+    }
+    fn title(&self) -> String {
+        format!("{} · {}", self.provider, self.label)
+    }
+    fn remaining(&self) -> String {
+        if self.unlimited {
+            "Sin límite".into()
+        } else if let Some(value) = self.left {
+            if value > 0. && value < 1. {
+                "<1% disponible".into()
+            } else {
+                format!("{value:.0}% disponible")
+            }
+        } else if self.stamp > 0 {
+            "Lectura caducada".into()
+        } else {
+            "Sin lectura".into()
+        }
+    }
+    fn hint(&self) -> String {
+        if self.stamp == 0 {
+            return if self.id.starts_with("claude:") {
+                "Conecta la barra de Claude en «Elegir cuotas visibles»".into()
+            } else if self.id.starts_with("copilot:") {
+                "Se actualizará cuando Copilot CLI registre una cuota".into()
+            } else {
+                "Esperando un registro local del proveedor".into()
+            };
+        }
+        let mut hint = format!("Lectura  {}", date(self.stamp));
+        if self.reset > 0 {
+            hint.push_str(&format!("     ·     Reinicio  {}", date(self.reset)))
+        }
+        hint
+    }
+    fn field(&self, selected: Option<bool>) -> Field {
+        let label = format!("{}    ·    {}", self.title(), self.remaining());
+        let mut f = match selected {
+            None => Field::note(label).tint(if self.left.is_some() || self.unlimited {
+                self.tint
+            } else {
+                MUTED
+            }),
+            Some(on) => Field::toggle("meter", label, on),
+        }
+        .hint(self.hint());
+        f.ring = Some(crate::rings::raster(false, self.tint, self.left));
+        f
+    }
+}
+fn automatic(meters: &[Meter]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut ids = vec![];
+    for m in meters {
+        if m.left.is_some() && seen.insert(&m.provider) {
+            ids.push(m.id.clone())
+        }
+    }
+    for m in meters {
+        if m.id.starts_with("codex:") && seen.insert(&m.provider) {
+            ids.push(m.id.clone())
+        }
+    }
+    ids
+}
+
 #[derive(Default)]
 pub struct Quotas {
     series: u64,
     tx: Option<SyncSender<()>>,
     samples: Vec<Sample>,
-    icons: Vec<Vec<u8>>,
+    icons: Vec<(usize, Vec<u8>)>,
+    meters: Vec<Meter>,
+    editing: Vec<String>,
+    offset: usize,
 }
 fn now() -> i64 {
     OffsetDateTime::now_utc().unix_timestamp()
@@ -161,9 +258,10 @@ impl Desk {
         let series = self.quotas.series;
         let (tx, rx) = mpsc::sync_channel(1);
         self.quotas.tx = Some(tx);
-        self.update_samples(vec![Sample::default(); roots.len()]);
+        self.update_samples(vec![Sample::default(); roots.len()], vec![]);
         let sender = self.jobs.sender.clone();
         std::thread::spawn(move || {
+            let mut sources = providers::Sources::default();
             let mut caches = vec![Cache::new(); roots.len()];
             let mut last = None;
             let mut force = false;
@@ -178,11 +276,12 @@ impl Desk {
                     .iter()
                     .map(|s| s.readings(stamp))
                     .collect::<Vec<_>>();
-                let state = (samples.clone(), windows);
+                let others = sources.read(stamp);
+                let state = (samples.clone(), windows, others.clone());
                 if force || last.as_ref() != Some(&state) {
                     sender.post(move |d, _| {
                         if d.quotas.series == series {
-                            d.update_samples(samples)
+                            d.update_samples(samples, others)
                         }
                     });
                     last = Some(state);
@@ -195,27 +294,18 @@ impl Desk {
             }
         });
     }
-    fn update_samples(&mut self, samples: Vec<Sample>) {
-        let stamp = now();
-        self.quotas.icons = samples
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
-                crate::rings::raster(
-                    true,
-                    self.workspace.account_color(i),
-                    s.readings(stamp).first().and_then(|r| r.1),
-                )
-            })
-            .collect();
+    fn update_samples(&mut self, samples: Vec<Sample>, others: Vec<Meter>) {
         self.quotas.samples = samples;
+        self.quotas.meters = self.meters(now(), others);
+        self.rebuild_rings();
         if let Some(sheet) = self.sheets.last_mut()
             && let Page::Quotas(i) = sheet.page
         {
             let selected = sheet.selected;
             self.back();
             self.quota_sheet(i);
-            self.sheets.last_mut().unwrap().selected = selected;
+            let sheet = self.sheets.last_mut().unwrap();
+            sheet.selected = selected.min(sheet.rows.len().saturating_sub(1));
         }
         self.dirty = true;
     }
@@ -223,18 +313,6 @@ impl Desk {
         if let Some(tx) = &self.quotas.tx {
             let _ = tx.try_send(());
         }
-    }
-    pub fn quota_reset(&self, i: usize) -> String {
-        self.quotas.samples[i]
-            .readings(now())
-            .into_iter()
-            .filter(|(_, v, reset)| v.is_some() && *reset > 0)
-            .map(|(_, _, reset)| reset)
-            .min()
-            .map_or_else(
-                || "Sin fecha de reinicio".into(),
-                |t| format!("Siguiente reinicio  ·  {}", date(t)),
-            )
     }
     pub fn account_ring(&self, i: usize) -> Vec<u8> {
         crate::rings::raster(
@@ -258,45 +336,87 @@ impl Desk {
             parts.join("   ·   ")
         }
     }
-    pub fn quota_sheet(&mut self, idx: usize) {
-        let mut rows = Vec::new();
-        let stamp = now();
-        let n = self.workspace.profiles.len();
-        for pos in 0..n {
-            let i = (idx + pos) % n;
-            let account = &self.workspace.profiles[i];
+    fn meters(&self, stamp: i64, others: Vec<Meter>) -> Vec<Meter> {
+        let mut meters = vec![];
+        for (i, account) in self.workspace.profiles.iter().enumerate() {
             let sample = &self.quotas.samples[i];
-            let tint = self.workspace.account_color(i);
-            let name = &account.name;
-            let hint = if sample.stamp > 0 {
-                format!("Lectura local   {}", date(sample.stamp))
-            } else {
-                "Sin lecturas recientes de Codex".into()
-            };
-            rows.push(Field::note(name).tint(tint).hint(hint));
             let readings = sample.readings(stamp);
             let mut periods = vec![300, 10080];
-            periods.extend(
-                readings
-                    .iter()
-                    .map(|r| r.0)
-                    .filter(|p| !matches!(*p, 300 | 10080)),
-            );
+            for (p, _, _) in &readings {
+                if !periods.contains(p) {
+                    periods.push(*p)
+                }
+            }
             for mins in periods {
-                let (_, left, reset) = readings
-                    .iter()
-                    .find(|r| r.0 == mins)
-                    .copied()
-                    .unwrap_or((mins, None, 0));
-                let label = left.map_or_else(|| "—".into(), |pct| format!("{pct:.0}% disponible"));
-                let hint = match (reset, left) {
-                    (0, _) => "Sin datos".into(),
-                    (_, None) => "Lectura caducada".into(),
-                    _ => format!("Reinicio   {}", date(reset)),
-                };
-                let mut row = Field::note(format!("{}    {label}", period(mins))).hint(hint);
-                row.ring = Some(crate::rings::raster(false, tint, left));
-                rows.push(row);
+                let name = &account.name;
+                let mut m = Meter::new(
+                    format!("codex:{name}:{mins}"),
+                    name,
+                    &period(mins),
+                    self.workspace.account_color(i),
+                );
+                if let Some(&(_, left, reset)) = readings.iter().find(|r| r.0 == mins) {
+                    m.left = left.filter(|pc| (0.0..=100.0).contains(pc));
+                    m.reset = reset;
+                    m.stamp = sample.stamp;
+                }
+                meters.push(m)
+            }
+        }
+        meters.extend(others);
+        meters
+    }
+    fn rebuild_rings(&mut self) {
+        let q = &mut self.quotas;
+        let ids = self
+            .workspace
+            .visible_quotas
+            .clone()
+            .unwrap_or_else(|| automatic(&q.meters));
+        q.icons = q
+            .meters
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| ids.contains(&m.id))
+            .map(|(i, m)| (i, crate::rings::raster(true, m.tint, m.left)))
+            .collect();
+        if q.offset >= q.icons.len() || q.icons.len() <= 8 {
+            q.offset = 0;
+        }
+        self.dirty = true;
+    }
+    pub(super) fn quota_space(&self) -> i32 {
+        if self.quotas.icons.len() > 3 { 40 } else { 0 }
+    }
+    pub(super) fn quota_page(&mut self) {
+        let q = &mut self.quotas;
+        q.offset = if q.offset + 7 < q.icons.len() {
+            q.offset + 7
+        } else {
+            0
+        };
+        self.dirty = true;
+    }
+    pub fn quota_sheet(&mut self, idx: usize) {
+        let mut rows = vec![
+            Field::action("Elegir cuotas visibles", ico!("settings"), A::QuotaSettings).hint(
+                format!(
+                    "{}   ·   {} en la barra lateral",
+                    if self.workspace.visible_quotas.is_none() {
+                        "Automático"
+                    } else {
+                        "Personalizado"
+                    },
+                    self.quotas.icons.len()
+                ),
+            ),
+        ];
+        if let Some(m) = self.quotas.meters.get(idx) {
+            rows.push(m.field(None));
+        }
+        for (i, m) in self.quotas.meters.iter().enumerate() {
+            if i != idx {
+                rows.push(m.field(None));
             }
         }
         rows.push(Field::action(
@@ -306,11 +426,106 @@ impl Desk {
         ));
         self.show(Sheet::new(
             Page::Quotas(idx),
-            "Cuotas de Codex",
-            "Disponibilidad según los registros de este equipo",
-            ico!("codex"),
+            "Cuotas de uso",
+            "Disponible por cuenta y periodo  ·  Últimos registros de este equipo",
+            ico!("llamp-gauge"),
             rows,
         ));
+    }
+
+    pub fn quota_settings(&mut self) {
+        let q = &mut self.quotas;
+        // Hold the IDs for this particular form even if another provider
+        // appears while it is open. An empty selection intentionally hides all.
+        q.editing = q.meters.iter().map(|m| m.id.clone()).collect();
+        let selection = self
+            .workspace
+            .visible_quotas
+            .clone()
+            .unwrap_or_else(|| automatic(&q.meters));
+        let mut rows = q
+            .meters
+            .iter()
+            .map(|m| m.field(Some(selection.contains(&m.id))))
+            .collect::<Vec<_>>();
+        if q.meters.iter().any(|m| m.id.starts_with("claude:")) || self.workspace.claude_usage {
+            rows.push(
+                Field::toggle(
+                    "claude_usage",
+                    "Conectar la barra de estado de Claude Code",
+                    self.workspace.claude_usage,
+                )
+                .hint("En sesiones abiertas desde Herramientas · Conserva tu barra actual"),
+            );
+        }
+        rows.push(
+            Field::action(
+                "Restablecer selección automática",
+                ico!("view-refresh"),
+                A::AutoQuotas,
+            )
+            .hint("Un círculo por cuenta con datos y tus cuentas de Codex"),
+        );
+        self.show(
+            Sheet::new(
+                Page::QuotaSettings,
+                "Cuotas visibles",
+                "Elige los círculos de la barra lateral. Desmarca todos para ocultarlos.",
+                ico!("llamp-gauge"),
+                rows,
+            )
+            .form("Guardar"),
+        );
+    }
+    pub fn save_quotas(&mut self, auto: bool) {
+        let Some(form) = self.sheets.last().filter(|s| s.page == Page::QuotaSettings) else {
+            return;
+        };
+        self.workspace.visible_quotas = (!auto).then(|| {
+            self.quotas
+                .editing
+                .iter()
+                .zip(&form.rows)
+                .filter(|(_, f)| matches!(f.control, sheet::Control::Toggle(true)))
+                .map(|(id, _)| id.clone())
+                .collect()
+        });
+        if !auto {
+            self.workspace.claude_usage = form.on("claude_usage");
+        }
+        self.quotas.offset = 0;
+        self.rebuild_rings();
+        self.back();
+        if let Some(Page::Quotas(i)) = self.sheets.last().map(|s| s.page) {
+            self.back();
+            self.quota_sheet(i);
+        }
+        self.persist();
+    }
+    pub(super) fn hover_quota(
+        &mut self,
+        c: &impl Connection,
+        win: u32,
+        gc: u32,
+        i: usize,
+    ) -> Result<()> {
+        let Some(m) = self.quotas.meters.get(i) else {
+            return Ok(());
+        };
+        let width = (self.width - self.left() - 12).clamp(216, 356);
+        self.paint.begin(width, 80, POP);
+        self.paint
+            .text(14, 22, width - 28, &m.title(), m.tint, 15.8);
+        self.paint
+            .text(14, 43, width - 28, &m.remaining(), TEXT, 15.);
+        self.paint.text(14, 65, width - 28, &m.hint(), MUTED, 13.3);
+        self.paint.show(
+            c,
+            win,
+            gc,
+            self.left() + 6,
+            self.height - 128 - self.quota_space(),
+        )
     }
     pub fn shortcuts(&mut self, c: &impl Connection, win: u32, gc: u32, p: usize) -> Result<()> {
         let y = self.height - 96;
@@ -343,14 +558,44 @@ impl Desk {
             self.paint.icon(x + 6, 12, icon, tint);
             self.hit(x, y + 6, 28, 28, action);
         }
-        let count = self.quotas.icons.len().min(3);
-        for i in 0..count {
-            let x = 234 - (count - i) as i32 * 26;
-            if self.hover == A::Quotas(i) {
+        let n = self.quotas.icons.len();
+        let extra = self.quota_space();
+        if extra > 0 {
+            self.paint.show(c, win, gc, 0, y)?;
+            self.paint.begin(SIDE, 40, PANE);
+            self.paint.rect(SIDE - 1, 0, 1, 40, 0, RULE);
+            self.paint.rect(10, 2, 228, 36, 17, 0x1c1d21);
+        }
+        let y = y - extra;
+        let start = self.quotas.offset;
+        let count = (n - start).min(if n > 8 { 7 } else { 8 });
+        let origin = if extra == 0 {
+            234 - count as i32 * 26
+        } else {
+            (SIDE - if n > 8 { 26 } else { 0 } - count as i32 * 26) / 2
+        };
+        for j in 0..count {
+            let (i, ring) = &self.quotas.icons[start + j];
+            let action = A::Quotas(*i);
+            let x = origin + j as i32 * 26;
+            if self.hover == action {
                 self.paint.rect(x, 7, 26, 26, 13, 0x34363c);
             }
-            self.paint.rgba(x + 4, 11, 19, &self.quotas.icons[i]);
-            self.hit(x, y + 6, 26, 28, A::Quotas(i));
+            self.paint.rgba(x + 4, 11, 19, ring);
+            self.hit(x, y + 6, 26, 28, action);
+        }
+        if n > 8 {
+            self.paint.icon(
+                209,
+                12,
+                ico!("view-more-horizontal"),
+                if self.hover == A::MoreQuotas {
+                    TEXT
+                } else {
+                    MUTED
+                },
+            );
+            self.hit(204, y + 6, 30, 28, A::MoreQuotas);
         }
         self.paint.show(c, win, gc, 0, y)
     }

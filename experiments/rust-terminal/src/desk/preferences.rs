@@ -170,6 +170,12 @@ impl Desk {
                     .map_or_else(|| "Elegir bóveda".into(), |v| v.display().to_string()),
             ),
         );
+        if !first {
+            rows.push(
+                Field::action("Cuotas visibles", ico!("llamp-gauge"), A::QuotaSettings)
+                    .hint("Elige las cuentas y periodos que aparecen en la barra lateral"),
+            );
+        }
         if first {
             rows.push(
                 Field::action("Importar proyectos Git…", ico!("git"), A::Import)
@@ -324,6 +330,7 @@ impl Desk {
             return;
         };
         match sheet.page {
+            Page::QuotaSettings => self.save_quotas(false),
             Page::RemoveTool(i) => {
                 if let Err(e) = self.register_tool(Some(i)) {
                     self.error(e)

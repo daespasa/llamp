@@ -38,7 +38,7 @@ mod notes;
 mod palette;
 mod preferences;
 mod projects;
-mod quota;
+pub(crate) mod quota;
 mod reader;
 mod sessions;
 mod sheet;
@@ -71,6 +71,9 @@ pub enum Action {
     Filter(Filter),
     Quotas(usize),
     RefreshQuotas,
+    QuotaSettings,
+    AutoQuotas,
+    MoreQuotas,
     Session(usize),
     StartAgent(usize, Option<usize>, bool),
     Options(usize),
@@ -519,7 +522,9 @@ impl Desk {
         rows
     }
     fn visible(&self) -> usize {
-        (self.height - HEADER - 184 - if self.sessions { 32 } else { 0 }).max(0) as usize / 32
+        (self.height - HEADER - 184 - self.quota_space() - if self.sessions { 32 } else { 0 })
+            .max(0) as usize
+            / 32
     }
     fn tab_range(&self, active: usize, total: usize) -> (usize, usize, i32) {
         let space = (self.width - self.left().max(120) - 118).max(1);
@@ -884,8 +889,9 @@ impl Desk {
             self.paint.show(c, win, gc, 0, y)?;
             y += 32;
         }
-        while y < self.height - 96 {
-            let h = (self.height - 96 - y).min(72);
+        let bottom = self.height - 96 - self.quota_space();
+        while y < bottom {
+            let h = (bottom - y).min(72);
             self.paint.begin(SIDE, h, PANE);
             self.paint.rect(SIDE - 1, 0, 1, h, 0, RULE);
             self.paint.show(c, win, gc, 0, y)?;
@@ -969,20 +975,7 @@ impl Desk {
             && self.message.is_empty()
             && self.edit.is_none()
         {
-            self.paint.begin(296, 80, POP);
-            self.paint.text(
-                14,
-                22,
-                256,
-                &self.workspace.profiles[i].name,
-                self.workspace.account_color(i),
-                15.8,
-            );
-            self.paint.text(14, 43, 268, &self.brief(i), TEXT, 15.);
-            self.paint
-                .text(14, 65, 268, &self.quota_reset(i), MUTED, 14.);
-            self.paint
-                .show(c, win, gc, self.left() + 6, self.height - 128)?;
+            self.hover_quota(c, win, gc, i)?;
         } else if self.hint.content.is_some() && self.message.is_empty() && self.edit.is_none() {
             self.draw_hint(c, win, gc)?;
         } else if self.overlay() {
@@ -1552,6 +1545,9 @@ impl Desk {
             }
             A::Quotas(i) => self.quota_sheet(i),
             A::RefreshQuotas => self.refresh_quota(),
+            A::QuotaSettings => self.quota_settings(),
+            A::AutoQuotas => self.save_quotas(true),
+            A::MoreQuotas => self.quota_page(),
             A::Session(i) => self.new_session(i),
             A::Accounts(i) => self.accounts(i),
             A::StartAgent(i, j, resume) => self.start_agent(lab, i, j, resume),

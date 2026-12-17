@@ -385,12 +385,36 @@ impl Desk {
             tools::executable(&program.executable),
             "El ejecutable ya no está disponible"
         );
+        let mut warning = None;
+        let mut session_settings = None;
+        if self.workspace.claude_usage
+            && program.agent
+            && program.title == "claude"
+            && program.args.is_empty()
+            && program
+                .executable
+                .file_name()
+                .is_some_and(|s| s == "claude")
+        {
+            match quota::for_session(self.workspace.projects[p].root()) {
+                Ok(file) => {
+                    program.arg("--settings");
+                    program.arg(file.path());
+                    session_settings = Some(file);
+                }
+                Err(err) => warning = Some(format!("Claude sin lectura de cuotas · {err}")),
+            }
+        }
         lab.launch(
             p,
             Some(self.workspace.projects[p].root().to_owned()),
             Some(program),
         )?;
+        lab.tabs[lab.active].provider_settings = session_settings;
         self.dismiss();
+        if let Some(err) = warning {
+            self.message = err;
+        }
         Ok(())
     }
     pub fn tool(&mut self, lab: &mut Lab, op: Tool) -> Result<()> {

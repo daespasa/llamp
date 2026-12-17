@@ -45,6 +45,7 @@ pub enum Page {
     Session,
     Options(usize, usize),
     Quotas(usize),
+    QuotaSettings,
     Project(Option<usize>),
     RemoveProject(usize),
     Agent(Option<usize>, Option<usize>),
@@ -824,8 +825,8 @@ impl Sheet {
                     ctl => {
                         let start = (w * 42 / 100).min(246);
                         if matches!(ctl, Control::Toggle(_)) && !row.hint.is_empty() {
-                            p.text(lx, 19, w - 104, &row.label, TEXT, 15.7);
-                            p.text(lx, 36, w - 104, &row.hint, MUTED, 13.8);
+                            p.text(lx, 19, w - lx - 78, &row.label, TEXT, 15.7);
+                            p.text(lx, 36, w - lx - 78, &row.hint, MUTED, 13.8);
                         } else {
                             p.text(
                                 lx,

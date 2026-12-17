@@ -98,6 +98,7 @@ struct Tab {
     size: PtySize,
     gallery: Arc<Mutex<inline::Gallery>>,
     attachment: Option<tempfile::NamedTempFile>,
+    provider_settings: Option<tempfile::NamedTempFile>,
     device: Option<(Box<desk::devices::Device>, bool)>,
     suggestion: Option<(String, String)>,
     shell: Option<shell::Shell>,
@@ -251,6 +252,7 @@ impl Lab {
             size,
             gallery: gallery.clone(),
             attachment: None,
+            provider_settings: None,
             device: None,
             suggestion: None,
             shell: shell.clone(),
@@ -463,13 +465,15 @@ fn main() -> Result<()> {
         mode
     };
     match mode {
+        Some("--claude-status") => desk::quota::status(false),
+        Some("--record-claude-usage") => desk::quota::status(true),
         Some("--version" | "-V") => {
             println!("Llamp {}", env!("LLAMP_VERSION"));
             Ok(())
         }
         Some("--help" | "-h") if cfg!(feature = "packaged") => {
             println!(
-                "Llamp {}\n  llamp\n  llamp-img [-w columnas] imagen",
+                "Llamp {}\n  llamp\n  llamp-img [-w columnas] imagen\n  llamp --claude-status | --record-claude-usage",
                 env!("LLAMP_VERSION")
             );
             Ok(())

@@ -110,7 +110,7 @@ impl Desk {
                 Entry(
                     ico!("llamp-gauge"),
                     "Cuotas de uso".into(),
-                    A::Quotas(self.workspace.account()),
+                    A::Quotas(usize::MAX),
                 ),
                 Entry(ico!("keyboard"), "Atajos de teclado".into(), A::Help),
                 Entry(ico!("llamp-info"), "Acerca de Llamp".into(), A::About),

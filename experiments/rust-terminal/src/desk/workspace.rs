@@ -142,6 +142,8 @@ pub struct Workspace {
     pub restore: bool,
     pub all_tabs: bool,
     pub reduce_motion: bool,
+    pub visible_quotas: Option<Vec<String>>,
+    pub claude_usage: bool,
     pub welcome: bool,
     #[serde(default = "enabled")]
     pub notifications: bool,

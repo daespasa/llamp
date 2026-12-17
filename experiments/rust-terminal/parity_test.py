@@ -3016,6 +3016,145 @@ def typefaces(d):
     assert d.close_status() == 0
 
 
+def quota_selection(d):
+    from datetime import datetime, timezone
+
+    now = int(time.time())
+
+    def fake(source, value):
+        path = d.home / source
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value) + "\n")
+        return path
+
+    event = {
+        "type": "assistant.usage",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "data": {
+            "quotaSnapshots": {
+                "premium_interactions": {
+                    "remainingPercentage": 61,
+                    "resetDate": now + 3000,
+                }
+            }
+        },
+    }
+    fake(".copilot/session-state/latest/events.jsonl", event)
+    fake(
+        ".cache/opencode/quota-export.json",
+        {
+            "version": 3,
+            "exportedAt": now,
+            "providers": {
+                "gemini": {
+                    "status": "ok",
+                    "entries": [
+                        {
+                            "id": "gemini.day",
+                            "name": "Diaria",
+                            "renderType": "percent",
+                            "percentRemaining": 84,
+                        }
+                    ],
+                }
+            },
+        },
+    )
+    status = fake(
+        ".claude/settings.json",
+        {"statusLine": {"type": "command", "command": "cat | wc -l"}},
+    )
+    old = status.read_bytes()
+    fixture(d, "claude", 'test "$1" = --settings\ncat "$2" > "$HOME/overlay"')
+    payload = json.dumps(
+        {
+            "transcript_path": "never-store",
+            "rate_limits": {
+                "five_hour": {"used_percentage": 28, "resets_at": now + 1000},
+                "seven_day": {"used_percentage": 15, "resets_at": now + 3000},
+            },
+        }
+    ).encode()
+    for flag in ["--claude-status", "--record-claude-usage"]:
+        result = subprocess.run(
+            [d.binary, flag], env=d.env, input=payload, capture_output=True, check=True
+        )
+        if flag == "--claude-status":
+            assert b"72%" in result.stdout and b"85%" in result.stdout
+        else:
+            assert result.stdout == payload
+    cache = d.home / ".local/share" / d.profile / "quotas/claude.json"
+    assert not cache.stat().st_mode & 0o077 and b"never-store" not in cache.read_bytes()
+    d.launch()
+    active = d.probe()
+
+    def rings():
+        return set(d.screenshot().crop((160, 710, 237, 745)).getdata())
+
+    def edit():
+        d.click(93, 22)
+        d.key(*(["Down"] * 5), "Return")
+        d.key("Return")
+
+    blue, orange, cyan = (120, 177, 255), (233, 161, 124), (112, 209, 235)
+    auto = d.screenshot("provider-rings")
+    assert {blue, orange, cyan} <= set(auto.crop((12, 668, 238, 702)).getdata())
+    d.click(112, 684)
+    d.screenshot("provider-usage")
+    d.key("Return")
+    d.screenshot("provider-settings")
+    d.key(
+        "space",
+        "Down",
+        "Down",
+        "space",
+        "Down",
+        "space",
+        "Down",
+        "space",
+        "Down",
+        "space",
+        "Down",
+        "space",
+        "ctrl+s",
+    )
+    wanted = ["claude:seven_day"]
+    d.saved(lambda w: w.get("visible_quotas") == wanted and w.get("claude_usage"))
+    d.key("Escape")
+    assert orange in rings() and not {blue, cyan}.intersection(rings())
+    edit()
+    d.key("space", "Escape", "Escape")
+    assert native(d)["visible_quotas"] == wanted and active == d.probe()
+    palette(d, "Herramientas y cuentas")
+    time.sleep(0.3)
+    d.type("Abrir claude")
+    d.key("Return")
+    overlay = json.loads(d.read("overlay"))
+    assert "--record-claude-usage" in overlay["statusLine"]["command"]
+    assert "cat | wc -l" in overlay["statusLine"]["command"]
+    assert status.read_bytes() == old
+    d.key("ctrl+shift+w")
+    assert active == d.probe()
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+    d.launch(existing=True)
+    assert orange in rings() and blue not in rings()
+    edit()
+    d.key(*(["Down"] * 4), "space", "ctrl+s")
+    d.saved(lambda w: w["visible_quotas"] == [])
+    d.key("Escape")
+    assert not {blue, orange, cyan}.intersection(rings())
+    edit()
+    d.key("Up", "Return")
+    d.saved(lambda w: w["visible_quotas"] is None)
+    d.key("Escape")
+    assert {blue, orange, cyan} <= set(
+        d.screenshot().crop((12, 668, 238, 702)).getdata()
+    )
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -3074,6 +3213,7 @@ SCENARIOS = [
     session_recovery,
     navigation,
     typefaces,
+    quota_selection,
 ]
 if __name__ == "__main__":
     if (
