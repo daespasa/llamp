@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ "${LLAMP_RENDERER:-vte}" == rust ]]; then
+    exec bash package-rust.sh
+fi
 version=$(node -p "require('../package.json').version")
 version=${LLAMP_VERSION:-$version}
 arch=$(dpkg --print-architecture)

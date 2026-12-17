@@ -1,0 +1,8 @@
+# WebKitGTK starts a sandbox with bubblewrap. Grant user namespaces only
+# to this package's browser helper on systems that restrict unconfined users.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile llamp-browser /usr/lib/llamp/llamp-browser flags=(unconfined) {
+    userns,
+}

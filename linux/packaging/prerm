@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+case "$1" in
+    remove|deconfigure)
+        profile=/usr/share/llamp/llamp-browser.apparmor
+        link=/etc/apparmor.d/llamp-browser
+        if [ "$(readlink "$link" || true)" = "$profile" ]; then
+            if command -v apparmor_parser >/dev/null && [ -d /sys/kernel/security/apparmor ]; then
+                apparmor_parser -R "$link" || true
+            fi
+            rm -f "$link"
+        fi
+        ;;
+esac

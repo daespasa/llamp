@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Llamp
+GenericName=Project Terminal
+GenericName[es]=Terminal de proyectos
+Comment=Open projects, terminals, AI assistants and remote sessions
+Comment[es]=Abre proyectos, terminales, asistentes de IA y sesiones remotas
+Exec=llamp
+TryExec=llamp
+Icon=llamp
+Terminal=false
+StartupWMClass=Llamp
+Categories=System;TerminalEmulator;
+Keywords=Shell;SSH;SFTP;Git;Codex;
