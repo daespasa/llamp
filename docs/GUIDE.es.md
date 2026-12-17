@@ -12,9 +12,9 @@ Descarga [el instalador y el archivo SHA256SUMS de la misma versión](../README.
 
 | Sistema | Calcula SHA-256 en la carpeta de descarga | Instalación |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Llamp-1.3.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.3.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Llamp-1.3.0-macos-arm64.dmg` | Abre la imagen y arrastra la app a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.3.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Llamp-1.4.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.4.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Llamp-1.4.0-macos-arm64.dmg` | Abre la imagen y arrastra la app a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.4.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
 
 Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. Las políticas del equipo pueden bloquear la instalación.
 
@@ -114,7 +114,7 @@ En macOS y Windows, los proyectos, instrucciones, alias y preferencias se guarda
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| Falta el gestor de dispositivos | Actualiza a 1.3.0 y abre **SSH → Dispositivos**. |
+| Falta el gestor de dispositivos | Actualiza a 1.4.0 y abre **SSH → Dispositivos**. |
 | Falta un perfil o cliente | Comprueba que el programa está en el PATH de la aplicación de escritorio y pulsa **Actualizar detección**. |
 | El anillo de cuota está vacío | Comprueba si hay una lectura reciente de límites en el perfil elegido. El total de tokens no permite deducir el saldo. |
 | Faltan sugerencias | Prueba en el prompt de una terminal local. Las sesiones remotas y las aplicaciones a pantalla completa gestionan su propia entrada. |

@@ -8,7 +8,7 @@
   <a href="https://github.com/daespasa/llamp/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/daespasa/llamp?color=76dabc&amp;label=stable&amp;style=flat-square"></a>
   <a href="https://github.com/daespasa/llamp/actions/workflows/desktop.yml"><img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-343841?style=flat-square"></a>
   <a href="https://github.com/daespasa/llamp/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/daespasa/llamp/total?color=92baff&amp;label=downloads&amp;style=flat-square"></a>
-  <a href="CONTRIBUTING.md"><img alt="Rust + Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-c2acff?style=flat-square"></a>
+  <a href="CONTRIBUTING.md"><img alt="Rust, GTK and Tauri 2" src="https://img.shields.io/badge/Rust-GTK%20%2B%20Tauri%202-c2acff?style=flat-square"></a>
 </p>
 
 **English** · [Español](README.es.md)　·　[User guide](docs/GUIDE.md)　·　[Development](CONTRIBUTING.md)　·　[Releases](https://github.com/daespasa/llamp/releases)
@@ -19,17 +19,19 @@ Keep a local server running in one pane and run tests in the other. Switch repos
 
 *Llamp with sample projects and simulated terminal output. The screenshots below use the same demo workspace.*
 
+Version 1.4 uses GTK and VTE on Linux and Tauri with xterm.js on macOS and Windows. All three share the Rust core. Press **F1** for shortcuts and **Ctrl + comma** for preferences, version and credits.
+
 ## Download
 
-Llamp means *lightning* in Valencian. Version 1.3 detects local AI tools, lets you choose which Git projects to add and brings back colored window controls on the left on macOS.
+Llamp means *lightning* in Valencian. Llamp detects local AI tools, lets you choose which Git projects to add and places colored window controls on the left on macOS.
 
-| Platform | [Stable · 1.3.0](https://github.com/daespasa/llamp/releases/tag/v1.3.0) |
+| Platform | [Stable · 1.4.0](https://github.com/daespasa/llamp/releases/tag/v1.4.0) |
 | --- | --- |
-| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/llamp/releases/download/v1.3.0/Llamp-1.3.0-linux-amd64.deb) |
-| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.3.0/Llamp-1.3.0-macos-arm64.dmg) |
-| macOS · Intel | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.3.0/Llamp-1.3.0-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/llamp/releases/download/v1.3.0/Llamp-1.3.0-windows-x64.exe) |
-| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.3.0/SHA256SUMS) |
+| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-macos-arm64.dmg) |
+| macOS · Intel | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-windows-x64.exe) |
+| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.4.0/SHA256SUMS) |
 
 > **Before installing** · Windows and macOS packages are unsigned. The macOS app is also unnotarized. Your OS may block installation. [Check the file and follow the platform instructions](docs/GUIDE.md#installation).
 
