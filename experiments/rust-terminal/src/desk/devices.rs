@@ -555,9 +555,13 @@ impl Desk {
                 } else {
                     "Eliminar dispositivo"
                 },
-                format!("{}   ·   Se conservará tu configuración de OpenSSH", d.name),
+                &d.name,
                 ico!("server"),
-                vec![],
+                vec![Field::note(if d.alias() {
+                    "Se conservará el alias original de OpenSSH."
+                } else {
+                    "Se quitará de Llamp y de los proyectos vinculados."
+                })],
             )
             .form("Confirmar"),
         );

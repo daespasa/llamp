@@ -573,9 +573,12 @@ impl Sheet {
             0
         };
         let extra = if extra < 28 { 0 } else { extra };
+        // A confirmation without fields goes straight to the action bar.
+        // Reserve an empty-state row only for lists with no matches.
+        let min_rows = usize::from(self.search.is_some());
         let visible = ((space - extra) / ROW)
             .max(1)
-            .min(self.rows.len().max(1) as i32) as usize;
+            .min(self.rows.len().max(min_rows) as i32) as usize;
         let h = head + FOOT + visible as i32 * ROW + extra;
         let w = (width - 56).clamp(280, 588);
         let x = (width - w) / 2;

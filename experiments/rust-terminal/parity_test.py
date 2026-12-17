@@ -931,8 +931,13 @@ def device_shortcuts(d):
         len(native(d)["devices"]) == 2 and native(d)["devices"][1]["id"] != "alias:lab"
     )
     d.type("Copia")
-    d.key("Return", "Up", "Return", "ctrl+s")
-    assert len(native(d)["devices"]) == 1
+    d.key("Return", "Up", "Return")
+    d.screenshot("confirm-device")
+    d.key("Escape")
+    assert len(native(d)["devices"]) == 2
+    d.key("Return", "ctrl+s")
+    d.wait(lambda: len(native(d)["devices"]) == 1)
+    assert native(d)["devices"][0]["id"] == "alias:lab"
     d.key("Escape", "alt+n")
     d.screenshot("linked-devices")
     d.key("Down", "Down", "Down", "Down", "Return")
