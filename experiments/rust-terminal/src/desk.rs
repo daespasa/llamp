@@ -36,6 +36,7 @@ mod quota;
 mod reader;
 mod sessions;
 mod sheet;
+mod store;
 mod workspace;
 use sheet::{Field, Page, Sheet};
 use workspace::{Project, Workspace};
@@ -192,6 +193,7 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    store: store::Store,
     browser: Option<browser::Browser>,
     jira: jira::Issues,
     library: notes::Library,
@@ -238,6 +240,7 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            store: store::Store::default(),
             browser: None,
             jira: Default::default(),
             library: Default::default(),
@@ -350,7 +353,7 @@ impl Desk {
         } else {
             vec![]
         };
-        self.workspace.save()
+        self.save_profile()
     }
     pub fn left(&self) -> i32 {
         if (self.width < 420)

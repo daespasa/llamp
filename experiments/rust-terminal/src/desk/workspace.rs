@@ -18,6 +18,8 @@ const PROFILE: &str = if cfg!(feature = "packaged") {
     "llamp-lab"
 };
 
+const MAX_CONFIG: u64 = 16 * 1024 * 1024;
+
 type Extra = BTreeMap<String, Value>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -304,7 +306,7 @@ impl Workspace {
         for p in [path, stable] {
             if p.try_exists()? {
                 let meta = p.metadata()?;
-                if !meta.is_file() || meta.len() > 16 * 1024 * 1024 {
+                if !meta.is_file() || meta.len() > MAX_CONFIG {
                     bail!("Archivo de proyectos no válido")
                 }
                 return Ok(serde_json::from_slice(&fs::read(p)?)?);
@@ -358,21 +360,22 @@ impl Workspace {
         w.favorites.retain(|i| *i < w.projects.len());
         w
     }
-    pub fn save(&self) -> Result<()> {
+    pub fn snapshot(&self) -> Result<Snapshot> {
         if self.warning.is_some() {
             bail!("Perfil de solo lectura")
         }
-        let dir = self
-            .location
-            .parent()
-            .context("Ruta de configuración no válida")?;
-        private_dir(dir)?;
-        let mut file = tempfile::NamedTempFile::new_in(dir)?;
-        serde_json::to_writer_pretty(&mut file, self)?;
-        file.write_all(b"\n")?;
-        file.as_file().sync_all()?;
-        file.persist(&self.location)?;
-        Ok(())
+        let mut bytes = serde_json::to_vec_pretty(self)?;
+        if bytes.len() as u64 >= MAX_CONFIG {
+            bytes = serde_json::to_vec(self)?;
+            if bytes.len() as u64 >= MAX_CONFIG {
+                bail!("El perfil supera los 16 MiB")
+            }
+        }
+        bytes.push(b'\n');
+        Ok(Snapshot {
+            location: self.location.clone(),
+            bytes,
+        })
     }
     pub fn username(&self) -> String {
         if self.user.trim().is_empty() {
@@ -397,6 +400,25 @@ impl Workspace {
     }
 }
 
+pub(super) struct Snapshot {
+    location: PathBuf,
+    bytes: Vec<u8>,
+}
+impl Snapshot {
+    pub(super) fn write(self) -> Result<()> {
+        let dir = self
+            .location
+            .parent()
+            .context("Ruta de configuración no válida")?;
+        private_dir(dir)?;
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        file.write_all(&self.bytes)?;
+        file.as_file().sync_all()?;
+        file.persist(&self.location)?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,7 +433,7 @@ mod tests {
         let mut w = Workspace::read(&file, &stable, Path::new("")).unwrap();
         w.location = file.clone();
         w.user = "Pau".into();
-        w.save().unwrap();
+        w.snapshot().unwrap().write().unwrap();
         assert_eq!(fs::read_to_string(&stable).unwrap(), old);
         assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         let updated = Workspace::read(&file, &stable, Path::new("")).unwrap();

@@ -33,7 +33,7 @@ impl Desk {
     pub fn back(&mut self) {
         if let Some(sheet) = self.sheets.pop() {
             match sheet.page {
-                Page::Welcome => {
+                Page::Welcome if self.workspace.welcome => {
                     self.workspace.welcome = false;
                     self.persist();
                 }
@@ -80,7 +80,7 @@ impl Desk {
         self.dirty = true;
     }
     pub fn persist(&mut self) {
-        if let Err(e) = self.workspace.save() {
+        if let Err(e) = self.save_profile() {
             self.error(e);
         }
     }
