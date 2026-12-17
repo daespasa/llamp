@@ -47,7 +47,11 @@ async function exerciseDesktop() {
   });
   await report(stage);
   const control = (label) => {
-    const field = dlg.querySelector('[aria-label="' + label + '"]');
+    const field =
+      dlg.querySelector('[aria-label="' + label + '"]') ||
+      [...dlg.querySelectorAll("label")].find(
+        (node) => node.textContent === label,
+      )?.control;
     if (!field) throw Error("Missing UI control");
     return field;
   };
@@ -305,6 +309,55 @@ async function exerciseDesktop() {
   if (!dlg.open || sessions.length !== 2) throw Error("Desktop");
   await report(stage);
   dlg.close();
+  stage = "browser guard";
+  if ((await query("ci_guard")) !== true)
+    throw Error("Main WebView lost access");
+  for (const url of [
+    "https://tauri.localhost/",
+    "file:///tmp/no",
+    "https://user@example.test",
+  ]) {
+    const denied = await invoke("browse", { action: "validate", url }).then(
+      () => false,
+      () => true,
+    );
+    if (!denied) throw Error("Invalid URL accepted");
+  }
+  await report(stage);
+  stage = "local browser";
+  await browser();
+  await report("browser form");
+  const address = await query("ci_web");
+  control("Dirección HTTP o HTTPS").value = address;
+  await press("Abrir en el panel");
+  await wait(() => document.querySelector("#web-area")?.clientWidth > 80);
+  await report("browser rectangle");
+  let page;
+  for (let n = 0; n < 150; n++) {
+    page = await query("ci_panel");
+    if (page?.path === "/isolated") break;
+    if (page?.path === "/unexpected" || page?.path === "/invalid")
+      throw Error("Browser isolation");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (page?.path !== "/isolated" || page.width < 80 || page.height < 80)
+    throw Error("Browser page");
+  await report("isolated page");
+  await wait(() =>
+    document.querySelector(".web-panel input").value.endsWith("/isolated"),
+  );
+  preferences();
+  await wait(() => dlg.open);
+  dlg.close();
+  document
+    .querySelector('.web-panel button[aria-label="Cerrar navegador"]')
+    .click();
+  for (let n = 0; n < 60 && (await query("ci_panel")); n++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  if (await query("ci_panel")) throw Error("Browser survived closing");
+  if (active !== first || sessions.length !== 2 || !active.ready)
+    throw Error("Panel changed terminal");
+  await report(stage);
   stage = "close confirmation";
   await win.close();
   const exitButton = () =>

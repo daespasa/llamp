@@ -94,7 +94,8 @@ jobs:
           key: ${{ matrix.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: ${{ matrix.os }}-rust-
       - run: npm ci
-      - run: cargo test --locked --release --lib --manifest-path src-tauri/Cargo.toml
+      - run: npm run build
+      - run: cargo test --locked --release --lib --bins --manifest-path src-tauri/Cargo.toml
       - name: Native Linux desktop
         if: runner.os == 'Linux'
         working-directory: linux

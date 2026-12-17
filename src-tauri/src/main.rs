@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod browser;
 use llamp::{commands, discovery, profiles, sessions::Sessions, tools};
 use portable_pty::CommandBuilder;
 use profiles::program;
@@ -11,7 +12,7 @@ use std::{
 };
 use tauri::{
     ipc::{Channel, Response},
-    Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    Manager, Webview,
 };
 
 #[derive(Default)]
@@ -52,8 +53,8 @@ impl Clips {
         Ok(file)
     }
 }
-fn local(w: &WebviewWindow) -> Result<(), String> {
-    if w.label() == "main" {
+fn local(w: &Webview) -> Result<(), String> {
+    if w.label() == "main" && w.window().label() == "main" {
         Ok(())
     } else {
         Err("Acceso denegado".into())
@@ -216,7 +217,7 @@ fn launch(kind: &str, args: &Value, base: &Path) -> Result<CommandBuilder, Strin
 }
 #[tauri::command]
 async fn start(
-    window: WebviewWindow,
+    window: Webview,
     id: u32,
     params: Value,
     rows: u16,
@@ -243,7 +244,7 @@ async fn start(
 }
 #[tauri::command]
 fn io(
-    window: WebviewWindow,
+    window: Webview,
     id: u32,
     data: Option<String>,
     size: Option<(u16, u16)>,
@@ -253,11 +254,7 @@ fn io(
 }
 
 #[tauri::command]
-async fn read_file(
-    window: WebviewWindow,
-    root: PathBuf,
-    parts: Vec<String>,
-) -> Result<Response, String> {
+async fn read_file(window: Webview, root: PathBuf, parts: Vec<String>) -> Result<Response, String> {
     local(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         llamp::files::preview(&root, &parts).map(Response::new)
@@ -267,7 +264,7 @@ async fn read_file(
 }
 
 #[tauri::command]
-async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
+async fn query(window: Webview, params: Value) -> Result<Value, String> {
     local(&window)?;
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
         let op = params["op"].as_str().unwrap_or("");
@@ -412,35 +409,6 @@ async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
     .await
     .map_err(|e| e.to_string())?
 }
-fn web(url: &url::Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
-        && url
-            .host_str()
-            .is_some_and(|host| host != "tauri.localhost" && host != "ipc.localhost")
-}
-#[tauri::command]
-async fn browse(window: WebviewWindow, url: String) -> Result<(), String> {
-    local(&window)?;
-    let url = url::Url::parse(&url).map_err(|_| "Dirección inválida")?;
-    if !web(&url) {
-        return Err("Introduce una dirección HTTP o HTTPS".into());
-    }
-    let name = format!(
-        "browser-{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-    );
-    WebviewWindowBuilder::new(window.app_handle(), name, WebviewUrl::External(url.clone()))
-        .title(url.as_str())
-        .incognito(true)
-        .on_navigation(web)
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .build()
-        .map_err(|e| e.to_string())?;
-    Ok(())
-}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -472,7 +440,11 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            start, io, query, browse, read_file
+            start,
+            io,
+            query,
+            browser::browse,
+            read_file
         ])
         .run(tauri::generate_context!())
         .expect("No se pudo abrir Llamp");

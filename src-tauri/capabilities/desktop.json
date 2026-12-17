@@ -1,6 +1,6 @@
 {
   "identifier": "desktop",
-  "windows": ["main"],
+  "webviews": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

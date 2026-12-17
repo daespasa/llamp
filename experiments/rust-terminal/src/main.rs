@@ -1,4 +1,5 @@
 mod activity;
+#[path = "../../../src-tauri/src/address.rs"]
 mod address;
 use activity::{Filter, Session, Signals};
 #[path = "../../../src-tauri/src/checkouts.rs"]

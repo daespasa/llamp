@@ -8,7 +8,7 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
@@ -21,5 +21,8 @@ dirs = "6"
 time = { version = "0.3", features = ["parsing"] }
 walkdir = "2"
 base64 = "0.23"
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_Foundation"] }
+
 [profile.release]
 strip = true

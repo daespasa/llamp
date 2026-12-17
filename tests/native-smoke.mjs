@@ -44,6 +44,7 @@ try {
     rust,
     "fn main() {",
     `
+${readFileSync("tests/fixture-web.rs", "utf8")}
 fn ci_trace(message: &str) {
     if let Some(path) = std::env::var_os("LLAMP_CI_TRACE") {
         if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
@@ -80,6 +81,14 @@ fn main() {
       testCode,
       "match op {",
       `match op {
+      "ci_guard" => return Ok(json!(true)),
+      "ci_web" => return Ok(json!(ci_web_server()?)),
+      "ci_panel" => {
+        let Some(view) = window.get_webview("llamp-web-panel") else { return Ok(Value::Null) };
+        let url=view.url().map_err(|e|e.to_string())?;
+        let size=view.size().map_err(|e|e.to_string())?;
+        return Ok(json!({"path":url.path(),"width":size.width,"height":size.height}));
+      }
       "ci_root" => {
         let home = profiles::home();
         for name in ["codex", "ssh", "sftp"] {

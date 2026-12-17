@@ -26,17 +26,19 @@ pub fn parse(input: &str) -> Option<url::Url> {
         }
         u
     };
-    if !matches!(url.scheme(), "http" | "https")
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || !url.has_host()
-    {
+    if !allowed(&url) {
         return None;
     }
     if url.path().is_empty() {
         url.set_path("/")
     }
     Some(url)
+}
+pub fn allowed(url: &url::Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none()
 }
 #[cfg(test)]
 mod tests {

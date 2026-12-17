@@ -928,18 +928,16 @@ function search() {
     btn("Anterior", null, () => active.search.findPrevious(q.value)),
   );
 }
-function browser() {
-  modal("Navegador");
-  const q = field("Dirección HTTP o HTTPS", "http://localhost:3000");
-  q.select();
-  const go = async () => {
-    await browse(q.value);
-    dlg.close();
-  };
-  actions("Abrir", go);
-  q.onkeydown = (e) => {
-    if (e.key === "Enter") go().catch(fail);
-  };
+let browserControl;
+async function browser() {
+  browserControl ??= import("./browser").then(({ browserPanel }) =>
+    browserPanel({
+      fit,
+      closePreview: explorer.view.close,
+      focus: () => active?.focus(),
+    }),
+  );
+  (await browserControl)();
 }
 function explain(text) {
   if (!text) return fail("Selecciona el error en la terminal.");

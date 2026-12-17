@@ -1,6 +1,6 @@
 //! Optional private web window. Only accepts URLs over its parent's pipe.
 //! No terminal, PTY, profile access or script-to-desktop bridge.
-#[path = "../../src/address.rs"]
+#[path = "../../../../src-tauri/src/address.rs"]
 mod address;
 
 use gtk::{gdk, glib, prelude::*};

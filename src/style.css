@@ -814,6 +814,52 @@ dialog.devices > .line button {
   min-width: 0;
   position: relative;
 }
+.web-panel {
+  flex: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border-left: 1px solid var(--edge);
+}
+.web-panel > .line {
+  padding: 5px 7px;
+  gap: 2px;
+  border-bottom: 1px solid var(--edge);
+}
+.web-panel button {
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  flex: none;
+  justify-content: center;
+}
+.web-panel input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  height: 29px;
+  margin: 0 3px;
+  border-radius: 8px;
+}
+#web-area {
+  flex: 1;
+  min-height: 0;
+}
+.web-divider {
+  position: absolute;
+  touch-action: none;
+  top: 0;
+  bottom: 0;
+  left: -8px;
+  width: 9px;
+  cursor: col-resize;
+  z-index: 6;
+}
+.web-divider:is(:hover, :focus-visible, .dragging) {
+  border-right: 2px solid var(--mint);
+}
 #preview {
   display: flex;
   flex-direction: column;

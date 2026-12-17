@@ -1,5 +1,6 @@
 #[cfg(any(windows, test))]
 mod conpty;
+pub mod address;
 pub mod checkouts;
 pub mod commands;
 pub mod discovery;
