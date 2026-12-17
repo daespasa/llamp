@@ -2690,19 +2690,10 @@ def refined_menus(d):
     before = d.screenshot()
     d.click(60, 177, 3)
     d.key("Return")
-    sheet = d.screenshot("project-appearance")
-    # The outline is clipped against the real terminal behind the sheet.
-    # Editing colour immediately updates the icon, without saving changes.
-    x0 = (sheet.width - 588) // 2
-    top = next(
-        y
-        for y in range(60, 400)
-        if sheet.getpixel((x0 + 160, y)) != before.getpixel((x0 + 160, y))
-    )
-    assert sheet.getpixel((x0, top)) == before.getpixel((x0, top))
-    assert sheet.getpixel((x0, top + 40)) != sheet.getpixel((x0 + 5, top + 40))
-    header = (x0 + 17, top + 18, x0 + 40, top + 42)
-    thumb = (x0 + 250, top + 62 + 4 * 44 + 9, x0 + 275, top + 62 + 4 * 44 + 36)
+    # X11 can deliver a capture midway through a multi-row paint. Find
+    # the sheet by its two horizontal edges, independently of shell output,
+    # then wait for the real icon pixels in both locations.
+    x0 = (before.width - 588) // 2
 
     def contains(pic, region, color):
         return any(
@@ -2710,20 +2701,49 @@ def refined_menus(d):
             for px in pic.crop(region).getdata()
         )
 
-    assert all(contains(sheet, region, (134, 186, 255)) for region in [header, thumb])
+    def frame(color, name):
+        matches = []
+
+        def ready():
+            pic = d.screenshot()
+            edges = [
+                y
+                for y in range(60, pic.height)
+                if pic.getpixel((x0 + 160, y)) == (60, 63, 71)
+            ]
+            if not edges:
+                return False
+            top = edges[0]
+            if pic.height - top - 1 not in edges:
+                return False
+            header = (x0 + 17, top + 18, x0 + 40, top + 42)
+            thumb = (x0 + 250, top + 62 + 4 * 44 + 9, x0 + 275, top + 62 + 4 * 44 + 36)
+            if not all(contains(pic, region, color) for region in [header, thumb]):
+                return False
+            matches.append((pic, top))
+            return True
+
+        d.wait(ready)
+        pic, top = matches[0]
+        pic.save(SHOTS / (name + ".png"))
+        return pic, top
+
+    sheet, top = frame((134, 186, 255), "project-appearance")
+    assert sheet.getpixel((x0, top)) == before.getpixel((x0, top))
+    assert sheet.getpixel((x0, top + 40)) != sheet.getpixel((x0 + 5, top + 40))
     d.key(*(["Tab"] * 5), "Right")
-    updated = d.screenshot("project-live-color")
-    assert all(contains(updated, region, (105, 222, 187)) for region in [header, thumb])
+    updated, top2 = frame((105, 222, 187), "project-live-color")
+    assert top == top2
     # Moving focus between two rows must match a full render byte for
     # byte. Resizing forces both the terminal and sheet to be painted.
     d.key("Tab")
-    focus = d.screenshot()
     box = (x0, top, x0 + 588, updated.height - top)
-    assert focus.crop(box).tobytes() != updated.crop(box).tobytes()
+    d.wait(lambda: d.screenshot().crop(box).tobytes() != updated.crop(box).tobytes())
+    focus = d.screenshot()
     for delta in (4, 0):
         x("windowsize", "--sync", d.win, before.width - delta, before.height)
         time.sleep(0.18)
-    assert focus.crop(box).tobytes() == d.screenshot().crop(box).tobytes()
+    d.wait(lambda: focus.crop(box).tobytes() == d.screenshot().crop(box).tobytes())
     d.key("Escape")
     assert d.probe() == active
     assert not d.settings.exists()
