@@ -430,7 +430,12 @@ export function devices({ cfg, save, info, render, launch, scan, project }) {
   }
   function commands() {
     return [
-      ["Dispositivos y servidores SSH", "utilities-terminal", manager],
+      [
+        "Dispositivos y servidores SSH",
+        "utilities-terminal",
+        () => manager(),
+        "Ctrl ⇧ S",
+      ],
       ["Nuevo dispositivo", "list-add", () => edit()],
       ...entries().flatMap((d) =>
         ["ssh", "sftp"].map((kind) => [

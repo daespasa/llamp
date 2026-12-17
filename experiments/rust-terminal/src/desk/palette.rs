@@ -2,7 +2,6 @@
 //! as the other dialogs. A suggested command is inserted, never submitted.
 use super::*;
 use serde_json::json;
-use std::path::Path;
 impl Desk {
     fn actions(&self, lab: &Lab, p: usize) -> Vec<Field> {
         let mut rows = vec![
@@ -165,7 +164,11 @@ impl Desk {
             .searchable(),
         );
         self.task(move |ctx, sender| {
-            let past = ctx.history(&project, if history { 1000 } else { 30 })?;
+            let past = termy_quota::commands::history_rows(
+                &ctx.db,
+                &project.to_string_lossy(),
+                if history { 1000 } else { 30 },
+            )?;
             let flows: Vec<flows::Flow> = if history {
                 vec![]
             } else {
@@ -276,15 +279,5 @@ impl Desk {
             });
             Ok(())
         });
-    }
-}
-impl engine::Context {
-    fn history(&self, project: &Path, limit: i64) -> Result<Vec<(String, i64)>> {
-        let mut stmt=self.db.prepare("SELECT cmd, stamp FROM history WHERE project=? ORDER BY stamp DESC,hits DESC,rowid DESC LIMIT ?")?;
-        Ok(stmt
-            .query_map(rusqlite::params![project.to_string_lossy(), limit], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?
-            .collect::<rusqlite::Result<_>>()?)
     }
 }

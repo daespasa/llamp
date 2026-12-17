@@ -190,6 +190,9 @@ pub fn discover(root: &Path) -> Vec<String> {
     tasks
 }
 pub fn rank(q: &str, items: &[String], limit: usize) -> Vec<usize> {
+    rank_labels(q, items, limit)
+}
+fn rank_labels(q: &str, items: &[impl AsRef<str>], limit: usize) -> Vec<usize> {
     if q.is_empty() {
         return (0..items.len().min(limit)).collect();
     }
@@ -198,7 +201,7 @@ pub fn rank(q: &str, items: &[String], limit: usize) -> Vec<usize> {
     let mut buf = Vec::new();
     let mut scores = Vec::new();
     for (i, s) in items.iter().enumerate() {
-        if let Some(score) = pattern.score(Utf32Str::new(s, &mut buf), &mut matcher) {
+        if let Some(score) = pattern.score(Utf32Str::new(s.as_ref(), &mut buf), &mut matcher) {
             scores.push((std::cmp::Reverse(score), i))
         }
     }
@@ -210,6 +213,34 @@ pub fn init(db: &Connection) -> Result<()> {
  CREATE TABLE IF NOT EXISTS history(project TEXT,cmd TEXT,hits INTEGER,stamp INTEGER,PRIMARY KEY(project,cmd));
  CREATE TABLE IF NOT EXISTS flows(project TEXT,name TEXT,body TEXT,PRIMARY KEY(project,name));")
 }
+/// Requests that never need a database can run while SQLite is busy. In
+/// particular, walking a worktree and invoking Git must not hold its mutex.
+pub fn stateless(v: &Value) -> Option<Value> {
+    let get = |key: &str| v[key].as_str().unwrap_or("");
+    match get("op") {
+        "discover" => Some(json!(discover(Path::new(get("cwd"))))),
+        "rank" => {
+            let items = v["items"].as_array()?;
+            let items = items
+                .iter()
+                .map(|s| s.as_str().unwrap_or(""))
+                .collect::<Vec<_>>();
+            Some(json!(rank_labels(get("q"), &items, 80)))
+        }
+        _ => None,
+    }
+}
+
+pub fn history_rows(db: &Connection, project: &str, limit: u64) -> Result<Vec<(String, i64)>> {
+    let mut stmt = db.prepare(
+        "SELECT cmd,stamp FROM history WHERE project=? ORDER BY stamp DESC,hits DESC,rowid DESC LIMIT ?",
+    )?;
+    let rows = stmt.query_map(params![project, limit.min(1000)], |r| {
+        Ok((r.get(0)?, r.get(1)?))
+    })?;
+    rows.collect()
+}
+
 pub fn handle(db: &Connection, v: &Value) -> Result<Value> {
     let text = |k: &str| v[k].as_str().unwrap_or("");
     let (op, project, q) = (text("op"), text("project"), text("q"));
@@ -257,25 +288,20 @@ pub fn handle(db: &Connection, v: &Value) -> Result<Value> {
                 .collect::<Result<Vec<Value>>>()?;
             Ok(json!(rows))
         }
-        "discover" => Ok(json!(discover(Path::new(text("cwd"))))),
-        "rank" => {
-            let items: Vec<String> = serde_json::from_value(v["items"].clone()).unwrap_or_default();
-            Ok(json!(rank(q, &items, 80)))
-        }
         "history" | "complete" => {
-            let mut stmt=db.prepare("SELECT cmd,stamp FROM history WHERE project=? ORDER BY stamp DESC,hits DESC,rowid DESC LIMIT 1000")?;
-            let rows = stmt
-                .query_map([project], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
-                })?
-                .collect::<Result<Vec<_>>>()?;
-            let mut items: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+            let limit = v["limit"].as_u64().unwrap_or(80).min(80) as usize;
+            if op == "history" && q.is_empty() {
+                return Ok(json!(history_rows(db, project, limit as u64)?));
+            }
+            let rows = history_rows(db, project, 1000)?;
             if op == "history" {
-                return Ok(json!(rank(q, &items, 80)
+                let items = rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>();
+                return Ok(json!(rank_labels(q, &items, limit)
                     .iter()
                     .map(|&i| &rows[i])
                     .collect::<Vec<_>>()));
             }
+            let mut items: Vec<String> = rows.into_iter().map(|(command, _)| command).collect();
             let mut extra: Vec<String> =
                 serde_json::from_value(v["items"].clone()).unwrap_or_default();
             items.append(&mut extra);
@@ -287,7 +313,7 @@ pub fn handle(db: &Connection, v: &Value) -> Result<Value> {
                 .take(40)
                 .collect::<Vec<_>>()))
         }
-        _ => Ok(Value::Null),
+        _ => Ok(stateless(v).unwrap_or(Value::Null)),
     }
 }
 #[cfg(test)]
@@ -318,6 +344,35 @@ mod tests {
             )
         }
     }
+    #[test]
+    fn fast_recent_list_still_searches_the_whole_project() {
+        let db = Connection::open_in_memory().unwrap();
+        init(&db).unwrap();
+        for n in 0..120 {
+            db.execute(
+                "INSERT INTO history VALUES('local',?,1,?)",
+                params![format!("echo {n:03}"), n],
+            )
+            .unwrap();
+        }
+        let history = |q: &str, limit: usize| {
+            handle(
+                &db,
+                &json!({"op":"history","q":q,"limit":limit,"project":"local"}),
+            )
+            .unwrap()
+        };
+        let short = history("", 30);
+        assert_eq!(short.as_array().unwrap().len(), 30);
+        assert_eq!(short[0], json!(["echo 119", 119]));
+        assert_eq!(history("", 500).as_array().unwrap().len(), 80);
+        assert_eq!(history("000", 1), json!([["echo 000", 0]]));
+        assert_eq!(history_rows(&db, "other", 30).unwrap().len(), 0);
+        let labels = json!({"op":"rank","q":"demo","items":["skip","Demo"]});
+        assert_eq!(stateless(&labels), Some(json!([1])));
+        assert_eq!(handle(&db, &labels).unwrap(), json!([1]));
+    }
+
     #[test]
     fn workflow_isolation_and_clear() {
         let db = Connection::open_in_memory().unwrap();

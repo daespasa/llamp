@@ -46,6 +46,17 @@ async function exerciseDesktop() {
         return true;
   });
   await report(stage);
+  const hotkey = async (key, shiftKey = true) => {
+    const event = new KeyboardEvent("keydown", {
+      key,
+      ctrlKey: true,
+      shiftKey,
+      cancelable: true,
+    });
+    if (!shortcut(event) || !event.defaultPrevented)
+      throw Error("Unhandled shortcut");
+    await Promise.resolve();
+  };
   const control = (label) => {
     const field =
       dlg.querySelector('[aria-label="' + label + '"]') ||
@@ -127,6 +138,11 @@ async function exerciseDesktop() {
     throw Error("Account override");
   await report(stage);
   stage = "device editor";
+  await hotkey("S");
+  await wait(
+    () => dlg.open && dlg.querySelector("h2")?.textContent === "Dispositivos",
+  );
+  dlg.close();
   fleet.edit();
   control("Nombre").value = "Sandbox";
   control("Alias SSH o dirección").value = "dev-box";
@@ -233,6 +249,16 @@ async function exerciseDesktop() {
   if (notes.length !== 1 || !notes[0].endsWith("Demo.md"))
     throw Error("Vault listing");
   await report(stage);
+  stage = "shortcuts";
+  await hotkey("A");
+  if (!first.t.getSelection().includes("LLAMP_NATIVE_OK"))
+    throw Error("Select all");
+  first.t.clearSelection();
+  await hotkey("=", false);
+  await hotkey("0", false);
+  if (cfg.font !== 15 || first.t.options.fontSize !== 15)
+    throw Error("Zoom reset");
+  await report(stage);
   stage = "history";
   const command = "echo llamp-ci-history";
   await query("record", { project: root, q: command });
@@ -247,6 +273,16 @@ async function exerciseDesktop() {
     q: "llamp-ci-history",
   });
   if (unrelated.length) throw Error("Project history isolation");
+  await hotkey("P");
+  await wait(
+    () =>
+      dlg.open &&
+      dlg.querySelector('[aria-label="echo llamp-ci-history"]') &&
+      dlg.querySelector('[aria-label="npm run smoke"]'),
+  );
+  if (!dlg.querySelector('[aria-label="Retomar Codex"]'))
+    throw Error("Agent actions");
+  dlg.close();
   await report(stage);
   stage = "workflows";
   await query("save", { project: p.path, name: "Demo", q: "git status" });
@@ -359,7 +395,7 @@ async function exerciseDesktop() {
     throw Error("Panel changed terminal");
   await report(stage);
   stage = "close confirmation";
-  await win.close();
+  await hotkey("Q");
   const exitButton = () =>
     dlg.querySelector('button[title="Salir y detener todo"]');
   await wait(() => dlg.open && exitButton());

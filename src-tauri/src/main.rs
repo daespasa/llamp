@@ -402,6 +402,9 @@ async fn query(window: Webview, params: Value) -> Result<Value, String> {
             }
             _ => {}
         }
+        if let Some(result) = commands::stateless(&params) {
+            return Ok(result);
+        }
         let db = window.state::<Mutex<rusqlite::Connection>>();
         let result = commands::handle(&db.lock().unwrap(), &params).map_err(|e| e.to_string());
         result

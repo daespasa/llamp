@@ -578,6 +578,7 @@ function context(s, e) {
       ),
     );
   dlg.append(
+    item("Seleccionar todo", "edit-select", () => s.t.selectAll(), "Ctrl ⇧ A"),
     item("Pegar", "edit-paste", async () =>
       s.t.paste(await navigator.clipboard.readText()),
     ),
@@ -1059,6 +1060,10 @@ function shortcuts() {
     ["Ctrl ⇧ E", "Bloques de terminal"],
     ["Ctrl ⇧ F", "Buscar en la terminal"],
     ["Ctrl ⇧ B", "Navegador"],
+    ["Ctrl ⇧ S", "Dispositivos SSH y SFTP"],
+    ["Ctrl ⇧ C / V / A", "Copiar, pegar o seleccionar todo"],
+    ["Ctrl + / − / 0", "Aumentar, reducir o restablecer texto"],
+    ["Ctrl ⇧ Q", "Cerrar la aplicación"],
     ["Ctrl ⇧ L / O", "Árbol o visor de archivos"],
     ["Ctrl ⇧ J / N", "Jira u Obsidian"],
     ["Ctrl Alt V", "Imagen del portapapeles"],
@@ -1067,14 +1072,17 @@ function shortcuts() {
     dlg.append(line(el("span", "ellipsis", action), el("kbd", "", keys)));
   dlg.append(item("Cerrar", "window-close", () => {}));
 }
-async function commands() {
+function commands() {
   const s = active,
     path = project().path;
-  const [tasks, flows] = await Promise.all([
-    query("discover", { cwd: s.params.cwd || folders.root() }),
-    query("flows", { project: path }),
-  ]);
+  // A slow worktree must not delay the palette or take over a dialog that
+  // has since closed. The current shell owns any inserted command.
   const entries = [
+    ["Nueva sesión", "document-new", () => sessionMenu(), "Alt N"],
+    ["Nueva terminal", "utilities-terminal", () => launch(), "Ctrl ⇧ T"],
+    ["Historial del proyecto", "document-open-recent", history, "Ctrl R"],
+    ["Bloques de terminal", "blocks", blocks, "Ctrl ⇧ E"],
+    ["Dividir o reunir paneles", "view-dual", split, "Ctrl ⇧ D"],
     ["Archivos del proyecto", "tree", showFiles, "Ctrl ⇧ L"],
     ["Abrir archivo", "document-open", explorer.pick, "Ctrl ⇧ O"],
     [
@@ -1085,7 +1093,6 @@ async function commands() {
     ],
     ["Renombrar sesión", "document-edit", () => rename(active), "F2"],
     ["Editar proyecto y agentes", "document-edit", () => editProject()],
-    ["Nueva terminal", "utilities-terminal", () => launch(), "Ctrl ⇧ T"],
     ["Ramas y worktrees de Git", "branch", folders.worktrees],
     ["Notas de Obsidian", "accessories-text-editor", vault],
     ["Buscar en Jira", "issue", jira],
@@ -1110,9 +1117,14 @@ async function commands() {
     ["Importar proyectos Git", "edit-find", discover.search],
     ["Ajustes · Herramientas de IA", "settings", toolSettings],
     ["Nuevo flujo de trabajo", "workflow", () => flow()],
-    ["Historial del proyecto", "document-open-recent", history, "Ctrl R"],
-    ["Bloques de terminal", "blocks", blocks, "Ctrl ⇧ E"],
     ["Abrir Codex", "codex", () => runCodex(), account],
+    [
+      "Retomar Codex",
+      "document-open-recent",
+      () => runCodex({ resume: true }),
+      account,
+    ],
+    ["Cuotas de Codex", "codex", () => sessionMenu(true)],
     ["Nuevo agente", "system-run", () => editAgent()],
     ["Navegador", "web-browser", browser],
     ["Buscar en terminal", "edit-find", search, "Ctrl ⇧ F"],
@@ -1140,7 +1152,6 @@ async function commands() {
           await query("clear", { project: path });
       },
     ],
-    ...flows.map(([n, v]) => [n, "workflow", () => flow(n, v), "Flujo"]),
     ...project().agents.map((a) => [
       a.name,
       "system-run",
@@ -1149,21 +1160,58 @@ async function commands() {
     ]),
     ...cfg.projects.map((p) => [p.name, "folder", () => choose(p), p.group]),
     ...fleet.commands(),
-    ...tasks.map((task) => [
-      task,
-      "utilities-terminal",
-      () => s.insert(task),
-      "Tarea",
-    ]),
   ];
-  palette("Comandos", async (q) =>
-    (
-      await query("rank", {
-        q,
-        items: entries.map((e) => e[0] + " " + (e[3] || "")),
-      })
-    ).map((i) => entries[i]),
-  );
+  let extra = [];
+  const refresh = palette("Comandos", async (q) => {
+    const rows = [...entries.slice(0, 5), ...extra, ...entries.slice(5)];
+    if (!q) return rows.slice(0, 80);
+    const matches = await query("rank", {
+      q,
+      items: rows.map((e) => e[0] + " " + (e[3] || "")),
+    });
+    return matches.map((i) => rows[i]);
+  });
+  const shell = s.params.kind === "shell" && !s.done;
+  let tasks = [],
+    recent = [],
+    workflows = [];
+  function update() {
+    const seen = new Set(workflows.map(([name]) => name));
+    extra = [...workflows];
+    function insert(label, glyph, hint) {
+      if (seen.has(label)) return;
+      seen.add(label);
+      extra.push([label, glyph, () => s.insert(label), hint]);
+    }
+    for (const [label] of recent)
+      insert(label, "document-open-recent", "Historial");
+    for (const label of tasks) insert(label, "utilities-terminal", "Tarea");
+    refresh();
+  }
+  query("flows", { project: path })
+    .then((rows) => {
+      workflows = rows.map(([n, v]) => [
+        n,
+        "workflow",
+        () => flow(n, v),
+        "Flujo",
+      ]);
+      update();
+    })
+    .catch(fail);
+  if (!shell) return;
+  query("history", { project: s.owner || s.params.cwd, limit: 30 })
+    .then((rows) => {
+      recent = rows;
+      update();
+    })
+    .catch(fail);
+  query("discover", { cwd: s.params.cwd || folders.root() })
+    .then((rows) => {
+      tasks = rows;
+      update();
+    })
+    .catch(fail);
 }
 function side() {
   $("aside").hidden = !$("aside").hidden;
@@ -1182,6 +1230,9 @@ function shortcut(e) {
       o: explorer.pick,
       t: () => launch(),
       w: () => close(active),
+      q: () => win.close(),
+      s: () => fleet.manager(),
+      a: () => active.t.selectAll(),
       d: split,
       e: blocks,
       f: search,
@@ -1210,17 +1261,22 @@ function shortcut(e) {
         $("#find").focus();
       },
     }[k];
-  if (ctrl && ["+", "=", "-"].includes(k))
+  if (ctrl && ["+", "=", "-", "0"].includes(k))
     fn = () => {
-      cfg.font = Math.min(28, Math.max(10, cfg.font + (k === "-" ? -1 : 1)));
+      const size =
+        k === "0"
+          ? 15
+          : Math.min(28, Math.max(10, cfg.font + (k === "-" ? -1 : 1)));
+      if (cfg.font === size) return;
+      cfg.font = size;
       save();
       sessions.forEach((s) => (s.t.options.fontSize = cfg.font));
       fit();
     };
   if (e.altKey && k === "n") fn = () => sessionMenu();
-  if (e.altKey && /^[123]$/.test(k)) {
+  if (e.altKey && !ctrl && /^[123]$/.test(k)) {
     const a = project().agents[+k - 1];
-    if (a) fn = () => runCodex({ ...a, title: a.name });
+    fn = a ? () => runCodex({ ...a, title: a.name }) : () => sessionMenu();
   }
   if (!fn) return false;
   e.preventDefault();

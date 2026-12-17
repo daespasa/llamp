@@ -133,14 +133,26 @@ export function palette(
     rows.forEach((b, j) => b.classList.toggle("chosen", j === index));
     rows[index].scrollIntoView({ block: "nearest" });
   }
-  async function reload() {
+  async function reload(preserve = false) {
     const n = ++request;
-    list.replaceChildren();
+    if (!preserve) list.replaceChildren();
     const rows = await provider(q.value);
-    if (request !== n || !q.isConnected) return;
+    if (request !== n || !q.isConnected || !dlg.open) return;
+    const selection =
+      preserve && index > 0
+        ? list.querySelector(".chosen")?.getAttribute("aria-label")
+        : null;
+    list.replaceChildren();
     for (const row of rows) list.append(item(...row));
     if (!rows.length) list.append(el("p", "", "Sin resultados"));
-    select(0);
+    select(
+      selection
+        ? Math.max(
+            0,
+            rows.findIndex(([name]) => name === selection),
+          )
+        : 0,
+    );
   }
   q.oninput = () => reload().catch(fail);
   q.onkeydown = (e) => {
@@ -157,4 +169,12 @@ export function palette(
   };
   q.focus();
   reload().catch(fail);
+  let frame;
+  return () => {
+    if (frame || !dlg.open || !q.isConnected) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      if (dlg.open && q.isConnected) reload(true).catch(fail);
+    });
+  };
 }
