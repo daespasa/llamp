@@ -1829,6 +1829,29 @@ finally:
     d.app.wait(timeout=4)
 
 
+def history_growth(d):
+    d.launch()
+    x("windowsize", "--sync", d.win, 900, 360)
+    d.run("seq 1 8000")
+    time.sleep(0.8)
+    x("windowsize", "--sync", d.win, 900, 1050)
+    time.sleep(0.6)
+    d.screenshot("history-expanded")
+    d.key("ctrl+shift+a", "ctrl+shift+c")
+    text = d.get()
+    assert "\n7999\n8000\n" in text
+    assert "\n12\n13\n" in text
+    assert len(set(text.splitlines()) & set(map(str, range(1, 8001)))) == 8000
+    d.run(r"printf '\033[3J'")
+    time.sleep(0.2)
+    d.key("ctrl+shift+a", "ctrl+shift+c")
+    text = d.get()
+    assert "\n12\n13\n" not in text
+    assert "\n7999\n8000\n" in text
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1861,6 +1884,7 @@ SCENARIOS = [
     split_projects,
     split_remote,
     slow_reader,
+    history_growth,
 ]
 if __name__ == "__main__":
     if (
