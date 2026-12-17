@@ -193,8 +193,24 @@ class Desktop:
 
     def stop(self):
         if self.app and self.app.poll() is None:
+            # Some scenarios deliberately leave several tabs open. After
+            # SIGTERM the shell still has to handle SIGHUP and write its last
+            # history entry. Do not remove the disposable HOME underneath it.
+            children = psutil.Process(self.app.pid).children(recursive=True)
             self.app.terminate()
             self.app.wait(timeout=5)
+            deadline = time.monotonic() + 5
+            while children:
+                _, remaining = psutil.wait_procs(children, timeout=0.05)
+                children = []
+                for process in remaining:
+                    try:
+                        if process.status() != psutil.STATUS_ZOMBIE:
+                            children.append(process)
+                    except psutil.NoSuchProcess:
+                        pass
+                if children and time.monotonic() > deadline:
+                    raise RuntimeError(f"Fixture processes still alive: {children}")
         if hasattr(self, "original"):
             assert self.workspace.read_bytes() == self.original
 
