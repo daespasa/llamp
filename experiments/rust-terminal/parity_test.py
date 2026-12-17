@@ -2370,6 +2370,50 @@ def git_worktrees(d):
     assert git("branch", "--show-current").strip() == "main"
 
 
+def project_commands(d):
+    body = r"""printf '%s\n' "$(basename "$0")" "$PWD" "$@" > "$HOME/action"
+echo "Local test complete" """
+    for name in ("git", "cerebro"):
+        fixture(d, name, body)
+    d.launch()
+    active = d.probe()
+    result = d.home / "action"
+    d.key("ctrl+p")
+    d.type("Estado Git")
+    time.sleep(0.25)
+    assert not result.exists()
+    d.key("Return")
+    args = d.read("action").splitlines()
+    assert args[:2] == ["git", str(d.home / "Atlas")] and args[-2:] == [
+        "status",
+        "-sb",
+    ], args
+    result.unlink()
+    time.sleep(0.3)
+    d.screenshot("git-status")
+    d.key("ctrl+shift+w")
+    assert d.probe() == active
+    d.click(60, 211, 3)
+    d.screenshot("project-shortcuts")
+    assert not result.exists()
+    d.key("End", "Return")
+    assert d.read("action").splitlines() == [
+        "cerebro",
+        str(d.home / "Llamp"),
+        "context",
+    ]
+    result.unlink()
+    time.sleep(0.3)
+    d.key("ctrl+shift+w")
+    assert d.probe() == active
+    palette(d, "Cerebro")
+    assert d.read("action").splitlines() == [
+        "cerebro",
+        str(d.home / "Atlas"),
+        "context",
+    ]
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2415,6 +2459,7 @@ SCENARIOS = [
     quick_agents,
     pointer_hints,
     git_worktrees,
+    project_commands,
 ]
 if __name__ == "__main__":
     if (

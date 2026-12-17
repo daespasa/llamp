@@ -10,6 +10,8 @@ use workspace::Account;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
     Open,
+    GitStatus(usize),
+    Cerebro(usize),
     Refresh,
     Register,
     Remove(usize),
@@ -362,9 +364,23 @@ impl Desk {
         };
         self.show(Sheet::new(Page::Provider, name, sub, icon, rows))
     }
-    fn launch_tool(&mut self, lab: &mut Lab, mut program: Program) -> Result<()> {
+    pub(super) fn project_commands(p: usize) -> Vec<Entry> {
+        let mut items = vec![Entry(
+            ico!("git"),
+            "Estado Git".into(),
+            A::Tool(Tool::GitStatus(p)),
+        )];
+        if profiles::program("cerebro").is_some_and(|path| tools::executable(&path)) {
+            items.push(Entry(
+                ico!("accessories-dictionary"),
+                "Cerebro".into(),
+                A::Tool(Tool::Cerebro(p)),
+            ));
+        }
+        items
+    }
+    fn launch_tool(&mut self, lab: &mut Lab, p: usize, mut program: Program) -> Result<()> {
         program.retain = true;
-        let p = self.project(lab);
         ensure!(
             tools::executable(&program.executable),
             "El ejecutable ya no está disponible"
@@ -380,6 +396,25 @@ impl Desk {
     pub fn tool(&mut self, lab: &mut Lab, op: Tool) -> Result<()> {
         match op {
             Tool::Open => self.open_tools(false),
+            Tool::GitStatus(p) => {
+                let mut cmd = Program::new(
+                    profiles::program("git").context("No se encontró Git")?,
+                    "Estado Git",
+                );
+                for part in ["--no-pager", "-c", "core.fsmonitor=false", "status", "-sb"] {
+                    cmd.arg(part);
+                }
+                cmd.env.push(("GIT_OPTIONAL_LOCKS", "0".into()));
+                self.launch_tool(lab, p, cmd)?;
+            }
+            Tool::Cerebro(p) => {
+                let mut cmd = Program::new(
+                    profiles::program("cerebro").context("No se encontró Cerebro")?,
+                    "Cerebro",
+                );
+                cmd.arg("context");
+                self.launch_tool(lab, p, cmd)?;
+            }
             Tool::Refresh => {
                 if self.sheets.last().is_some_and(|s| s.page == Page::Provider) {
                     self.back()
@@ -434,13 +469,13 @@ impl Desk {
                     .get(i)
                     .context("Actualiza la detección")?
                     .clone();
-                self.launch_tool(lab, program)?;
+                self.launch_tool(lab, self.project(lab), program)?;
             }
             Tool::Login(i) => {
                 let mut program = self.workspace.codex(i, None, false, None)?;
                 program.arg("login");
                 program.retain = true;
-                self.launch_tool(lab, program)?;
+                self.launch_tool(lab, self.project(lab), program)?;
             }
         }
         Ok(())

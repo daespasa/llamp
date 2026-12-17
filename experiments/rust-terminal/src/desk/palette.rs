@@ -94,6 +94,13 @@ impl Desk {
                 A::ClearHistory,
             ),
         ];
+        rows.extend(
+            Self::project_commands(p)
+                .into_iter()
+                .map(|Entry(icon, label, action)| {
+                    Field::action(label, icon, action).hint("Abrir en una terminal local")
+                }),
+        );
         rows.extend(self.device_actions(p, false));
         for (i, a) in self.workspace.projects[p].agents.iter().enumerate() {
             rows.push(

@@ -1150,6 +1150,9 @@ impl Desk {
                 Entry(ico!("keyboard"), "Atajos de teclado".into(), A::Help),
                 Entry(ico!("profile"), "Acerca de Llamp".into(), A::About),
             ]);
+            if lab.tabs[lab.active].device.is_none() {
+                items.extend(Self::project_commands(p));
+            }
             items.push(Entry(
                 ico!("command"),
                 "Herramientas y cuentas".into(),
@@ -1187,6 +1190,7 @@ impl Desk {
                 2,
                 Entry(ico!("branch"), "Ramas y worktrees".into(), A::Trees(i)),
             );
+            items.extend(Self::project_commands(i));
         }
         self.popup(x, y, items);
     }

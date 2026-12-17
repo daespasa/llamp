@@ -62,6 +62,34 @@ fn word(s: &str) -> bool {
         && s.bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"_-.@/:".contains(&c))
 }
+// Avoid launching Git on each first completion or explicit palette open in
+// ordinary directories. A linked checkout uses a .git file, not a directory.
+fn local_refs(root: &Path) -> Option<std::process::Output> {
+    if !root.ancestors().any(|dir| {
+        dir.join(".git").exists()
+            || (dir.join("HEAD").is_file()
+                && dir.join("objects").is_dir()
+                && dir.join("refs").is_dir())
+    }) {
+        return None;
+    }
+    std::process::Command::new("git")
+        .args([
+            "--no-pager",
+            "for-each-ref",
+            "--count=200",
+            "--format=%(refname:short)",
+            "refs/heads/",
+        ])
+        .current_dir(root)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_COMMON_DIR")
+        .output()
+        .ok()
+        .filter(|result| result.status.success())
+}
 pub fn discover(root: &Path) -> Vec<String> {
     let mut tasks = Vec::new();
     for (file, tool) in [
@@ -149,18 +177,7 @@ pub fn discover(root: &Path) -> Vec<String> {
             }
         }
     }
-    if let Ok(output) = std::process::Command::new("git")
-        .args([
-            "--no-pager",
-            "for-each-ref",
-            "--count=200",
-            "--format=%(refname:short)",
-            "refs/heads/",
-        ])
-        .current_dir(root)
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .output()
-    {
+    if let Some(output) = local_refs(root) {
         for name in String::from_utf8_lossy(&output.stdout)
             .lines()
             .filter(|s| word(s))
