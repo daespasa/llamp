@@ -139,6 +139,7 @@ pub struct Workspace {
     pub open_projects: Vec<PathBuf>,
     pub restore: bool,
     pub all_tabs: bool,
+    pub reduce_motion: bool,
     pub welcome: bool,
     #[serde(default = "enabled")]
     pub notifications: bool,

@@ -2890,6 +2890,63 @@ def session_recovery(d):
     assert d.workspace.read_bytes() == d.original
 
 
+def navigation(d):
+    # A two-digit counter and a long name used to compete for 81 pixels.
+    d.config["nickname"] = "Alex · Estudio de desarrollo"
+    for i in range(23):
+        folder = d.home / f"Project-{i+1}"
+        folder.mkdir()
+        d.projects.append(
+            dict(path=str(folder), group="Laboratorio", name=folder.name, agents=[])
+        )
+    d.launch()
+    initial = d.probe()
+
+    def change():
+        x("mousemove", "--window", d.win, 54, 772, "mousedown", 1, "mouseup", 1)
+        time.sleep(0.28)
+        x("mousemove", "--window", d.win, 550, 526)
+        time.sleep(0.1)
+
+    change()
+    frame = d.screenshot("navigation-projects")
+
+    def light(x1, x2):
+        return sum(
+            1
+            for r, g, b, *_ in frame.crop((x1, 760, x2, 784)).getdata()
+            if r > 112 and g > 112 and b > 112
+        )
+
+    assert light(42, 101) > 80 and light(110, 120) > 4 and light(120, 130) > 4
+    # SSH has its own button and the nickname only appears in the main menu.
+    d.click(200, 773)
+    d.key("Escape")
+    assert d.probe() == initial
+    d.click(92, 22)
+    d.screenshot("navigation-menu")
+    d.key("Down", "Down", "Right")
+    d.screenshot("navigation-sessions")
+    d.key("Left", "End", "Return", "ctrl+a")
+    d.type("Iris")
+    d.key(*(["Tab"] * 7), "space", "ctrl+s")
+    d.saved(lambda w: w.get("reduce_motion") and w["nickname"] == "Iris")
+    change()
+    d.click(92, 22)
+    d.key("Down", "Down", "Down", "Right", "Escape", "End", "Return")
+    d.key("ctrl+a", "ctrl+c")
+    assert d.get() == "Iris"
+    d.key("Escape")
+    assert d.probe() == initial
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+    d.launch(existing=True)
+    change()
+    assert native(d)["reduce_motion"]
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2946,6 +3003,7 @@ SCENARIOS = [
     hidden_output,
     missing_project,
     session_recovery,
+    navigation,
 ]
 if __name__ == "__main__":
     if (

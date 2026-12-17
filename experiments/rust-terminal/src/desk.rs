@@ -43,6 +43,7 @@ mod sessions;
 mod sheet;
 mod store;
 mod timing;
+use timing::Surface;
 mod workspace;
 mod worktrees;
 use sheet::{Field, Page, Sheet};
@@ -673,6 +674,7 @@ impl Desk {
             return self.tree_sidebar(c, win, gc, p);
         }
         self.schedule_ages(lab);
+        let motion = self.phase(Surface::Sidebar);
         if self.sessions {
             self.filters(c, win, gc, lab)?;
         }
@@ -857,12 +859,24 @@ impl Desk {
                     action: *a,
                 });
             }
+            self.paint.reveal(
+                motion,
+                if self.sessions { 7 } else { -7 },
+                1..SIDE - 1,
+                PANE,
+            );
             self.paint.show(c, win, gc, 0, y)?;
             y += 32;
         }
         if rows.is_empty() {
             self.paint.begin(SIDE, 32, PANE);
             self.paint.text(18, 21, 216, "Sin resultados", MUTED, 15.);
+            self.paint.reveal(
+                motion,
+                if self.sessions { 7 } else { -7 },
+                1..SIDE - 1,
+                PANE,
+            );
             self.paint.show(c, win, gc, 0, y)?;
             y += 32;
         }
@@ -1161,6 +1175,7 @@ impl Desk {
             && let Some(m) = &mut self.menu
         {
             m.selected = i;
+            return true;
         }
         self.dirty = true;
         true
@@ -1593,6 +1608,7 @@ impl Desk {
             A::Switch => {
                 self.exit_tree();
                 self.sessions = !self.sessions;
+                self.animate(Surface::Sidebar);
                 self.hidden = false;
                 self.query.clear();
                 self.offset = 0;
@@ -1601,6 +1617,7 @@ impl Desk {
                 self.exit_tree();
                 if a == A::FindProject && self.sessions {
                     self.sessions = false;
+                    self.animate(Surface::Sidebar);
                     self.query.clear();
                 }
                 self.hidden = false;

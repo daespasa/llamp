@@ -194,6 +194,46 @@ impl Paint {
             }
         }
     }
+    /// Move and fade a narrow band in its existing scratch buffer. The hit
+    /// areas are fixed from the first frame and terminal cells never move.
+    pub(super) fn reveal(&mut self, amount: f32, dx: i32, range: std::ops::Range<i32>, bg: u32) {
+        if amount <= 0. {
+            return;
+        }
+        let shift = (dx as f32 * amount).round() as i32;
+        let opacity = (amount * 140.).round() as u16;
+        let bg = bg.to_le_bytes();
+        let left = range.start.clamp(0, self.width) as usize;
+        let right = range.end.clamp(0, self.width) as usize;
+        if right <= left {
+            return;
+        }
+        let step = shift.unsigned_abs() as usize;
+        for row in self
+            .buf
+            .as_chunks_mut::<4>()
+            .0
+            .chunks_exact_mut(self.width as usize)
+        {
+            let area = &mut row[left..right];
+            let end = area.len() - step.min(area.len());
+            if shift > 0 && step < area.len() {
+                area.copy_within(..end, step);
+                area[..step].fill(bg);
+            } else if shift < 0 && step < area.len() {
+                area.copy_within(step.., 0);
+                area[end..].fill(bg);
+            }
+            for px in area {
+                if *px == bg {
+                    continue;
+                }
+                for k in 0..3 {
+                    px[k] = ((px[k] as u16 * (256 - opacity) + bg[k] as u16 * opacity) >> 8) as u8;
+                }
+            }
+        }
+    }
     pub fn icon(&mut self, x: i32, y: i32, icon: Icon, color: u32) {
         for (i, &v) in icon.iter().enumerate() {
             self.pixel(x + i as i32 % 16, y + i as i32 / 16, color, v)

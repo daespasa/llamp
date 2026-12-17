@@ -23,13 +23,14 @@ impl Desk {
         let hover = self.hover == A::Switch;
         let active_ssh = self.hover == A::Devices;
         let color = self.workspace.cursor();
+        let motion = self.phase(Surface::Sidebar);
         let p = &mut self.paint;
         p.begin(SIDE, 56, PANE);
         p.rect(0, 0, SIDE - 1, 1, 0, RULE);
         p.rect(SIDE - 1, 0, 1, 56, 0, RULE);
         p.rect(9, 10, 151, 36, 9, if hover { 0x303238 } else { 0x1b1c20 });
         p.icon(18, 20, icon, if hover { color } else { TEXT });
-        let label_size = 15.8;
+        let label_size = if n > 99 { 14.5 } else { 15.8 };
         let count_px = p.measure(&count, 13.3);
         let width = (count_px + 12).max(21);
         let x = (42 + p.measure(label, label_size) + 8).min(136 - width);
@@ -50,11 +51,17 @@ impl Desk {
             if hover { color } else { TEXT },
             13.3,
         );
+        p.reveal(
+            motion,
+            if self.sessions { 4 } else { -4 },
+            16..137,
+            if hover { 0x303238 } else { 0x1b1c20 },
+        );
         p.icon(
             138,
             20,
             if self.sessions {
-                ico!("pan-end")
+                ico!("pan-up")
             } else {
                 ico!("pan-down")
             },

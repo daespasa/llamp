@@ -124,6 +124,11 @@ impl Desk {
                 "Pestañas de todos los proyectos",
                 w.all_tabs,
             ));
+            rows.push(Field::toggle(
+                "reduce_motion",
+                "Reducir movimiento",
+                w.reduce_motion,
+            ));
             rows.push(
                 Field::action("Créditos y legal", ico!("profile"), A::About)
                     .hint(format!("Llamp {VERSION} · Linux · Rust")),
@@ -366,6 +371,7 @@ impl Desk {
                 w.notifications = sheet.on("notifications");
                 if sheet.page == Page::Preferences {
                     w.all_tabs = sheet.on("all_tabs");
+                    w.reduce_motion = sheet.on("reduce_motion");
                 }
                 w.welcome = false;
                 lab.font = w.font;

@@ -108,12 +108,12 @@ impl Desk {
                     A::Section(Section::Tools),
                 ),
                 Entry(
-                    ico!("blocks"),
+                    ico!("llamp-gauge"),
                     "Cuotas de uso".into(),
                     A::Quotas(self.workspace.account()),
                 ),
                 Entry(ico!("keyboard"), "Atajos de teclado".into(), A::Help),
-                Entry(ico!("profile"), "Acerca de Llamp".into(), A::About),
+                Entry(ico!("llamp-info"), "Acerca de Llamp".into(), A::About),
                 Entry(ico!("settings"), self.workspace.username(), A::Preferences),
             ],
             Section::Tabs => vec![
@@ -229,6 +229,7 @@ impl Desk {
             row_height,
         });
         self.edit = None;
+        self.animate(Surface::Menu);
         self.dirty = true;
         self.hide_hint();
     }
@@ -237,6 +238,7 @@ impl Desk {
         let width = menu.width();
         let is_app = menu.section != Section::Context;
         let mut y = menu.y;
+        let motion = self.phase(Surface::Menu);
         for i in menu.top..menu.top + menu.visible {
             let Entry(icon, title, a) = &menu.items[i];
             let (pad, h, tail) = menu.band(i);
@@ -324,6 +326,14 @@ impl Desk {
                 if to > from {
                     paint.rect(width - 4, from as i32, 2, (to - from) as i32, 1, 0x73767f);
                 }
+            }
+            if is_app {
+                paint.reveal(
+                    motion,
+                    if menu.section == Section::Main { -4 } else { 6 },
+                    5..width - 5,
+                    0x1b1c20,
+                );
             }
             paint.popup(
                 c,
