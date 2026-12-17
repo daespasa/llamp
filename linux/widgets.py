@@ -4,12 +4,11 @@ from presentation import ACCOUNT_COLORS, symbol
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-gi.require_version("Vte", "2.91")
 import math
 from datetime import datetime
 from pathlib import Path
 
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango, Vte
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 __all__ = [
     "ROOT",
@@ -18,7 +17,6 @@ __all__ = [
     "GdkPixbuf",
     "Gtk",
     "Pango",
-    "Vte",
     "action",
     "add",
     "box",

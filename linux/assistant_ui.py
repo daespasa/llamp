@@ -12,7 +12,6 @@ from widgets import (
     GLib,
     Gtk,
     Pango,
-    Vte,
     add,
     box,
     clear,
@@ -28,16 +27,7 @@ from widgets import (
 def text_range(term, start, end, col=None):
     if end < start:
         return ""
-    return (
-        term.get_text_range_format(
-            Vte.Format.TEXT,
-            start,
-            0,
-            end,
-            col if col is not None else term.get_column_count(),
-        )[0]
-        or ""
-    )
+    return term.text_range(start, end, col)
 
 
 def cwd(term):
@@ -587,7 +577,7 @@ class Palette:
         w = self.win
         t = w.active()
         if value is None and t and t.get_has_selection():
-            value = t.get_text_selected(Vte.Format.TEXT)
+            value = t.selected_text()
         if not value:
             w.warn("Selecciona el error en la terminal o abre un bloque.")
             return

@@ -23,7 +23,6 @@ from widgets import (
     GdkPixbuf,
     GLib,
     Gtk,
-    Vte,
     action,
     add,
     box,
@@ -1718,10 +1717,7 @@ class Window(Gtk.ApplicationWindow):
             if not text:
                 return
             if text != getattr(term, "query", None):
-                # PCRE2_MULTILINE | PCRE2_CASELESS. La búsqueda es literal.
-                pattern = Vte.Regex.new_for_search(re.escape(text), -1, 0x408)
-                term.search_set_regex(pattern, 0)
-                term.search_set_wrap_around(True)
+                term.set_search(text)
                 term.query = text
             if back:
                 term.search_find_previous()

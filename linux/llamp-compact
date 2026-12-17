@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+root=$(dirname "$(readlink -f "$0")")
+if [ ! -f "$root/target/release/llamp_screen.so" ]; then
+    echo "Build the CPU renderer with linux/build-compact.sh first." >&2
+    exit 1
+fi
+export LLAMP_RENDERER=compact
+export LLAMP_ORIGINAL_MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX-}"
+export LLAMP_ORIGINAL_MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_-}"
+export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072
+exec /usr/bin/python3 -EB "$root/termy.py" "$@"

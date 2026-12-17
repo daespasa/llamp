@@ -5,7 +5,6 @@ import json
 import os
 import subprocess
 import shutil
-import sqlite3
 import tempfile
 import time
 from pathlib import Path
@@ -61,6 +60,8 @@ def previous_workspace(base):
     db = base / "localstorage/tauri_localhost_0.localstorage"
     if not db.is_file():
         return None
+    import sqlite3
+
     with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
         row = conn.execute(
             "SELECT value FROM ItemTable WHERE key=?", ("termy-v1",)
@@ -143,6 +144,7 @@ def load(path=CONFIG):
             new.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=new.parent) as tmp:
                 from contextlib import closing
+                import sqlite3
 
                 with closing(
                     sqlite3.connect(old.as_uri() + "?mode=ro", uri=True)
