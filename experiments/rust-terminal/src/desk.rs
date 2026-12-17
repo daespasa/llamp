@@ -15,7 +15,9 @@ const SIDE: i32 = 248;
 const HEADER: i32 = 44;
 const MENU: i32 = 244;
 
+mod jobs;
 mod preferences;
+mod projects;
 mod sheet;
 mod workspace;
 use sheet::{Field, Page, Sheet};
@@ -23,6 +25,17 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    ProjectMenu,
+    EditProject(Option<usize>),
+    EditAgent(Option<usize>),
+    RemoveAgent(usize),
+    Browse(&'static str),
+    Folder(usize),
+    Import,
+    Fold(Option<usize>),
+    Favorite(usize),
+    Trees(usize),
+    Worktree(usize),
     Back,
     Submit,
     Preferences,
@@ -87,6 +100,8 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    jobs: jobs::Jobs,
+    projects: projects::Projects,
     sheets: Vec<Sheet>,
     pub redraw: bool,
     paint: Paint,
@@ -111,6 +126,8 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            jobs: jobs::Jobs::new(lab),
+            projects: projects::Projects::default(),
             sheets: vec![],
             redraw: false,
             paint: Paint::new()?,
@@ -214,11 +231,12 @@ impl Desk {
     }
     // Borrow labels so moving over the sidebar never clones the workspace.
     fn rows<'a>(
-        projects: &'a [Project],
+        workspace: &'a Workspace,
         sessions: bool,
         query: &str,
         lab: &'a Lab,
     ) -> Vec<(A, &'a str)> {
+        let projects = &workspace.projects;
         let query = query.to_lowercase();
         let matches = |a: &str, b: &str| {
             query.is_empty() || format!("{a} {b}").to_lowercase().contains(&query)
@@ -239,6 +257,14 @@ impl Desk {
                 }
             }
         } else {
+            if query.is_empty() && !workspace.favorites.is_empty() {
+                rows.push((A::Fold(None), "Favoritos"));
+                if !workspace.collapsed.iter().any(|g| g == "Favoritos") {
+                    rows.extend(workspace.favorites.iter().filter_map(|&i| {
+                        projects.get(i).map(|p| (A::Project(i), p.name.as_str()))
+                    }));
+                }
+            }
             // Preserve first-seen group order and the original project IDs.
             let mut indices = std::collections::HashMap::new();
             let mut groups = Vec::<Vec<usize>>::new();
@@ -247,13 +273,18 @@ impl Desk {
                     groups.push(Vec::new());
                     groups.len() - 1
                 });
-                if matches(&project.group, &project.name) {
+                if matches(&project.group, &project.name)
+                    || project.subtitle.to_lowercase().contains(&query)
+                {
                     groups[group].push(i);
                 }
             }
             for group in groups {
                 if let Some(&first) = group.first() {
-                    rows.push((A::None, &projects[first].group));
+                    rows.push((A::Fold(Some(first)), &projects[first].group));
+                    if query.is_empty() && workspace.collapsed.contains(&projects[first].group) {
+                        continue;
+                    }
                     rows.extend(
                         group
                             .into_iter()
@@ -380,7 +411,7 @@ impl Desk {
         self.paint.rect(
             10,
             9,
-            228,
+            192,
             34,
             8,
             if self.hover == A::More {
@@ -391,8 +422,22 @@ impl Desk {
         );
         self.paint.icon(21, 18, ico!("document-new"), TEXT);
         self.paint.text(46, 31, 145, "Nueva sesión", TEXT, 16.);
-        self.paint.text(193, 31, 44, "Alt N", MUTED, 14.);
-        self.hit(10, 53, 228, 34, A::More);
+        self.paint.text(159, 31, 44, "Alt N", MUTED, 14.);
+        self.hit(10, 53, 192, 34, A::More);
+        self.paint.rect(
+            207,
+            9,
+            31,
+            34,
+            7,
+            if self.hover == A::ProjectMenu {
+                0x33363c
+            } else {
+                ACTIVE
+            },
+        );
+        self.paint.icon(214, 18, ico!("folder-new"), TEXT);
+        self.hit(207, 53, 31, 34, A::ProjectMenu);
         self.paint.rect(10, 51, 228, 30, 7, 0x0a0b0d);
         self.paint.icon(20, 58, ico!("edit-find"), MUTED);
         let editing = matches!(self.edit, Some(Edit::Search));
@@ -427,14 +472,35 @@ impl Desk {
         }
         self.paint.rect(SIDE - 1, 0, 1, 88, 0, RULE);
         self.paint.show(c, win, gc, 0, HEADER)?;
-        let rows = Self::rows(&self.workspace.projects, self.sessions, &self.query, lab);
+        let rows = Self::rows(&self.workspace, self.sessions, &self.query, lab);
         let visible = self.visible();
         self.offset = self.offset.min(rows.len().saturating_sub(visible));
         let mut y = HEADER + 88;
         for (a, text) in rows.iter().skip(self.offset).take(visible) {
             self.paint.begin(SIDE, 32, PANE);
             self.paint.rect(SIDE - 1, 0, 1, 32, 0, RULE);
-            if *a == A::None {
+            if let A::Fold(_) = a {
+                let closed =
+                    self.query.is_empty() && self.workspace.collapsed.iter().any(|g| g == text);
+                self.paint.icon(
+                    15,
+                    9,
+                    if closed {
+                        ico!("go-next")
+                    } else {
+                        ico!("go-down")
+                    },
+                    MUTED,
+                );
+                self.paint.text(36, 23, SIDE - 60, text, MUTED, 14.4);
+                self.hits.push(Hit {
+                    x: 8,
+                    y,
+                    w: 230,
+                    h: 32,
+                    action: *a,
+                });
+            } else if *a == A::None {
                 self.paint.text(18, 23, SIDE - 32, text, MUTED, 14.);
             } else {
                 let active = *a == A::Project(p) || *a == A::Select(lab.active);
@@ -443,17 +509,29 @@ impl Desk {
                         .rect(9, 1, 229, 30, 6, if active { ACTIVE } else { HOVER });
                 }
                 let fg = if active { TEXT } else { 0xcbd0da };
-                self.paint.icon(
-                    20,
-                    8,
-                    if self.sessions {
-                        ico!("utilities-terminal")
+                let base = if active { MINT } else { MUTED };
+                let (glyph, tint, detail) = if let A::Project(i) = a {
+                    let project = &self.workspace.projects[*i];
+                    let glyph = if self.workspace.favorites.contains(i) {
+                        ico!("starred")
                     } else {
-                        ico!("folder")
-                    },
-                    if active { MINT } else { MUTED },
-                );
-                self.paint.text(45, 21, 155, text, fg, 15.8);
+                        projects::icon(&project.icon, ico!("folder"))
+                    };
+                    (
+                        glyph,
+                        projects::color(&project.color, base),
+                        project.subtitle.as_str(),
+                    )
+                } else {
+                    (ico!("utilities-terminal"), base, "")
+                };
+                self.paint.icon(20, 8, glyph, tint);
+                if detail.is_empty() {
+                    self.paint.text(45, 21, 155, text, fg, 15.8);
+                } else {
+                    self.paint.text(45, 14, 163, text, fg, 15.5);
+                    self.paint.text(45, 28, 163, detail, MUTED, 13.2);
+                }
                 if let A::Project(i) = a {
                     let n = lab.tabs.iter().filter(|t| t.project == *i).count();
                     if n > 0 {
@@ -627,6 +705,33 @@ impl Desk {
                 A::Preferences,
             ));
         }
+        if let A::Project(i) = target {
+            items.insert(
+                0,
+                Entry(
+                    ico!("document-edit"),
+                    "Editar proyecto y agentes".into(),
+                    A::EditProject(Some(i)),
+                ),
+            );
+            items.insert(
+                1,
+                Entry(
+                    ico!("starred"),
+                    if self.workspace.favorites.contains(&i) {
+                        "Quitar de favoritos"
+                    } else {
+                        "Añadir a favoritos"
+                    }
+                    .into(),
+                    A::Favorite(i),
+                ),
+            );
+            items.insert(
+                2,
+                Entry(ico!("branch"), "Ramas y worktrees".into(), A::Trees(i)),
+            );
+        }
         self.popup(x, y, items);
     }
     fn target(&self, x: i32, y: i32) -> A {
@@ -785,9 +890,9 @@ impl Desk {
                     }
                     self.edit = None;
                     return Some(
-                        Self::rows(&self.workspace.projects, self.sessions, &self.query, lab)
+                        Self::rows(&self.workspace, self.sessions, &self.query, lab)
                             .into_iter()
-                            .find(|r| r.0 != A::None)
+                            .find(|r| matches!(r.0, A::Project(_) | A::Select(_)))
                             .map_or(A::None, |r| r.0),
                     );
                 }
@@ -830,6 +935,34 @@ impl Desk {
         let p = lab.tabs[lab.active].project;
         let mut launch = None;
         match a {
+            A::ProjectMenu => self.popup(
+                8,
+                90,
+                vec![
+                    Entry(
+                        ico!("folder-new"),
+                        "Añadir carpeta".into(),
+                        A::EditProject(None),
+                    ),
+                    Entry(ico!("git"), "Importar proyectos Git".into(), A::Import),
+                    Entry(ico!("branch"), "Ramas y worktrees".into(), A::Trees(p)),
+                    Entry(
+                        ico!("document-edit"),
+                        "Editar proyecto y agentes".into(),
+                        A::EditProject(Some(p)),
+                    ),
+                ],
+            ),
+            A::EditProject(i) => self.edit_project(i),
+            A::EditAgent(i) => self.edit_agent(i),
+            A::RemoveAgent(i) => self.remove_agent(i),
+            A::Browse(key) => self.browse(key, None),
+            A::Folder(i) => self.folder(i),
+            A::Import => self.import_git(),
+            A::Trees(i) => self.worktrees(i),
+            A::Worktree(i) => self.open_tree(lab, i),
+            A::Fold(i) => self.fold(i),
+            A::Favorite(i) => self.favorite(i),
             A::Back => self.back(),
             A::Submit => self.submit(lab),
             A::Preferences => self.prefs(false),
@@ -958,18 +1091,25 @@ mod tests {
                 }
             });
         let lab = Lab::empty(async_channel::bounded(1).0);
-        let rows = |query| Desk::rows(&projects, false, query, &lab);
+        let workspace = Workspace {
+            projects: projects.to_vec(),
+            ..Default::default()
+        };
+        let rows = |query| Desk::rows(&workspace, false, query, &lab);
         assert_eq!(
             rows(""),
             [
-                (A::None, "Dev"),
+                (A::Fold(Some(0)), "Dev"),
                 (A::Project(0), "API"),
                 (A::Project(2), "Móvil"),
-                (A::None, "Personal"),
+                (A::Fold(Some(1)), "Personal"),
                 (A::Project(1), "Notas")
             ]
         );
-        assert_eq!(rows("MÓV"), [(A::None, "Dev"), (A::Project(2), "Móvil")]);
+        assert_eq!(
+            rows("MÓV"),
+            [(A::Fold(Some(2)), "Dev"), (A::Project(2), "Móvil")]
+        );
         assert!(rows("nothing").is_empty());
     }
 }

@@ -13,6 +13,14 @@ const EDGE: u32 = 0x34363c;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Project(Option<usize>),
+    Agent(Option<usize>),
+    RemoveAgent(usize),
+    Browse(&'static str),
+    Roots,
+    Scanning(u64),
+    Results,
+    Trees(usize),
     Welcome,
     Preferences,
     About,
@@ -156,6 +164,13 @@ impl Field {
             color: TEXT,
             control,
         }
+    }
+    pub fn multi(key: &'static str, label: &str, value: impl Into<String>) -> Self {
+        let mut f = Self::text(key, label, value);
+        if let Control::Text(e) = &mut f.control {
+            e.multi = true;
+        }
+        f
     }
     pub fn text(key: &'static str, label: &str, value: impl Into<String>) -> Self {
         Self::new(key, label, Control::Text(Editor::from(value.into())))
@@ -349,6 +364,9 @@ impl Sheet {
     }
     pub fn key(&mut self, k: &str, m: input::Modifiers) -> A {
         self.error.clear();
+        if self.page == Page::Results && k == " " {
+            return self.activate(1);
+        }
         let lower = k.to_ascii_lowercase();
         match lower.as_str() {
             "escape" => return A::Back,
@@ -519,14 +537,19 @@ impl Sheet {
                     }
                     ctl => {
                         let start = (w * 42 / 100).min(246);
-                        p.text(
-                            lx,
-                            26,
-                            start - lx - 6,
-                            &row.label,
-                            if focused { TEXT } else { 0xcad0da },
-                            15.5,
-                        );
+                        if matches!(ctl, Control::Toggle(_)) && !row.hint.is_empty() {
+                            p.text(lx, 19, w - 104, &row.label, TEXT, 15.7);
+                            p.text(lx, 36, w - 104, &row.hint, MUTED, 13.8);
+                        } else {
+                            p.text(
+                                lx,
+                                26,
+                                start - lx - 6,
+                                &row.label,
+                                if focused { TEXT } else { 0xcad0da },
+                                15.5,
+                            );
+                        }
                         match ctl {
                             Control::Toggle(value) => {
                                 p.rect(w - 58, 13, 34, 18, 9, if *value { MINT } else { 0x444750 });

@@ -278,7 +278,98 @@ def background(d):
     assert d.app.wait(timeout=4) == 0
 
 
-SCENARIOS = [terminal, preferences, background]
+def native(d):
+    return json.loads((d.home / ".config/llamp-lab/workspace.json").read_text())
+
+
+def projects(d):
+    d.launch()
+    first = d.probe()
+    d.click(60, 177, 3)
+    d.key("Return", "ctrl+a")
+    d.type("Orion")
+    d.key("Tab", "Tab")
+    d.type("API de pruebas")
+    d.key("Tab", "Tab", "Right", "Tab", "Right", "Tab", "Return")
+    d.key("ctrl+a")
+    d.type("Revisor")
+    d.key("Tab")
+    d.type("demo-model")
+    d.key("Tab", "Right", "Tab")
+    d.type("Comprueba los cambios")
+    d.key("ctrl+s")
+    d.screenshot("project-edit")
+    d.key("ctrl+s")
+    p = native(d)["projects"][0]
+    assert (
+        p["name"] == "Orion"
+        and p["color"] == "blue"
+        and p["icon"] == "utilities-terminal"
+    ), p
+    assert p["agents"][0]["effort"] == "high" and p["agents"][0]["name"] == "Revisor"
+    assert d.probe() == first
+    d.click(60, 177, 3)
+    d.key("Return")
+    d.key(*(["Tab"] * 7), "Return", "ctrl+a")
+    d.type("No guardar")
+    d.key("ctrl+s", "Escape")
+    assert native(d)["projects"][0]["agents"][0]["name"] == "Revisor"
+    d.click(60, 177, 3)
+    d.key("Down", "Return")
+    assert native(d)["favorites"] == [0]
+    d.click(51, 146)
+    assert native(d)["collapsed"] == ["Favoritos"]
+    d.screenshot("favorites")
+    d.key("ctrl+k")
+    d.type("pruebas")
+    d.key("Return")
+    assert d.probe() == first
+    d.click(220, 108)
+    (d.home / "Site").mkdir()
+    d.click(222, 66)
+    d.key("Return")
+    d.type(str(d.home / "Site"))
+    d.key("ctrl+s")
+    assert d.probe()[2] == "Site"
+    d.key("ctrl+shift+q")
+    assert d.app.wait(timeout=5) == 0
+
+
+def discovery(d):
+    repos = d.home / "repos"
+    for name in ("uno", "dos", "node_modules/oculto"):
+        (repos / name / ".git").mkdir(parents=True)
+    (repos / "enlace").symlink_to(repos / "uno")
+    d.launch()
+    d.click(222, 66)
+    d.key("Down", "Return")
+    d.type(str(repos))
+    d.screenshot("git-consent")
+    d.key("Escape")
+    assert not (d.home / ".config/llamp-lab/workspace.json").exists()
+    d.click(222, 66)
+    d.key("Down", "Return")
+    d.type(str(repos))
+    d.key("ctrl+s")
+    time.sleep(0.6)
+    d.screenshot("git-results")
+    d.type("dos")
+    d.key("space", "ctrl+s")
+    assert [p["name"] for p in native(d)["projects"]] == [
+        "Atlas",
+        "Llamp",
+        "Notas",
+        "dos",
+    ]
+    d.key("ctrl+k")
+    d.type("dos")
+    d.key("Return")
+    assert d.probe()[2] == "dos"
+    d.key("ctrl+shift+q")
+    assert d.app.wait(timeout=5) == 0
+
+
+SCENARIOS = [terminal, preferences, background, projects, discovery]
 if __name__ == "__main__":
     if (
         not os.environ.get("DISPLAY")

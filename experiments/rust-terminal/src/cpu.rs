@@ -571,6 +571,9 @@ pub fn run(native: bool) -> Result<()> {
                     }
                     action = Action::Quit;
                 } else {
+                    if let Some(d) = desk.as_mut() {
+                        d.poll(&mut lab);
+                    }
                     let n = lab.tabs.len();
                     if lab.reap() {
                         break;

@@ -31,11 +31,15 @@ impl Desk {
         self.redraw = true;
     }
     pub fn back(&mut self) {
-        if let Some(sheet) = self.sheets.pop()
-            && sheet.page == Page::Welcome
-        {
-            self.workspace.welcome = false;
-            self.persist();
+        if let Some(sheet) = self.sheets.pop() {
+            match sheet.page {
+                Page::Welcome => {
+                    self.workspace.welcome = false;
+                    self.persist();
+                }
+                Page::Scanning(id) => self.cancel_scan(id),
+                _ => {}
+            }
         }
         self.redraw = true;
         self.dirty = true;
@@ -237,7 +241,11 @@ impl Desk {
                     self.error(e);
                 }
             }
-            _ => {}
+            page => {
+                if let Err(e) = self.submit_projects(lab, page) {
+                    self.error(e)
+                }
+            }
         }
     }
 }
