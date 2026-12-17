@@ -20,15 +20,13 @@ The desktop build starts real processes and can detect local CLI profiles. Use a
 Install the Ubuntu packages listed in the Desktop workflow. Run these commands from the repository root. Tests use a temporary home and Xvfb. The package is written to `linux/target/release/bundle/deb`.
 
 ```sh
-cargo build --manifest-path linux/Cargo.toml --release --locked --features native --bins
-cargo test --manifest-path linux/Cargo.toml --locked --lib
-bash linux/test.sh
+export LLAMP_VERSION=1.5.0 LLAMP_RENDERER=rust
+bash linux/build-rust.sh check
 bash linux/package.sh
+bash linux/test-rust.sh linux/target/release/bundle/deb/llamp_1.5.0_amd64.deb
 ```
 
-The GTK 3 and VTE desktop uses system Python and shares Rust commands, quotas, discovery and Jira modules with macOS and Windows. WebKitGTK loads when opening the browser. The GTK 4 helper is optional at runtime.
-
-See [CPU terminal tests](linux/COMPACT.md) to compare the Rust renderer with VTE on the same desktop. The experimental Debian package is opt-in.
+The [Linux desktop](experiments/rust-terminal/src/desk.rs) and terminal renderer run in Rust. The browser uses WebKitGTK in a separate process. The package includes font and media helpers. See the [acceptance checks](experiments/rust-terminal/PARITY.md). The earlier GTK and VTE implementations remain available for comparison.
 
 ## Where to make changes
 
@@ -61,6 +59,10 @@ npx playwright install chromium
 node tests/desktop.cjs
 node tests/files.cjs
 node tests/discovery.cjs
+node tests/productivity.cjs
+node tests/workspace.cjs
+node tests/layout.cjs
+node tests/browser.cjs
 ```
 
 The browser tests substitute a simulated native bridge. For native changes, also test the affected platform with a temporary profile. Report which platforms you tested and which operations were simulated.

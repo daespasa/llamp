@@ -8,7 +8,7 @@
   <a href="https://github.com/daespasa/llamp/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/daespasa/llamp?color=76dabc&amp;label=stable&amp;style=flat-square"></a>
   <a href="https://github.com/daespasa/llamp/actions/workflows/desktop.yml"><img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-343841?style=flat-square"></a>
   <a href="https://github.com/daespasa/llamp/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/daespasa/llamp/total?color=92baff&amp;label=downloads&amp;style=flat-square"></a>
-  <a href="CONTRIBUTING.md"><img alt="Rust, GTK and Tauri 2" src="https://img.shields.io/badge/Rust-GTK%20%2B%20Tauri%202-c2acff?style=flat-square"></a>
+  <a href="CONTRIBUTING.md"><img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-c2acff?style=flat-square"></a>
 </p>
 
 **English** · [Español](README.es.md)　·　[User guide](docs/GUIDE.md)　·　[Development](CONTRIBUTING.md)　·　[Releases](https://github.com/daespasa/llamp/releases)
@@ -19,19 +19,19 @@ Keep a local server running in one pane and run tests in the other. Switch repos
 
 *Llamp with sample projects and simulated terminal output. The screenshots below use the same demo workspace.*
 
-Version 1.4 uses GTK and VTE on Linux and Tauri with xterm.js on macOS and Windows. All three share the Rust core. Press **F1** for shortcuts and **Ctrl + comma** for preferences, version and credits.
+Llamp 1.5 brings a native Rust desktop to Linux with compressed scrollback, separate terminal and interface fonts, and one quota ring per provider. On macOS and Windows, the Tauri and xterm.js desktop supports adjustable panes and a docked browser. Press **F1** for shortcuts and **Ctrl + comma** for preferences.
 
 ## Download
 
 Llamp means *lightning* in Valencian. Llamp detects local AI tools, lets you choose which Git projects to add and places colored window controls on the left on macOS.
 
-| Platform | [Stable · 1.4.0](https://github.com/daespasa/llamp/releases/tag/v1.4.0) |
+| Platform | [Stable · 1.5.0](https://github.com/daespasa/llamp/releases/tag/v1.5.0) |
 | --- | --- |
-| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-linux-amd64.deb) |
-| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-macos-arm64.dmg) |
-| macOS · Intel | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-windows-x64.exe) |
-| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.4.0/SHA256SUMS) |
+| Ubuntu 24.04 · x64 | [Download .deb](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-macos-arm64.dmg) |
+| macOS · Intel | [Download .dmg](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Download .exe](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-windows-x64.exe) |
+| SHA-256 checksums | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.5.0/SHA256SUMS) |
 
 > **Before installing** · Windows and macOS packages are unsigned. The macOS app is also unnotarized. Your OS may block installation. [Check the file and follow the platform instructions](docs/GUIDE.md#installation).
 
@@ -48,7 +48,9 @@ Llamp opens **Inicio** without scanning directories or importing catalogues. Cho
 
 Declining or cancelling leaves the catalogue unchanged. Existing installations retain their local projects and preferences.
 
-Open **Perfil → Herramientas de IA** to review detected clients or register a name and absolute executable path. The file name selects a compatible adapter. A client can use multiple providers. Detection runs locally without launching clients, reading credentials or contacting services. Only Codex exposes supported per-profile readings with sample and reset times. Llamp uses explicit percentages from local Codex `rate_limits` events. It never estimates balances from tokens. Missing and expired readings show **Cuota no disponible**.
+Open **Herramientas y cuentas** on Linux or **Perfil → Herramientas de IA** on macOS and Windows to review detected clients. Detection runs locally. Llamp reads explicit Codex quotas per profile and discards expired percentages.
+
+On Linux, open **⋯ → Cuotas de uso → Elegir cuotas visibles** to choose accounts and periods for each provider. Each ring switches readings every five seconds. Hover to pause or scroll to switch. [Connect a quota source](docs/GUIDE.md#rust-desktop-for-linux--15).
 
 ### Local coverage on Linux
 
@@ -57,11 +59,11 @@ Any listed signal suffices. Llamp checks executables on PATH and in local progra
 | Tool | Executable | Extension or directory | Quota | Multiple profiles |
 |---|---|---|---|---|
 | Codex | `codex`, `codex-*` | `openai.chatgpt`, `$CODEX_HOME/sessions`, `~/.codex*/sessions` | OpenAI | Yes |
-| Claude Code | `claude` | [`anthropic.claude-code`](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) | No | No |
+| Claude Code | `claude` | [`anthropic.claude-code`](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) | Opt-in status line | No |
 | Antigravity | `antigravity`, `agy` | `~/.config/Antigravity` | No | No |
-| [OpenCode](https://opencode.ai/docs/cli) | `opencode` | — | No | No |
+| [OpenCode](https://opencode.ai/docs/cli) | `opencode` | — | Local export | No |
 | Gemini CLI | `gemini` | — | No | No |
-| GitHub Copilot CLI | `copilot` | — | No | No |
+| GitHub Copilot CLI | `copilot` | — | Local events | No |
 | Cursor | `cursor`, `cursor-agent` | `~/.config/Cursor` | No | No |
 | Windsurf | `windsurf` | `~/.config/Windsurf` | No | No |
 | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` | — | No | No |

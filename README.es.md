@@ -8,7 +8,7 @@
   <a href="https://github.com/daespasa/llamp/releases/latest"><img alt="Última versión estable" src="https://img.shields.io/github/v/release/daespasa/llamp?color=76dabc&amp;label=estable&amp;style=flat-square"></a>
   <a href="https://github.com/daespasa/llamp/actions/workflows/desktop.yml"><img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-343841?style=flat-square"></a>
   <a href="https://github.com/daespasa/llamp/releases"><img alt="Descargas" src="https://img.shields.io/github/downloads/daespasa/llamp/total?color=92baff&amp;label=descargas&amp;style=flat-square"></a>
-  <a href="CONTRIBUTING.es.md"><img alt="Rust, GTK y Tauri 2" src="https://img.shields.io/badge/Rust-GTK%20%2B%20Tauri%202-c2acff?style=flat-square"></a>
+  <a href="CONTRIBUTING.es.md"><img alt="Rust y Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-c2acff?style=flat-square"></a>
 </p>
 
 [English](README.md) · **Español**　·　[Guía de uso](docs/GUIDE.es.md)　·　[Desarrollo](CONTRIBUTING.es.md)　·　[Versiones](https://github.com/daespasa/llamp/releases)
@@ -19,19 +19,19 @@ Deja el servidor local en un panel y ejecuta las pruebas en el otro. Cambia de r
 
 *Llamp con proyectos de ejemplo y salida de terminal simulada. Todas las capturas usan el mismo entorno de demostración.*
 
-La versión 1.4 usa GTK y VTE en Linux. En macOS y Windows usa Tauri y xterm.js. Las tres plataformas comparten el núcleo de Rust. Pulsa **F1** para consultar los atajos y **Ctrl + coma** para abrir las preferencias, la versión y los créditos.
+Llamp 1.5 estrena una interfaz nativa en Rust para Linux con historial comprimido, fuentes independientes para la terminal y los menús, y un círculo de cuota por proveedor. En macOS y Windows, Tauri y xterm.js permiten ajustar los paneles y abrir el navegador junto a la terminal. **F1** muestra los atajos y **Ctrl + coma** abre las preferencias.
 
 ## Descargas
 
 Llamp significa *rayo* en valenciano. Llamp detecta herramientas de IA locales, te permite elegir los proyectos Git que quieres añadir y sitúa los controles de colores a la izquierda en macOS.
 
-| Plataforma | [Estable · 1.4.0](https://github.com/daespasa/llamp/releases/tag/v1.4.0) |
+| Plataforma | [Estable · 1.5.0](https://github.com/daespasa/llamp/releases/tag/v1.5.0) |
 | --- | --- |
-| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-linux-amd64.deb) |
-| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-macos-arm64.dmg) |
-| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/llamp/releases/download/v1.4.0/Llamp-1.4.0-windows-x64.exe) |
-| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.4.0/SHA256SUMS) |
+| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-macos-arm64.dmg) |
+| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-windows-x64.exe) |
+| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.5.0/SHA256SUMS) |
 
 > **Antes de instalar** · Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. El sistema puede bloquear la instalación. [Comprueba el archivo y sigue las instrucciones de tu plataforma](docs/GUIDE.es.md#instalación).
 
@@ -48,7 +48,9 @@ Llamp abre **Inicio** sin recorrer carpetas ni importar catálogos. En la bienve
 
 Cancelar o rechazar el permiso conserva el catálogo. Las instalaciones existentes mantienen sus proyectos y preferencias locales.
 
-En **Perfil → Herramientas de IA** puedes consultar la detección y registrar un nombre y una ruta absoluta ejecutable. El nombre del archivo determina el adaptador compatible. Los clientes sin lectura explícita muestran **Cuota no disponible**. Una herramienta puede usar distintos proveedores. La detección no ejecuta clientes, lee credenciales ni consulta servicios. Solo Codex muestra cuotas por perfil, con la fecha de muestra y el reinicio de cada ventana. Se usa el porcentaje explícito de `rate_limits` de los eventos locales de Codex. Los tokens no se convierten en saldo y las ventanas vencidas se muestran sin porcentaje.
+Abre **Herramientas y cuentas** en Linux o **Perfil → Herramientas de IA** en macOS y Windows para revisar los clientes detectados. La detección es local. Llamp lee las cuotas explícitas de Codex por perfil y descarta los porcentajes caducados.
+
+En Linux, **⋯ → Cuotas de uso → Elegir cuotas visibles** permite elegir las cuentas y periodos de cada proveedor. El círculo alterna las lecturas cada cinco segundos. Pasa el ratón por encima para pausar y usa la rueda para cambiar de lectura. [Cómo conectar cada fuente](docs/GUIDE.es.md#linux-en-rust--15).
 
 ### Cobertura local en Linux
 
@@ -57,11 +59,11 @@ Basta una señal por fila. Se comprueban ejecutables en PATH y directorios local
 | Herramienta | Ejecutable | Extensión o directorio | Cuota | Varios perfiles |
 |---|---|---|---|---|
 | Codex | `codex`, `codex-*` | `openai.chatgpt`, `$CODEX_HOME/sessions`, `~/.codex*/sessions` | OpenAI | Sí |
-| Claude Code | `claude` | [`anthropic.claude-code`](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) | No | No |
+| Claude Code | `claude` | [`anthropic.claude-code`](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) | Barra de estado opcional | No |
 | Antigravity | `antigravity`, `agy` | `~/.config/Antigravity` | No | No |
-| [OpenCode](https://opencode.ai/docs/cli) | `opencode` | — | No | No |
+| [OpenCode](https://opencode.ai/docs/cli) | `opencode` | — | Exportación local | No |
 | Gemini CLI | `gemini` | — | No | No |
-| GitHub Copilot CLI | `copilot` | — | No | No |
+| GitHub Copilot CLI | `copilot` | — | Eventos locales | No |
 | Cursor | `cursor`, `cursor-agent` | `~/.config/Cursor` | No | No |
 | Windsurf | `windsurf` | `~/.config/Windsurf` | No | No |
 | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` | — | No | No |

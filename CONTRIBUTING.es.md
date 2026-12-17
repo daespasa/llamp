@@ -20,13 +20,13 @@ La aplicación de escritorio ejecuta procesos reales y puede detectar perfiles l
 Instala los paquetes de Ubuntu indicados en el flujo Desktop. Desde la raíz, ejecuta los comandos siguientes. Las pruebas usan una carpeta personal temporal y Xvfb. El paquete se crea en `linux/target/release/bundle/deb`.
 
 ```sh
-cargo build --manifest-path linux/Cargo.toml --release --locked --features native --bins
-cargo test --manifest-path linux/Cargo.toml --locked --lib
-bash linux/test.sh
+export LLAMP_VERSION=1.5.0 LLAMP_RENDERER=rust
+bash linux/build-rust.sh check
 bash linux/package.sh
+bash linux/test-rust.sh linux/target/release/bundle/deb/llamp_1.5.0_amd64.deb
 ```
 
-La interfaz GTK 3 y VTE usa Python del sistema y comparte los módulos Rust de comandos, cuotas, descubrimiento y Jira con macOS y Windows. WebKitGTK se carga al abrir el navegador. El ejecutable auxiliar GTK 4 es opcional durante el uso.
+La [interfaz de Linux](experiments/rust-terminal/src/desk.rs) y el renderizador de terminal se ejecutan en Rust. El navegador usa WebKitGTK en un proceso independiente. El paquete incluye los ejecutables auxiliares de fuentes y multimedia. Consulta los [criterios de prueba](experiments/rust-terminal/PARITY.md). Las variantes GTK y VTE anteriores se conservan para comparar su comportamiento.
 
 ## Dónde hacer cada cambio
 
@@ -59,6 +59,10 @@ npx playwright install chromium
 node tests/desktop.cjs
 node tests/files.cjs
 node tests/discovery.cjs
+node tests/productivity.cjs
+node tests/workspace.cjs
+node tests/layout.cjs
+node tests/browser.cjs
 ```
 
 Las pruebas de navegador simulan la comunicación con el sistema nativo. Si cambias código nativo, prueba también la plataforma afectada con un perfil temporal. Indica qué sistemas has probado y qué operaciones has simulado.
