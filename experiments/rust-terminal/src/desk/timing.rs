@@ -1,4 +1,4 @@
-//! One lazy, interruptible timer for session ages and delayed pointer hints.
+//! One lazy, interruptible timer for session ages, hints and restore state.
 //! A newer deadline can only bring the next wake-up forward. On wake-up we
 //! re-check the live UI state, so cancelled hints never paint a stale target.
 use super::*;
@@ -8,6 +8,7 @@ use std::time::Instant;
 #[derive(Default)]
 pub(super) struct Timer {
     armed: Option<Instant>,
+    checkpoint: Option<Instant>,
     tx: Option<mpsc::Sender<Instant>>,
 }
 
@@ -23,9 +24,22 @@ fn wait(rx: &mpsc::Receiver<Instant>) -> Option<Instant> {
 }
 
 impl Desk {
+    /// Collapse bursts of tab navigation into one profile comparison.
+    /// Track changes even if the window becomes obscured before the next draw.
+    pub fn tabs_changed(&mut self) {
+        if self.workspace.warning.is_none() && !self.workspace.welcome {
+            self.timer.checkpoint = Some(Instant::now() + std::time::Duration::from_millis(450));
+            self.schedule_ui();
+        }
+    }
     pub(super) fn schedule_ui(&mut self) {
         let age = self.age_due.filter(|_| self.sessions && self.left() > 0);
-        let Some(next) = age.into_iter().chain(self.hint.due).min() else {
+        let Some(next) = age
+            .into_iter()
+            .chain(self.hint.due)
+            .chain(self.timer.checkpoint)
+            .min()
+        else {
             return;
         };
         if self.timer.armed.is_some_and(|at| at <= next) {
@@ -51,6 +65,12 @@ impl Desk {
         }
         self.timer.armed = None;
         let now = Instant::now();
+        if self.timer.checkpoint.is_some_and(|t| t <= now) {
+            self.timer.checkpoint = None;
+            if self.update_selection(lab) {
+                self.persist();
+            }
+        }
         if self.age_due.is_some_and(|t| t <= now) {
             self.age_due = None;
             self.dirty |= self.sessions && self.left() > 0;
@@ -59,6 +79,7 @@ impl Desk {
             self.hint.due = None;
             self.show_hint(lab);
         }
+        self.schedule_ui();
     }
 }
 

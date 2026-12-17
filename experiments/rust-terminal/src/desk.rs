@@ -352,27 +352,40 @@ impl Desk {
             self.workspace.selected
         }
     }
-    pub fn remember(&mut self, lab: &Lab) -> Result<()> {
+    /// Reopen one local shell per project. A remote tab can be organised
+    /// inside a project but is never evidence of a local shell to restart.
+    fn update_selection(&mut self, lab: &Lab) -> bool {
+        let w = &mut self.workspace;
+        let mut changed = false;
         if let Some(t) = lab.tabs.get(lab.active)
-            && t.project < self.workspace.projects.len()
+            && t.project < w.projects.len()
+            && w.selected != t.project
         {
-            self.workspace.selected = t.project;
+            w.selected = t.project;
+            changed = true;
         }
-        self.workspace.open_projects = if self.workspace.restore {
-            self.workspace
-                .projects
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| {
-                    lab.tabs
-                        .iter()
-                        .any(|t| t.project == *i && t.device.is_none())
-                })
-                .map(|(_, p)| p.path.clone())
-                .collect()
-        } else {
-            vec![]
-        };
+        if !w.restore {
+            let removed = !w.open_projects.is_empty();
+            w.open_projects.clear();
+            return changed || removed;
+        }
+        let mut ids = lab
+            .tabs
+            .iter()
+            .filter(|t| t.device.is_none() && t.project < w.projects.len())
+            .map(|t| t.project)
+            .collect::<Vec<_>>();
+        ids.sort_unstable();
+        ids.dedup();
+        let paths = ids.iter().map(|&i| &w.projects[i].path);
+        if paths.clone().ne(w.open_projects.iter()) {
+            w.open_projects = paths.cloned().collect();
+            changed = true;
+        }
+        changed
+    }
+    pub fn remember(&mut self, lab: &Lab) -> Result<()> {
+        self.update_selection(lab);
         self.save_profile()
     }
     pub fn left(&self) -> i32 {

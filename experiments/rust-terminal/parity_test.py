@@ -2837,6 +2837,39 @@ def missing_project(d):
     assert d.workspace.read_bytes() == d.original
 
 
+def session_recovery(d):
+    # A compositor crash cannot run the final close dialog. Only project
+    # paths are recovered. Neither commands nor remote sessions are replayed.
+    atlas, llamp, _ = (p["path"] for p in d.projects)
+    d.config.update(restore=True, open_projects=[atlas])
+    d.launch()
+    a = d.probe()
+    d.click(64, 211)
+    b = d.probe()
+    assert a[2] == "Atlas" and b[2] == "Llamp"
+    d.run('echo once >> "$HOME/count"')
+    d.saved(lambda w: w["selected"] == 1 and w["open_projects"] == [atlas, llamp])
+    # Splitting, moving within the same project and changing focus quickly
+    # must not trigger a write per key.
+    st = d.settings.stat()
+    d.key("ctrl+shift+t", "ctrl+Page_Up", "ctrl+Page_Down")
+    for _ in range(2):
+        d.key("ctrl+Tab", "ctrl+Tab", "ctrl+Tab")
+    time.sleep(0.8)
+    assert d.settings.stat().st_mtime_ns == st.st_mtime_ns
+    d.screenshot("recovery")
+    d.stop()
+    d.launch(existing=True)
+    b2 = d.probe()
+    assert b2[2] == "Llamp" and b2[0] != b[0]
+    d.key("ctrl+Tab")
+    assert d.probe()[2] == "Atlas"
+    assert d.read("count") == "once"
+    d.key("ctrl+shift+w", "Down", "Return")
+    d.saved(lambda w: w["selected"] == 1 and w["open_projects"] == [llamp])
+    assert d.workspace.read_bytes() == d.original
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2892,6 +2925,7 @@ SCENARIOS = [
     refined_menus,
     hidden_output,
     missing_project,
+    session_recovery,
 ]
 if __name__ == "__main__":
     if (

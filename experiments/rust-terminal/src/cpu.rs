@@ -488,6 +488,7 @@ pub fn run(native: bool) -> Result<()> {
         let overlay = desk.as_ref().is_some_and(Desk::overlay);
         let mut reset = false;
         let event = c.wait_for_event()?;
+        let previous_tabs = (lab.tabs.len(), lab.tabs[lab.active].project);
         let old_layout = (
             lab.divider_ratio(),
             lab.font,
@@ -803,6 +804,9 @@ pub fn run(native: bool) -> Result<()> {
             }
             if lab.tabs[lab.active].writer.overflow() {
                 d.error("Terminal ocupada. Se descartó la entrada.")
+            }
+            if previous_tabs != (lab.tabs.len(), lab.tabs[lab.active].project) {
+                d.tabs_changed();
             }
             d.sync_files(&lab);
             reset |= d.sync_web(&*c, win, width.into(), height.into())?;
