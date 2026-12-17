@@ -453,6 +453,25 @@ impl Sheet {
             self.scroll(if button == 4 { -3 } else { 3 });
             return A::None;
         }
+        if button != 1 {
+            // A secondary click can cycle choices backwards, never invoke
+            // an action, submit a form or dismiss uncommitted changes.
+            if button == 3
+                && (f.x..f.x + f.w).contains(&x)
+                && (f.list..f.y + f.h - FOOT).contains(&y)
+            {
+                let index = self.offset + ((y - f.list) / ROW) as usize;
+                if self
+                    .visible
+                    .get(index)
+                    .is_some_and(|&i| matches!(self.rows[i].control, Control::Choice(..)))
+                {
+                    self.focus(index);
+                    return self.activate(-1);
+                }
+            }
+            return A::None;
+        }
         if x < f.x || x >= f.x + f.w || y < f.y || y >= f.y + f.h {
             return A::Back;
         }
@@ -472,7 +491,7 @@ impl Sheet {
             if index < self.visible.len() {
                 self.focus(index);
                 self.filtering = self.search.is_some();
-                return self.activate(if button == 3 { -1 } else { 1 });
+                return self.activate(1);
             }
         } else if self.search.is_some() {
             self.filtering = true;

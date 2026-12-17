@@ -158,6 +158,31 @@ struct Popup {
     y: i32,
     items: Vec<Entry>,
     selected: usize,
+    top: usize,
+    visible: usize,
+}
+impl Popup {
+    fn focus(&mut self, n: usize) {
+        self.selected = n.min(self.items.len() - 1);
+        self.top = self
+            .top
+            .min(self.selected)
+            .max((self.selected + 1).saturating_sub(self.visible));
+    }
+    fn scroll(&mut self, delta: isize) {
+        self.top = self
+            .top
+            .saturating_add_signed(delta)
+            .min(self.items.len() - self.visible);
+        self.selected = self.selected.clamp(self.top, self.top + self.visible - 1);
+    }
+    fn row(&self, x: i32, y: i32) -> Option<usize> {
+        if !(self.x..self.x + MENU).contains(&x) || y < self.y {
+            return None;
+        }
+        let n = ((y - self.y) / 34) as usize;
+        (n < self.visible).then_some(n + self.top)
+    }
 }
 enum Edit {
     Find,
@@ -338,6 +363,9 @@ impl Desk {
     pub fn resize(&mut self, lab: &mut Lab, w: u16, h: u16) {
         self.width = w.into();
         self.height = h.into();
+        if self.width < 420 {
+            self.exit_tree()
+        }
         self.menu = None;
         self.remote_bar = lab.tabs.get(lab.active).is_some_and(|t| t.device.is_some());
         lab.resize(
@@ -854,7 +882,13 @@ impl Desk {
             return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height));
         }
         if let Some(menu) = &self.menu {
-            for (i, Entry(icon, title, action)) in menu.items.iter().enumerate() {
+            for (i, Entry(icon, title, action)) in menu
+                .items
+                .iter()
+                .enumerate()
+                .skip(menu.top)
+                .take(menu.visible)
+            {
                 self.paint.begin(MENU, 34, POP);
                 if menu.selected == i {
                     self.paint.rect(4, 2, MENU - 8, 30, 6, 0x35373f);
@@ -875,8 +909,19 @@ impl Desk {
                     },
                 );
                 self.paint.text(40, 22, MENU - 52, title, fg, 15.8);
-                self.paint
-                    .show(c, win, gc, menu.x, menu.y + 34 * i as i32)?;
+                let y = (i - menu.top) * 34;
+                if menu.items.len() > menu.visible {
+                    let scale = menu.visible * 34;
+                    let top = menu.top * scale / menu.items.len();
+                    let bottom = (menu.top + menu.visible) * scale / menu.items.len();
+                    let from = top.saturating_sub(y);
+                    let to = bottom.saturating_sub(y).min(34);
+                    if to > from {
+                        self.paint
+                            .rect(MENU - 4, from as i32, 2, (to - from) as i32, 1, 0x73767f);
+                    }
+                }
+                self.paint.show(c, win, gc, menu.x, menu.y + y as i32)?;
             }
         } else if matches!(self.edit, Some(Edit::Find)) {
             self.search_bar(c, win, gc)?;
@@ -912,11 +957,17 @@ impl Desk {
     }
     fn popup(&mut self, x: i32, y: i32, items: Vec<Entry>) {
         let x = x.clamp(0, (self.width - MENU).max(0));
-        let y = y.clamp(0, (self.height - items.len() as i32 * 34).max(0));
+        if items.is_empty() {
+            return;
+        }
+        let visible = items.len().min((self.height / 34).max(1) as usize);
+        let y = y.clamp(0, (self.height - visible as i32 * 34).max(0));
         self.menu = Some(Popup {
             x,
             y,
             items,
+            visible,
+            top: 0,
             selected: 0,
         });
         self.edit = None;
@@ -1008,7 +1059,32 @@ impl Desk {
                 "Abrir archivo…".into(),
                 A::PickFile,
             ));
-            items.push(Entry(ico!("web-browser"), "Navegador".into(), A::Browser));
+            items.extend([
+                Entry(
+                    ico!("view-dual"),
+                    if lab.split.is_some() {
+                        "Reunir paneles"
+                    } else {
+                        "Dividir terminal"
+                    }
+                    .into(),
+                    A::Divide,
+                ),
+                Entry(ico!("web-browser"), "Navegador".into(), A::Browser),
+                Entry(ico!("server"), "Dispositivos SSH".into(), A::Devices),
+                Entry(
+                    ico!("issue"),
+                    "Buscar en Jira".into(),
+                    A::Jira(jira::Jira::Open),
+                ),
+                Entry(
+                    ico!("accessories-text-editor"),
+                    "Notas de Obsidian".into(),
+                    A::Notes(notes::Notes::Open),
+                ),
+                Entry(ico!("keyboard"), "Atajos de teclado".into(), A::Help),
+                Entry(ico!("profile"), "Acerca de Llamp".into(), A::About),
+            ]);
             items.push(Entry(
                 ico!("command"),
                 "Herramientas y cuentas".into(),
@@ -1051,13 +1127,7 @@ impl Desk {
     }
     fn target(&self, x: i32, y: i32) -> A {
         if let Some(m) = &self.menu {
-            if (m.x..m.x + MENU).contains(&x) && y >= m.y {
-                let i = ((y - m.y) / 34) as usize;
-                if i < m.items.len() {
-                    return A::Item(i);
-                }
-            }
-            return A::None;
+            return m.row(x, y).map_or(A::None, A::Item);
         }
         let edge = match (x < 4, x >= self.width - 4, y < 4, y >= self.height - 4) {
             (true, _, true, _) => Some(0),
@@ -1115,14 +1185,18 @@ impl Desk {
         }
         let a = self.target(x, y);
         self.hover = A::None;
-        if self.menu.is_some() {
-            let m = self.menu.take().unwrap();
+        if let Some(menu) = &mut self.menu {
             self.dirty = true;
-            return if let A::Item(i) = a {
-                m.items[i].2
-            } else {
-                A::None
+            if matches!(button, 4 | 5) {
+                menu.scroll(if button == 4 { -3 } else { 3 });
+                return A::None;
+            }
+            let action = match (button, a) {
+                (1, A::Item(i)) => menu.items[i].2,
+                _ => A::None,
             };
+            self.menu = None;
+            return action;
         }
         self.edit = None;
         self.message.clear();
@@ -1203,8 +1277,13 @@ impl Desk {
         if let Some(m) = &mut self.menu {
             let n = m.items.len();
             match key {
-                "up" => m.selected = (m.selected + n - 1) % n,
-                "down" | "tab" => m.selected = (m.selected + 1) % n,
+                "up" => m.focus((m.selected + n - 1) % n),
+                "tab" if shift => m.focus((m.selected + n - 1) % n),
+                "down" | "tab" => m.focus((m.selected + 1) % n),
+                "home" => m.focus(0),
+                "end" => m.focus(n - 1),
+                "pageup" => m.focus(m.selected.saturating_sub(m.visible)),
+                "pagedown" => m.focus(m.selected + m.visible),
                 "enter" => {
                     let action = m.items[m.selected].2;
                     self.menu = None;
@@ -1610,6 +1689,30 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_menu_wheel_and_keyboard_hit_the_same_item() {
+        let mut menu = Popup {
+            x: 7,
+            y: 5,
+            items: (0..15)
+                .map(|i| Entry(ico!("file"), i.to_string(), A::None))
+                .collect(),
+            selected: 0,
+            top: 0,
+            visible: 5,
+        };
+        menu.focus(14);
+        assert_eq!(menu.row(8, 5 + 4 * 34), Some(14));
+        assert_eq!(menu.row(8, 5 + 5 * 34), None);
+        menu.scroll(-3);
+        assert_eq!(menu.row(8, 5), Some(7));
+        assert_eq!(menu.selected, 11);
+        menu.focus(0);
+        assert_eq!(menu.top, 0);
+        menu.scroll(100);
+        assert_eq!(menu.selected, 10);
+    }
 
     #[test]
     fn search_keeps_workspace_ids_and_first_seen_group_order() {

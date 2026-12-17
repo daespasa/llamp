@@ -657,6 +657,9 @@ impl Desk {
     pub fn files_action(&mut self, lab: &Lab, a: A) {
         match a {
             A::Files if self.has_tree() => self.exit_tree(),
+            A::Files if self.width < 420 => {
+                self.picker(self.workspace.projects[self.project(lab)].path.clone())
+            }
             A::Files | A::ReloadFiles => self.start_tree(lab),
             A::PickFile => self.picker(self.workspace.projects[self.project(lab)].path.clone()),
             A::Pick(i) => {

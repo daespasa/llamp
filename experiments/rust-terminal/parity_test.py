@@ -1475,9 +1475,11 @@ def browser(d):
     # No automatic D-Bus service activation. In particular, a real portal
     # would try to mount a FUSE filesystem inside the throwaway home.
     config = d.home / "dbus.conf"
-    config.write_text("""<busconfig><type>session</type><auth>EXTERNAL</auth><listen>unix:tmpdir=/tmp</listen>
+    config.write_text(
+        """<busconfig><type>session</type><auth>EXTERNAL</auth><listen>unix:tmpdir=/tmp</listen>
         <policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>
-        <allow own="*"/><allow user="*"/></policy></busconfig>""")
+        <allow own="*"/><allow user="*"/></policy></busconfig>"""
+    )
     bus = subprocess.Popen(
         [
             "dbus-daemon",
@@ -1606,6 +1608,35 @@ def external_browser(d):
     assert d.probe()[2] == "Atlas"
 
 
+def compact_menus(d):
+    d.launch()
+    x("windowsize", "--sync", d.win, 800, 356)
+    time.sleep(0.25)
+    d.click(91, 22)
+    d.key("End")
+    d.screenshot("short-menu")
+    d.key("Return", "ctrl+a")
+    d.type("Read only")
+    d.click(613, 305, 3)
+    d.key("ctrl+c")
+    assert d.get() == "Read only", "secondary clicks must never submit a form"
+    d.key("Escape")
+    assert not (d.home / ".config/llamp-lab/workspace.json").exists()
+    d.click(91, 22)
+    d.click(128, 130, 5, 8)
+    d.click(180, 337)
+    d.key("ctrl+a")
+    d.type("Ada")
+    d.key("ctrl+s")
+    assert native(d)["nickname"] == "Ada"
+    d.click(91, 22)
+    d.key("Page_Down", "Home")
+    d.key("Return")
+    assert len(d.read("start").splitlines()) == 2
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1632,6 +1663,7 @@ SCENARIOS = [
     jira,
     browser,
     external_browser,
+    compact_menus,
 ]
 if __name__ == "__main__":
     if (
