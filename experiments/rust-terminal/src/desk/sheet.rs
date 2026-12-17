@@ -1,5 +1,6 @@
 //! Keyboard and pointer driven dialogs. Only a single visible row is rasterized
 //! at a time, independently of list length and screen size.
+mod multiline;
 use super::*;
 use std::ops::Range;
 
@@ -62,6 +63,8 @@ pub struct Editor {
     pub caret: usize,
     pub all: bool,
     pub multi: bool,
+    anchor: Option<usize>,
+    layout: Option<Box<multiline::Lines>>,
 }
 impl Editor {
     pub fn from(text: String) -> Self {
@@ -74,6 +77,8 @@ impl Editor {
     fn selection(&self) -> Range<usize> {
         if self.all {
             0..self.text.len()
+        } else if let Some(a) = self.anchor {
+            self.caret.min(a)..self.caret.max(a)
         } else {
             self.caret..self.caret
         }
@@ -95,6 +100,8 @@ impl Editor {
         self.caret = range.start + s.len();
         self.text.replace_range(range, &s);
         self.all = false;
+        self.anchor = None;
+        self.invalidate_wrap();
     }
     fn prev(&self) -> usize {
         self.text[..self.caret]
@@ -110,12 +117,19 @@ impl Editor {
                 .map_or(0, char::len_utf8)
     }
     pub fn key(&mut self, k: &str, m: input::Modifiers) {
+        let old = self.caret;
+        if !matches!(k, "left" | "right" | "home" | "end") && !m.ctrl && !m.alt {
+            self.invalidate_wrap()
+        }
+
         match k {
             "a" if m.ctrl => {
                 self.all = true;
+                self.anchor = None;
                 return;
             }
             "u" if m.ctrl => {
+                self.invalidate_wrap();
                 self.text.clear();
                 self.caret = 0;
             }
@@ -129,7 +143,7 @@ impl Editor {
                     self.next()
                 }
             }
-            "backspace" | "delete" if self.all => self.insert(""),
+            "backspace" | "delete" if !self.selection().is_empty() => self.insert(""),
             "backspace" => {
                 let i = self.prev();
                 self.text.replace_range(i..self.caret, "");
@@ -143,7 +157,10 @@ impl Editor {
             _ if k.chars().count() == 1 && !m.ctrl && !m.alt => self.insert(k),
             _ => return,
         }
-        self.all = false;
+        self.select_from(
+            old,
+            m.shift && matches!(k, "left" | "right" | "home" | "end"),
+        );
     }
     pub fn visible(&self, focused: bool, width: i32) -> String {
         let mut s = self.text.replace('\n', "↵").replace('\t', " ");
@@ -255,9 +272,23 @@ struct Frame {
     w: i32,
     h: i32,
     list: i32,
+    extra: i32,
+    expanded: Option<usize>,
     visible: usize,
 }
 
+impl Frame {
+    fn row(self, offset: usize, y: i32) -> usize {
+        let mut dy = (y - self.list).max(0);
+        if let Some(idx) = self.expanded {
+            let top = idx.saturating_sub(offset) as i32 * ROW;
+            if dy >= top {
+                dy -= self.extra.min(dy - top)
+            }
+        }
+        offset + (dy / ROW) as usize
+    }
+}
 pub struct Sheet {
     pub page: Page,
     pub title: String,
@@ -398,6 +429,12 @@ impl Sheet {
             return self.activate(1);
         }
         let lower = k.to_ascii_lowercase();
+        if let Some(e) = self.editor()
+            && e.multi
+            && e.vertical(&lower, m)
+        {
+            return A::None;
+        }
         match lower.as_str() {
             "escape" => return A::Back,
             "s" if m.ctrl && !self.ok.is_empty() => return A::Submit,
@@ -447,9 +484,20 @@ impl Sheet {
         }
         A::None
     }
-    pub fn click(&mut self, x: i32, y: i32, button: u8) -> A {
+    pub fn click(&mut self, x: i32, y: i32, button: u8, paint: &Paint) -> A {
         let f = self.frame;
         if button == 4 || button == 5 {
+            if (f.x..f.x + f.w).contains(&x)
+                && (f.list..f.y + f.h - FOOT).contains(&y)
+                && f.expanded == Some(f.row(self.offset, y))
+                && f.expanded == Some(self.selected)
+                && let Some(e) = self.editor()
+            {
+                for _ in 0..3 {
+                    e.vertical(if button == 4 { "up" } else { "down" }, Default::default());
+                }
+                return A::None;
+            }
             self.scroll(if button == 4 { -3 } else { 3 });
             return A::None;
         }
@@ -460,7 +508,7 @@ impl Sheet {
                 && (f.x..f.x + f.w).contains(&x)
                 && (f.list..f.y + f.h - FOOT).contains(&y)
             {
-                let index = self.offset + ((y - f.list) / ROW) as usize;
+                let index = f.row(self.offset, y);
                 if self
                     .visible
                     .get(index)
@@ -487,10 +535,16 @@ impl Sheet {
                 return A::Back;
             }
         } else if y >= f.list {
-            let index = self.offset + ((y - f.list) / ROW) as usize;
+            let index = f.row(self.offset, y);
             if index < self.visible.len() {
                 self.focus(index);
                 self.filtering = self.search.is_some();
+                if f.expanded == Some(index) {
+                    let top = f.list + (index - self.offset) as i32 * ROW;
+                    if let Some(e) = self.editor() {
+                        e.position(paint, x - f.x, y - top)
+                    }
+                }
                 return self.activate(1);
             }
         } else if self.search.is_some() {
@@ -507,10 +561,21 @@ impl Sheet {
         (width, height): (i32, i32),
     ) -> Result<()> {
         let head = HEAD + if self.search.is_some() { SEARCH } else { 0 };
-        let visible = ((height - 44 - head - FOOT) / ROW)
+        let space = height - 44 - head - FOOT;
+        let multi = self
+            .rows
+            .iter()
+            .any(|r| matches!(&r.control,Control::Text(e) if e.multi));
+        let extra = if multi {
+            (space - ROW * (self.rows.len().min(3) as i32)).clamp(0, 164)
+        } else {
+            0
+        };
+        let extra = if extra < 28 { 0 } else { extra };
+        let visible = ((space - extra) / ROW)
             .max(1)
             .min(self.rows.len().max(1) as i32) as usize;
-        let h = head + FOOT + visible as i32 * ROW;
+        let h = head + FOOT + visible as i32 * ROW + extra;
         let w = (width - 56).clamp(280, 588);
         let x = (width - w) / 2;
         let mut y = (height - h) / 2;
@@ -521,8 +586,17 @@ impl Sheet {
             h,
             list: y + head,
             visible,
+            expanded: None,
+            extra,
         };
         self.focus(self.selected);
+        if extra > 0 {
+            self.frame.expanded = (self.offset..self.offset + visible).find(|&pos| {
+                self.visible.get(pos).is_some_and(
+                    |&idx| matches!(&self.rows[idx].control,Control::Text(e) if e.multi),
+                )
+            });
+        }
         p.begin(w, HEAD, SURFACE);
         p.rect(0, 0, w, 1, 0, EDGE);
         p.icon(20, 22, self.icon, MINT);
@@ -552,9 +626,17 @@ impl Sheet {
             y += SEARCH;
         }
         for pos in self.offset..self.offset + visible {
-            p.begin(w, ROW, SURFACE);
+            let expanded = self.frame.expanded == Some(pos);
+            let row_height = ROW + if expanded { extra } else { 0 };
+            p.begin(w, row_height, SURFACE);
             if let Some(&idx) = self.visible.get(pos) {
-                let row = &self.rows[idx];
+                let row = &mut self.rows[idx];
+                if expanded && let Control::Text(e) = &mut row.control {
+                    e.draw_multiple(p, w, row_height, &row.label, pos == self.selected);
+                    p.show(c, win, gc, x, y)?;
+                    y += row_height;
+                    continue;
+                }
                 let focused = pos == self.selected;
                 if focused && !matches!(row.control, Control::Note) {
                     p.rect(10, 2, w - 20, 40, 7, FOCUS);
@@ -668,6 +750,11 @@ impl Sheet {
             }
             p.show(c, win, gc, x, y)?;
             y += ROW;
+        }
+        if self.frame.expanded.is_none() && extra > 0 {
+            p.begin(w, extra, SURFACE);
+            p.show(c, win, gc, x, y)?;
+            y += extra;
         }
         p.begin(w, FOOT, SURFACE);
         p.rect(14, 5, w - 28, 1, 0, EDGE);

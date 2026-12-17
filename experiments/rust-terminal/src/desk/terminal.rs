@@ -172,7 +172,7 @@ impl Desk {
             return text;
         }
         if let Some(sheet) = self.sheets.last_mut() {
-            return sheet.editor().map(|e| e.text.clone()).unwrap_or_default();
+            return sheet.editor().map(|e| e.copy()).unwrap_or_default();
         }
         lab.tabs[lab.active].selected_text()
     }

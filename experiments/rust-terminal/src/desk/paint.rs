@@ -101,6 +101,14 @@ impl Paint {
             self.pixel(x + i as i32 % 16, y + i as i32 / 16, color, v)
         }
     }
+    pub fn advance(&self, ch: char, size: f32) -> f32 {
+        let font = self.font.as_scaled(size);
+        if ch == '\t' {
+            4. * font.h_advance(font.glyph_id(' '))
+        } else {
+            font.h_advance(font.glyph_id(ch))
+        }
+    }
     pub fn text(&mut self, x: i32, baseline: i32, max: i32, text: &str, color: u32, size: f32) {
         let font = self.font.clone();
         let scaled = font.as_scaled(size);

@@ -1637,6 +1637,43 @@ def compact_menus(d):
     d.app.wait(timeout=4)
 
 
+def multiline(d):
+    import sqlite3
+
+    d.launch()
+    palette(d, "nuevo flujo")
+    d.type("Entrada")
+    d.key("Tab")
+    content = "printf 'Llamp'\necho 'codi'\necho 'secret'\necho 'màgic'"
+    d.put(content)
+    d.key("ctrl+v", "Up", "End", "shift+Home", "ctrl+c")
+    assert d.get() == "echo 'secret'", repr(d.get())
+    d.screenshot("editor-selection")
+    d.key("ctrl+x")
+    assert d.get() == "echo 'secret'"
+    d.type("echo redacted")
+    d.key("ctrl+End", "shift+Return")
+    d.type("echo final")
+    d.key("ctrl+s")
+    time.sleep(0.2)
+    with sqlite3.connect(history_db(d)) as db:
+        saved = db.execute("select body from flows where name='Entrada'").fetchone()
+        assert saved == (
+            content.replace("echo 'secret'", "echo redacted") + "\necho final",
+        ), saved
+    palette(d, "nuevo flujo")
+    d.type("Paginado")
+    text = "\n".join(f"echo {i}" for i in range(100))
+    d.put(text)
+    d.key("Tab", "ctrl+v", "ctrl+Home", "shift+End", "ctrl+c")
+    assert d.get() == "echo 0"
+    d.key("Page_Down", "Page_Down", "ctrl+End", "shift+Home", "ctrl+c")
+    assert d.get() == "echo 99"
+    d.screenshot("editor-wrapped")
+    d.key("Escape")
+    assert d.probe()[2] == "Atlas"
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1664,6 +1701,7 @@ SCENARIOS = [
     browser,
     external_browser,
     compact_menus,
+    multiline,
 ]
 if __name__ == "__main__":
     if (

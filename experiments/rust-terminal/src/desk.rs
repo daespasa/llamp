@@ -1181,7 +1181,7 @@ impl Desk {
     }
     pub fn click(&mut self, lab: &Lab, x: i32, y: i32, button: u8) -> A {
         if let Some(sheet) = self.sheets.last_mut() {
-            return sheet.click(x, y, button);
+            return sheet.click(x, y, button, &self.paint);
         }
         let a = self.target(x, y);
         self.hover = A::None;
@@ -1265,6 +1265,17 @@ impl Desk {
             return Some(A::None);
         }
         if let Some(sheet) = self.sheets.last_mut() {
+            if ctrl
+                && key.eq_ignore_ascii_case("x")
+                && let Some(editor) = sheet.editor()
+                && editor.multi
+            {
+                if let Some(text) = editor.cut() {
+                    self.clipboard = Some(text);
+                    return Some(A::Copy);
+                }
+                return Some(A::None);
+            }
             return Some(sheet.key(key, input::Modifiers { ctrl, alt, shift }));
         }
         self.dirty = true;
