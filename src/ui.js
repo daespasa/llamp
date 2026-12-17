@@ -112,17 +112,18 @@ export function actions(name, fn, ...more) {
   );
   dlg.append(box);
 }
-export function palette(title, provider, initial = "") {
+export function palette(
+  title,
+  provider,
+  initial = "",
+  help = "↑ ↓   Navegar      Intro   Elegir      Esc   Cerrar",
+) {
   modal(title);
   const q = el("input");
   q.placeholder = "Buscar…";
   q.value = initial;
   const list = el("div", "results");
-  dlg.append(
-    q,
-    list,
-    el("small", "", "↑ ↓   Navegar      Intro   Elegir      Esc   Cerrar"),
-  );
+  dlg.append(q, list, el("small", "", help));
   let request = 0,
     index = 0;
   function select(i) {
@@ -145,7 +146,12 @@ export function palette(title, provider, initial = "") {
   q.onkeydown = (e) => {
     if (["ArrowUp", "ArrowDown", "Enter"].includes(e.key)) {
       e.preventDefault();
-      if (e.key === "Enter") list.querySelector(".chosen")?.click();
+      if (e.key === "Enter")
+        list
+          .querySelector(".chosen")
+          ?.dispatchEvent(
+            new MouseEvent("click", { ctrlKey: e.ctrlKey, metaKey: e.metaKey }),
+          );
       else select(index + (e.key === "ArrowDown" ? 1 : -1));
     }
   };

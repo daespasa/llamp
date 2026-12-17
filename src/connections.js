@@ -187,9 +187,7 @@ export function connections(app) {
     };
     dlg.append(line(label, btn("Buscar", "edit-find", search)), results);
     text.focus();
-    const branch = await query("branch", { path: app.project().path }).catch(
-      () => "",
-    );
+    const branch = await query("branch", { path: app.root() }).catch(() => "");
     if (!version && !text.value && typeof branch === "string")
       text.value =
         branch

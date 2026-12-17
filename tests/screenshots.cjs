@@ -172,6 +172,7 @@ async function capture(browser) {
         return 1;
       },
       async invoke(cmd, args) {
+        if (args?.params?.op === "available_projects") return args.params.paths.map(() => true);
         if (cmd === "query")
           return (
             {

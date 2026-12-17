@@ -32,6 +32,8 @@ const assert = require("node:assert/strict");
           const { op, manual, roots, id } = a.params;
           calls.push(op);
           switch (op) {
+            case "available_projects":
+              return a.params.paths.map(() => true);
             case "scan":
               return {
                 home: "/test/home",

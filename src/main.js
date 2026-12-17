@@ -1,3 +1,4 @@
+import { workspace } from "./workspace";
 import { paneLayout } from "./panes";
 import { projectDiscovery, aiSettings, showWindows } from "./discovery";
 import { files } from "./files";
@@ -66,6 +67,15 @@ const scan = async () => {
     cfg.account = info.codex[0]?.key || "codex";
   account = cfg.account;
 };
+const folders = workspace({
+  cfg,
+  project,
+  query,
+  launch,
+  choose,
+  sessions,
+  open,
+});
 const fleet = devices({
   cfg,
   save,
@@ -122,6 +132,7 @@ function preferences(first = false) {
   );
 }
 const { connect, vault, jira } = connections({
+  root: folders.root,
   project,
   previewNote: (root, n) =>
     explorer.view.show({ root, parts: n.split(/[\\/]/), path: root + "/" + n }),
@@ -144,6 +155,7 @@ const events = {
   alerts: () => cfg.alerts,
 };
 const explorer = files({
+  folder: folders.root,
   attach: (path) => image(path),
   query,
   project,
@@ -198,14 +210,14 @@ function launch({ device, owner, ...params } = {}) {
   const s = create(
     {
       kind: "shell",
-      cwd: p.path,
+      cwd: folders.root(),
       title: "Terminal",
       ...params,
       ...(device ? { cwd: info.home } : {}),
     },
     events,
   );
-  s.owner = device ? null : owner !== undefined ? owner : s.params.cwd;
+  s.owner = device ? null : owner !== undefined ? owner : params.cwd || p.path;
   if (device) {
     s.device = device;
     s.move = moveControls(s, cfg.projects, (path) => {
@@ -330,7 +342,7 @@ async function addProject() {
 }
 function editProject(p = project(), fresh = false) {
   modal(fresh ? "Añadir proyecto" : "Editar proyecto");
-  dlg.append(el("p", "", p.path));
+  const applyFolder = folders.folderEditor(p, fresh);
   const name = field("Nombre", p.name),
     group = field("Grupo", p.group);
   const options = projectOptions(dlg, p);
@@ -342,6 +354,7 @@ function editProject(p = project(), fresh = false) {
     if (await ask("¿Quitar de la lista? Se conservarán los archivos.")) {
       cfg.projects.splice(cfg.projects.indexOf(p), 1);
       fleet.forget(p.path);
+      folders.forget(p.path);
       save();
       render();
     }
@@ -351,7 +364,7 @@ function editProject(p = project(), fresh = false) {
     () => {
       if (!name.value.trim()) return;
       const changes = options();
-      if (!changes) return;
+      if (!changes || !applyFolder()) return;
       Object.assign(p, changes);
       p.name = name.value.trim();
       p.group = group.value.trim() || "Proyectos";
@@ -510,6 +523,12 @@ function sessionMenu(direct = false) {
       runCodex({ resume: true }),
     ),
     el("hr"),
+    item(
+      "Ramas y worktrees",
+      "branch",
+      folders.worktrees,
+      folders.branch() || "",
+    ),
     el("h3", "", "Agentes del proyecto"),
   );
   project().agents.forEach((a, i) =>
@@ -968,19 +987,21 @@ function blocks() {
 function history() {
   const s = active;
   palette("Historial del proyecto", async (q) =>
-    (await query("history", { project: s.params.cwd, q })).map(([cmd, t]) => [
-      cmd,
-      "document-open-recent",
-      () => s.insert(cmd),
-      new Date(t * 1000).toLocaleDateString(),
-    ]),
+    (await query("history", { project: s.owner || s.params.cwd, q })).map(
+      ([cmd, t]) => [
+        cmd,
+        "document-open-recent",
+        () => s.insert(cmd),
+        new Date(t * 1000).toLocaleDateString(),
+      ],
+    ),
   );
 }
 function flow(name = "", value = "") {
   const path = project().path;
   modal(name || "Nuevo flujo");
   const f = field("Nombre", name),
-    body = field("Órdenes en " + path, value, "textarea");
+    body = field("Órdenes en " + folders.root(), value, "textarea");
   if (name) f.readOnly = true;
   actions(
     "Guardar",
@@ -1052,7 +1073,7 @@ async function commands() {
   const s = active,
     path = project().path;
   const [tasks, flows] = await Promise.all([
-    query("discover", { cwd: path }),
+    query("discover", { cwd: s.params.cwd || folders.root() }),
     query("flows", { project: path }),
   ]);
   const entries = [
@@ -1067,35 +1088,7 @@ async function commands() {
     ["Renombrar sesión", "document-edit", () => rename(active), "F2"],
     ["Editar proyecto y agentes", "document-edit", () => editProject()],
     ["Nueva terminal", "utilities-terminal", () => launch(), "Ctrl ⇧ T"],
-    [
-      "Worktrees de Git",
-      "branch",
-      async () => {
-        const roots = await query("worktrees", { path });
-        palette("Worktrees de Git", (q) =>
-          roots
-            .filter((root) => root.toLowerCase().includes(q.toLowerCase()))
-            .map((root) => [
-              root,
-              "branch",
-              () => {
-                const existing = cfg.projects.find((p) => p.path === root);
-                if (existing) choose(existing);
-                else
-                  editProject(
-                    {
-                      ...project(),
-                      path: root,
-                      name: root.split(/[\\/]/).pop(),
-                      favorite: false,
-                    },
-                    true,
-                  );
-              },
-            ]),
-        );
-      },
-    ],
+    ["Ramas y worktrees de Git", "branch", folders.worktrees],
     ["Notas de Obsidian", "accessories-text-editor", vault],
     ["Buscar en Jira", "issue", jira],
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
@@ -1344,14 +1337,7 @@ async function boot() {
       active?.focus();
     }
   };
-  const selected = project().path;
-  if (cfg.restore) {
-    for (const cwd of cfg.openProjects || []) {
-      if (cwd !== selected && cfg.projects.some((p) => p.path === cwd))
-        launch({ cwd });
-    }
-  }
-  launch({ cwd: selected });
+  await folders.restore(info.home);
   if (!saved) preferences(true);
   refreshTools().catch(() => {});
   setInterval(() => refreshTools().catch(() => {}), 120000);

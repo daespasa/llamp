@@ -74,6 +74,7 @@ if (process.argv[2]) {
         }
         if (c === "query") {
           const v = a.params;
+          if (v.op === "available_projects") return v.paths.map(() => true);
           if (v.op === "tree")
             return {
               rows: v.parts.length

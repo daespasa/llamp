@@ -1,7 +1,16 @@
 import { $, el, btn, tool, fail, dlg, line, icon } from "./ui";
 import { viewer, glyph } from "./preview";
 
-export function files({ query, project, windows, open, panes, fit, attach }) {
+export function files({
+  folder,
+  query,
+  project,
+  windows,
+  open,
+  panes,
+  fit,
+  attach,
+}) {
   const view = viewer($("#preview"), fit, attach);
   let root = "",
     hidden = false,
@@ -13,8 +22,8 @@ export function files({ query, project, windows, open, panes, fit, attach }) {
     (windows() ? "\\" : "/") +
     parts.join(windows() ? "\\" : "/");
   function sync() {
-    if (root !== project().path) {
-      root = project().path;
+    if (root !== folder()) {
+      root = folder();
       cache.clear();
       expanded.clear();
       revision++;

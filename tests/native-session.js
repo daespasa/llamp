@@ -218,8 +218,9 @@ async function exerciseDesktop() {
   const branches = await query("worktrees", { path: repo });
   if (
     branches.length !== 2 ||
+    !branches.some((t) => t.branch === "review") ||
     !(
-      await Promise.all(branches.map((path) => query("branch", { path })))
+      await Promise.all(branches.map(({ path }) => query("branch", { path })))
     ).includes("review") ||
     (await query("branch", { path: repo })) !== "main"
   )

@@ -302,23 +302,29 @@ async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
                 }
                 return Ok(search.status(id, op == "cancel_search"));
             }
+            "available_projects" => {
+                let paths = params["paths"].as_array().ok_or("Proyectos no válidos")?;
+                return Ok(json!(paths
+                    .iter()
+                    .map(|p| p.as_str().is_some_and(|s| {
+                        let path = Path::new(s);
+                        path.is_absolute() && path.is_dir()
+                    }))
+                    .collect::<Vec<_>>()));
+            }
             "worktrees" => {
                 let git = program("git").ok_or("Git no disponible")?;
                 let root = Path::new(params["path"].as_str().ok_or("Proyecto no válido")?);
-                let out = std::process::Command::new(git)
-                    .current_dir(root)
-                    .args(["worktree", "list", "--porcelain", "-z"])
+                if !root.is_absolute() || !root.is_dir() {
+                    return Err("Carpeta no disponible".into());
+                }
+                let out = llamp::checkouts::command(&git, root)
                     .output()
                     .map_err(|_| "No se pudo ejecutar Git")?;
                 if !out.status.success() {
                     return Err("No se encontraron worktrees".into());
                 }
-                let text = String::from_utf8_lossy(&out.stdout);
-                return Ok(json!(text
-                    .split('\0')
-                    .filter_map(|line| line.strip_prefix("worktree "))
-                    .filter(|dir| Path::new(dir).is_dir())
-                    .collect::<Vec<_>>()));
+                return Ok(json!(llamp::checkouts::available(&out.stdout, root)));
             }
             "clip_png" => {
                 let base = window

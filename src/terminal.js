@@ -73,7 +73,7 @@ export function create(params, events) {
     stamp = 0,
     options = [],
     last = "";
-  const project = params.cwd;
+  const project = () => s.owner || params.cwd;
   const send = (data) => {
     if (s.ready && !s.done) invoke("io", { id, data }).catch(fail);
   };
@@ -127,10 +127,14 @@ export function create(params, events) {
     }
     const seq = ++revision;
     if (expand || Date.now() - stamp > 15000) {
-      sources = await query("discover", { cwd: project });
+      sources = await query("discover", { cwd: params.cwd });
       stamp = Date.now();
     }
-    const rows = await query("complete", { project, q, items: sources });
+    const rows = await query("complete", {
+      project: project(),
+      q,
+      items: sources,
+    });
     if (seq !== revision || content() !== q) return;
     options = rows;
     last = q;
@@ -170,7 +174,7 @@ export function create(params, events) {
         output: output.join("\n").slice(-32768),
       });
       s.blocks.length = Math.min(50, s.blocks.length);
-      query("record", { project, q: cmd }).catch(fail);
+      query("record", { project: project(), q: cmd }).catch(fail);
     }
     cmd = "";
     reset();

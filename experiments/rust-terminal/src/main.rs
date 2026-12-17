@@ -1,6 +1,8 @@
 mod activity;
 mod address;
 use activity::{Filter, Session, Signals};
+#[path = "../../../src-tauri/src/checkouts.rs"]
+mod checkouts;
 mod codec;
 mod connect;
 mod cpu;

@@ -1,82 +1,14 @@
 //! Git checkouts are a runtime choice for new sessions. A project retains
 //! its identity, agents, workflows and saved path unless explicitly imported.
 use super::*;
+pub(super) use crate::checkouts::Checkout;
 use crate::connect::Cancel;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-
-#[derive(Clone, Debug)]
-pub struct Checkout {
-    pub path: PathBuf,
-    pub branch: String,
-}
-
-fn entry(fields: &[&[u8]]) -> Option<Checkout> {
-    let path = std::str::from_utf8(fields.first()?.strip_prefix(b"worktree ")?).ok()?;
-    if !Path::new(path).is_absolute() || fields.contains(&b"bare".as_slice()) {
-        return None;
-    }
-    let field = |key: &str| {
-        fields
-            .iter()
-            .find_map(|s| std::str::from_utf8(s.strip_prefix(key.as_bytes())?).ok())
-    };
-    let branch = field("branch refs/heads/")
-        .map(str::to_owned)
-        .or_else(|| {
-            field("HEAD ").map(|s| format!("HEAD · {}", s.chars().take(9).collect::<String>()))
-        })
-        .unwrap_or_default();
-    Some(Checkout {
-        path: path.into(),
-        branch,
-    })
-}
-
-fn parse(data: &[u8]) -> Vec<Checkout> {
-    // -z keeps spaces, quotes and line breaks unambiguous. Never convert
-    // invalid bytes lossily and subsequently launch in a different directory.
-    let mut result = Vec::new();
-    let mut fields = Vec::new();
-    for token in data.split(|b| *b == 0) {
-        if token.is_empty() {
-            if let Some(tree) = entry(&fields) {
-                result.push(tree)
-            }
-            fields.clear();
-        } else {
-            fields.push(token)
-        }
-    }
-    result
-}
+use std::path::Path;
 
 fn list(path: &Path, chosen: &Path, cancel: &Cancel) -> Result<Vec<Checkout>> {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(path)
-        .args(["--no-pager", "worktree", "list", "--porcelain", "-z"])
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_COMMON_DIR")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_TERMINAL_PROMPT", "0");
+    let mut cmd = crate::checkouts::command(Path::new("git"), path);
     let bytes = cancel.run(&mut cmd, &[], 4)?;
-    let mut items = parse(&bytes);
-    items.retain(|d| d.path.is_dir());
-    // A project may refer to a subdirectory or symlink inside a checkout.
-    let canonical = path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    if let Some(home) = items.iter_mut().find(|t| t.path == canonical) {
-        home.path = path.to_owned();
-    } else if path.is_dir() {
-        items.insert(
-            0,
-            Checkout {
-                path: path.to_owned(),
-                branch: "Proyecto".into(),
-            },
-        );
-    }
+    let mut items = crate::checkouts::available(&bytes, path);
     items.sort_by_key(|t| (t.path != chosen, t.path != path));
     Ok(items)
 }
@@ -236,15 +168,6 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn nul_delimited_checkouts_are_lossless_and_bare_repositories_are_excluded() {
-        let trees=parse(b"worktree /bare\0bare\0\0worktree /hello \nworld\0HEAD bbb1112aa6633\0detached\0\0worktree /invalid\xff\0\0worktree /my dir \0branch refs/heads/feature/slash\0locked pending edit\0\0");
-        assert_eq!(trees.len(), 2);
-        assert_eq!(trees[0].path, Path::new("/hello \nworld"));
-        assert_eq!(trees[0].branch, "HEAD · bbb1112aa");
-        assert_eq!(trees[1].path, Path::new("/my dir "));
-        assert_eq!(trees[1].branch, "feature/slash");
-    }
     #[test]
     fn runtime_directory_is_never_serialized_over_the_original() {
         let mut p = Project::from_path("/project".into());
