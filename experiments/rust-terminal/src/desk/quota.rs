@@ -7,7 +7,7 @@ use std::{
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::mpsc::{self, RecvTimeoutError, SyncSender},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -218,19 +218,77 @@ impl Meter {
     }
 }
 fn automatic(meters: &[Meter]) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    let mut ids = vec![];
-    for m in meters {
-        if m.left.is_some() && seen.insert(&m.provider) {
-            ids.push(m.id.clone())
-        }
-    }
-    for m in meters {
-        if m.id.starts_with("codex:") && seen.insert(&m.provider) {
-            ids.push(m.id.clone())
-        }
+    let mut ids: Vec<_> = meters
+        .iter()
+        .filter(|m| m.left.is_some() || m.unlimited)
+        .map(|m| m.id.clone())
+        .collect();
+    if !ids.iter().any(|id| id.starts_with("codex:"))
+        && let Some(m) = meters.iter().find(|m| m.id.starts_with("codex:"))
+    {
+        ids.push(m.id.clone());
     }
     ids
+}
+
+const ROTATION: Duration = Duration::from_secs(5);
+
+struct Ring {
+    entries: Vec<usize>,
+    current: usize,
+    pixels: Vec<u8>,
+}
+impl Ring {
+    fn index(&self) -> usize {
+        self.entries[self.current]
+    }
+    fn render(&mut self, meters: &[Meter]) {
+        let m = &meters[self.index()];
+        self.pixels = crate::rings::raster(true, m.tint, m.left);
+    }
+    fn step(&mut self, meters: &[Meter], forward: bool) {
+        let n = self.entries.len();
+        if n > 1 {
+            self.current = (self.current + if forward { 1 } else { n - 1 }) % n;
+            self.render(meters);
+        }
+    }
+}
+
+fn provider(m: &Meter) -> &str {
+    // Codex profile names identify accounts. OpenCode exports multiple providers.
+    if m.id.starts_with("opencode:") {
+        &m.provider
+    } else {
+        m.id.split(':').next().unwrap_or(&m.provider)
+    }
+}
+
+fn grouped(meters: &[Meter], ids: &[String], preferred: &str) -> Vec<Ring> {
+    let mut groups: Vec<Ring> = vec![];
+    for (i, m) in meters
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| ids.contains(&m.id))
+    {
+        if let Some(g) = groups
+            .iter_mut()
+            .find(|g| provider(&meters[g.index()]) == provider(m))
+        {
+            g.entries.push(i);
+        } else {
+            groups.push(Ring {
+                entries: vec![i],
+                current: 0,
+                pixels: vec![],
+            });
+        }
+    }
+    for g in &mut groups {
+        g.entries.sort_by_key(|&i| meters[i].provider != preferred);
+        g.render(meters);
+    }
+    groups
 }
 
 #[derive(Default)]
@@ -238,7 +296,9 @@ pub struct Quotas {
     series: u64,
     tx: Option<SyncSender<()>>,
     samples: Vec<Sample>,
-    icons: Vec<(usize, Vec<u8>)>,
+    icons: Vec<Ring>,
+    due: Option<Instant>,
+    pub(super) rotated: bool,
     meters: Vec<Meter>,
     editing: Vec<String>,
     offset: usize,
@@ -373,17 +433,49 @@ impl Desk {
             .visible_quotas
             .clone()
             .unwrap_or_else(|| automatic(&q.meters));
-        q.icons = q
-            .meters
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| ids.contains(&m.id))
-            .map(|(i, m)| (i, crate::rings::raster(true, m.tint, m.left)))
-            .collect();
+        q.icons = grouped(&q.meters, &ids, &self.workspace.default_account);
+        q.due = None;
         if q.offset >= q.icons.len() || q.icons.len() <= 8 {
             q.offset = 0;
         }
         self.dirty = true;
+    }
+    pub(super) fn quota_due(&mut self) -> Option<Instant> {
+        if self.modal()
+            || self.left() == 0
+            || self.has_tree()
+            || self.dragging()
+            || matches!(self.hover, A::Quotas(_))
+            || !self.quotas.icons.iter().any(|r| r.entries.len() > 1)
+        {
+            self.quotas.due = None;
+        } else {
+            self.quotas
+                .due
+                .get_or_insert_with(|| Instant::now() + ROTATION);
+        }
+        self.quotas.due
+    }
+    pub(super) fn rotate_quotas(&mut self, now: Instant) {
+        if self.quota_due().is_some_and(|at| at <= now) {
+            let q = &mut self.quotas;
+            for ring in &mut q.icons {
+                ring.step(&q.meters, true);
+            }
+            q.due = None;
+            q.rotated = true;
+        }
+    }
+    pub(super) fn cycle_quota(&mut self, slot: usize, forward: bool) {
+        let q = &mut self.quotas;
+        if let Some(r) = q.icons.get_mut(slot) {
+            r.step(&q.meters, forward);
+            self.hover = A::Quotas(slot);
+            self.dirty = true;
+        }
+    }
+    pub(super) fn open_ring(&mut self, slot: usize) {
+        self.quota_sheet(self.quotas.icons.get(slot).map_or(usize::MAX, Ring::index));
     }
     pub(super) fn quota_space(&self) -> i32 {
         if self.quotas.icons.len() > 3 { 40 } else { 0 }
@@ -464,13 +556,13 @@ impl Desk {
                 ico!("view-refresh"),
                 A::AutoQuotas,
             )
-            .hint("Un círculo por cuenta con datos y tus cuentas de Codex"),
+            .hint("Un círculo por proveedor · Alterna cada 5 s"),
         );
         self.show(
             Sheet::new(
                 Page::QuotaSettings,
                 "Cuotas visibles",
-                "Elige los círculos de la barra lateral. Desmarca todos para ocultarlos.",
+                "Un círculo por proveedor · Elige qué cuentas y periodos alternar.",
                 ico!("llamp-gauge"),
                 rows,
             )
@@ -509,13 +601,23 @@ impl Desk {
         gc: u32,
         i: usize,
     ) -> Result<()> {
-        let Some(m) = self.quotas.meters.get(i) else {
+        let Some(ring) = self.quotas.icons.get(i) else {
             return Ok(());
+        };
+        let m = &self.quotas.meters[ring.index()];
+        let title = if ring.entries.len() > 1 {
+            format!(
+                "{} · {}/{} · Rueda ↕",
+                m.title(),
+                ring.current + 1,
+                ring.entries.len()
+            )
+        } else {
+            m.title()
         };
         let width = (self.width - self.left() - 12).clamp(216, 356);
         self.paint.begin(width, 80, POP);
-        self.paint
-            .text(14, 22, width - 28, &m.title(), m.tint, 15.8);
+        self.paint.text(14, 22, width - 28, &title, m.tint, 15.8);
         self.paint
             .text(14, 43, width - 28, &m.remaining(), TEXT, 15.);
         self.paint.text(14, 65, width - 28, &m.hint(), MUTED, 13.3);
@@ -566,24 +668,7 @@ impl Desk {
             self.paint.rect(SIDE - 1, 0, 1, 40, 0, RULE);
             self.paint.rect(10, 2, 228, 36, 17, 0x1c1d21);
         }
-        let y = y - extra;
-        let start = self.quotas.offset;
-        let count = (n - start).min(if n > 8 { 7 } else { 8 });
-        let origin = if extra == 0 {
-            234 - count as i32 * 26
-        } else {
-            (SIDE - if n > 8 { 26 } else { 0 } - count as i32 * 26) / 2
-        };
-        for j in 0..count {
-            let (i, ring) = &self.quotas.icons[start + j];
-            let action = A::Quotas(*i);
-            let x = origin + j as i32 * 26;
-            if self.hover == action {
-                self.paint.rect(x, 7, 26, 26, 13, 0x34363c);
-            }
-            self.paint.rgba(x + 4, 11, 19, ring);
-            self.hit(x, y + 6, 26, 28, action);
-        }
+        self.draw_rings(c, win, gc, false)?;
         if n > 8 {
             self.paint.icon(
                 209,
@@ -597,12 +682,100 @@ impl Desk {
             );
             self.hit(204, y + 6, 30, 28, A::MoreQuotas);
         }
-        self.paint.show(c, win, gc, 0, y)
+        self.paint.show(c, win, gc, 0, y - extra)
+    }
+    pub(super) fn draw_rings(
+        &mut self,
+        c: &impl Connection,
+        win: u32,
+        gc: u32,
+        partial: bool,
+    ) -> Result<()> {
+        let extra = self.quota_space();
+        let y = self.height - 96 - extra;
+        let n = self.quotas.icons.len();
+        let start = self.quotas.offset;
+        let count = (n - start).min(if n > 8 { 7 } else { 8 });
+        let origin = if extra == 0 {
+            234 - count as i32 * 26
+        } else {
+            (SIDE - if n > 8 { 26 } else { 0 } - count as i32 * 26) / 2
+        };
+        for j in 0..count {
+            let slot = start + j;
+            let ring = &self.quotas.icons[slot];
+            let action = A::Quotas(slot);
+            let x = origin + j as i32 * 26;
+            let (dx, dy) = if partial {
+                if ring.entries.len() < 2 {
+                    continue;
+                }
+                self.paint.begin(19, 19, 0x1c1d21);
+                (0, 0)
+            } else {
+                if self.hover == action {
+                    self.paint.rect(x, 7, 26, 26, 13, 0x34363c);
+                }
+                (x + 4, 11)
+            };
+            self.paint.rgba(dx, dy, 19, &ring.pixels);
+            let m = &self.quotas.meters[ring.index()];
+            let tag = match m.label.as_str() {
+                "5 h" => "5h",
+                "7 días" => "7d",
+                "Diaria" => "1d",
+                _ => "",
+            };
+            if !tag.is_empty() {
+                let w = self.paint.measure(tag, 10.);
+                self.paint
+                    .text(dx + (19 - w) / 2, dy + 13, 14, tag, TEXT, 10.);
+            }
+            if partial {
+                self.paint.show(c, win, gc, x + 4, y + 11)?;
+            } else {
+                self.hit(x, y + 6, 26, 28, action);
+            }
+        }
+        Ok(())
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_ring_per_provider_with_selected_periods_and_preferred_account_first() {
+        let mut meters = vec![
+            Meter::new("codex:personal:300", "personal", "5 h", 1),
+            Meter::new("codex:work:300", "work", "5 h", 2),
+            Meter::new("codex:work:10080", "work", "7 días", 2),
+            Meter::new("claude:five_hour", "Claude Code", "5 h", 3),
+            Meter::new("opencode:a:day", "OpenCode · a", "day", 4),
+            Meter::new("opencode:b:day", "OpenCode · b", "day", 5),
+        ];
+        assert_eq!(automatic(&meters).len(), 1);
+        for m in &mut meters {
+            m.left = Some(30.);
+        }
+        let mut rings = grouped(&meters, &automatic(&meters), "work");
+        assert_eq!(rings.len(), 4);
+        let ring = &mut rings[0];
+        assert_eq!(ring.entries, [1, 2, 0]);
+        ring.step(&meters, false);
+        assert_eq!(ring.index(), 0);
+        ring.step(&meters, true);
+        assert_eq!(ring.index(), 1);
+        meters[1].left = None;
+        assert_eq!(
+            grouped(&meters, &automatic(&meters), "work")[0].entries,
+            [2, 0]
+        );
+        assert_eq!(
+            grouped(&meters, &[meters[2].id.clone()], "work")[0].entries,
+            [2]
+        );
+        assert!(grouped(&meters, &[], "work").is_empty());
+    }
     #[test]
     fn only_recent_local_events_survive_refresh_and_expiry() {
         let dir = tempfile::tempdir().unwrap();

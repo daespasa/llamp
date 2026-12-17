@@ -948,7 +948,10 @@ impl Desk {
                 self.remote_footer(c, win, gc, lab)?;
             }
             self.dirty = false;
+        } else if self.quotas.rotated {
+            self.draw_rings(c, win, gc, true)?;
         }
+        self.quotas.rotated = false;
         Ok(())
     }
     pub fn draw_overlay(&mut self, c: &impl Connection, win: u32, gc: u32) -> Result<()> {
@@ -1227,6 +1230,10 @@ impl Desk {
             return self.reader_click(a, button, x, y);
         }
         if button == 4 || button == 5 {
+            if let A::Quotas(slot) = a {
+                self.cycle_quota(slot, button == 5);
+                return A::None;
+            }
             let up = button == 4;
             if self.dragging() {
                 self.scroll_move(up);
@@ -1546,7 +1553,7 @@ impl Desk {
                 self.filter = filter;
                 self.offset = 0;
             }
-            A::Quotas(i) => self.quota_sheet(i),
+            A::Quotas(i) => self.open_ring(i),
             A::RefreshQuotas => self.refresh_quota(),
             A::QuotaSettings => self.quota_settings(),
             A::AutoQuotas => self.save_quotas(true),

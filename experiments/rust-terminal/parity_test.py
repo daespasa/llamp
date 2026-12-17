@@ -524,8 +524,18 @@ def quotas(d):
         return color in set(pic.crop((180, 710, 234, 746)).getdata())
 
     pic = d.screenshot("quota-rings")
-    assert has(pic, (255, 145, 120)) and has(pic, (184, 154, 252))
-    d.click(194, 725)
+    work_low, work, personal = (255, 145, 120), (121, 223, 191), (184, 154, 252)
+    assert has(pic, work_low) and not has(pic, personal)
+    # The work week follows its 5 h window in the same slot.
+    time.sleep(4.8)
+    d.wait(lambda: has(d.screenshot(), work), seconds=2)
+    d.click(221, 725, 5)
+    assert has(d.screenshot("quota-personal-week"), personal)
+    time.sleep(5.2)
+    assert has(d.screenshot(), personal)  # paused while reading the tooltip
+    d.click(221, 725, 4)
+    assert has(d.screenshot(), work)
+    d.click(221, 725)
     d.screenshot("quota-details")
     event(".codex", 56)
     d.key("Up", "Return")
@@ -3105,6 +3115,7 @@ def quota_selection(d):
     d.screenshot("provider-usage")
     d.key("Return")
     d.screenshot("provider-settings")
+    # Keep Claude weekly selected and enable its status line.
     d.key(
         "space",
         "Down",
@@ -3113,7 +3124,6 @@ def quota_selection(d):
         "Down",
         "space",
         "Down",
-        "space",
         "Down",
         "space",
         "Down",

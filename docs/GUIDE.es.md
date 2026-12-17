@@ -28,7 +28,7 @@ Los menús y diálogos muestran el escritorio de Llamp atenuado y con un desenfo
 
 Puedes elegir la **Fuente del terminal**, su tamaño de 8 a 26 puntos y la **Fuente de la interfaz**. Pulsa Intro sobre un selector para buscar por nombre. El terminal admite fuentes monoespaciadas que detecta Fontconfig. Llamp incluye JetBrains Mono e Inter como opciones de reserva. Prueba los cambios en la vista previa y pulsa **Guardar** o **Esc** para descartarlos.
 
-Abre **⋯ → Cuotas de uso → Elegir cuotas visibles** o pulsa uno de los círculos. Activa las cuentas y periodos que quieras ver y guarda la selección. Puedes ocultarlos todos. **Restablecer selección automática** elige la primera lectura vigente de cada cuenta y mantiene visibles tus cuentas de Codex aunque falten datos. La selección de cuotas es independiente de la cuenta que abre los agentes.
+Abre **⋯ → Cuotas de uso → Elegir cuotas visibles** o pulsa uno de los círculos. Activa las cuentas y periodos que quieras ver y guarda la selección. Puedes ocultarlos todos. Cada proveedor tiene un círculo. Las cuentas y los periodos elegidos se alternan cada cinco segundos, empezando por la cuenta predeterminada de Codex si está seleccionada. **5h** indica cinco horas y **7d** una semana. Pasa el puntero por encima para pausar y usa la rueda para cambiar de lectura. **Restablecer selección automática** muestra las lecturas vigentes y conserva un círculo de Codex si faltan datos. La rotación no cambia la cuenta de los agentes.
 
 | Fuente | Cuándo se muestra una cuota |
 | --- | --- |

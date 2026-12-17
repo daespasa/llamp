@@ -28,7 +28,7 @@ Menus and dialogs appear over a dimmed, softly blurred view of Llamp. The backgr
 
 Choose **Fuente del terminal**, a terminal size from 8 to 26 points and **Fuente de la interfaz**. Press Enter on a selector to search by name. The terminal supports monospaced fonts discovered by Fontconfig. JetBrains Mono and Inter are bundled as fallbacks. Preview changes in the form and select **Guardar** to save or press **Esc** to discard them.
 
-Open **⋯ → Cuotas de uso → Elegir cuotas visibles** or click a quota ring. Turn on the accounts and time windows you want and save your selection. You can hide every ring. **Restablecer selección automática** picks the first current reading per account and keeps your Codex accounts visible even if data is missing. Choosing rings leaves the default agent account unchanged.
+Open **⋯ → Cuotas de uso → Elegir cuotas visibles** or click a quota ring. Turn on the accounts and time windows you want and save your selection. You can hide every ring. Each provider has one ring. Selected accounts and periods rotate every five seconds, starting with the default Codex account if selected. **5h** means five hours and **7d** means one week. Hover to pause and use the scroll wheel to switch readings. **Restablecer selección automática** shows current readings and keeps a Codex ring when data is missing. Rotation leaves the agent account unchanged.
 
 | Source | When a quota appears |
 | --- | --- |

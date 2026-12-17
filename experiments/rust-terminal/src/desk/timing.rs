@@ -96,6 +96,7 @@ impl Desk {
         let age = self.age_due.filter(|_| self.sessions && self.left() > 0);
         let Some(next) = age
             .into_iter()
+            .chain(self.quota_due())
             .chain(self.hint.due)
             .chain(self.timer.checkpoint)
             .chain(self.timer.reveal.as_ref().map(|r| r.next))
@@ -126,6 +127,7 @@ impl Desk {
         }
         self.timer.armed = None;
         let now = Instant::now();
+        self.rotate_quotas(now);
         if let Some(frame) = self.timer.reveal.as_mut()
             && frame.next <= now
         {
