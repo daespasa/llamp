@@ -26,8 +26,11 @@ fn wait(rx: &mpsc::Receiver<Instant>) -> Option<Instant> {
 impl Desk {
     /// Collapse bursts of tab navigation into one profile comparison.
     /// Track changes even if the window becomes obscured before the next draw.
-    pub fn tabs_changed(&mut self) {
-        if self.workspace.warning.is_none() && !self.workspace.welcome {
+    pub fn tabs_changed(&mut self, changed_project: bool) {
+        if (changed_project || self.workspace.restore)
+            && self.workspace.warning.is_none()
+            && !self.workspace.welcome
+        {
             self.timer.checkpoint = Some(Instant::now() + std::time::Duration::from_millis(450));
             self.schedule_ui();
         }

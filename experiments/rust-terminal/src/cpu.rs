@@ -805,8 +805,10 @@ pub fn run(native: bool) -> Result<()> {
             if lab.tabs[lab.active].writer.overflow() {
                 d.error("Terminal ocupada. Se descartó la entrada.")
             }
-            if previous_tabs != (lab.tabs.len(), lab.tabs[lab.active].project) {
-                d.tabs_changed();
+            let (count, project) = previous_tabs;
+            let changed = project != lab.tabs[lab.active].project;
+            if changed || count != lab.tabs.len() {
+                d.tabs_changed(changed);
             }
             d.sync_files(&lab);
             reset |= d.sync_web(&*c, win, width.into(), height.into())?;
