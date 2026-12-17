@@ -45,6 +45,14 @@ required-features = ["media"]
 opt-level = 2
 strip = true
 
+# Optimize the resident executable as one unit. Keep incremental iteration
+# and occasional helpers on the regular release profile.
+[profile.distribution]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
 # The old xattr 0.2 expects libc::ENOATTR on Linux.
 [patch.crates-io]
 xattr = { path = "compat/xattr" }

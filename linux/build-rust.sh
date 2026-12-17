@@ -15,9 +15,13 @@ esac
 component() {
     local manifest=$1 target=$2 bin=$3 filename=$4
     shift 4
-    local options=(--manifest-path "$manifest" --release --locked --target-dir "$cache/$target" --bin "$bin" "$@")
+    local profile=release
+    if [[ $bin == llamp-lab ]]; then
+        profile=distribution
+    fi
+    local options=(--manifest-path "$manifest" --profile "$profile" --locked --target-dir "$cache/$target" --bin "$bin" "$@")
     cargo build "${options[@]}"
-    install -m755 "$cache/$target/release/$bin" "$out/$filename.new"
+    install -m755 "$cache/$target/$profile/$bin" "$out/$filename.new"
     mv "$out/$filename.new" "$out/$filename"
     if [[ $action == check ]]; then
         cargo fmt --manifest-path "$manifest" --check
