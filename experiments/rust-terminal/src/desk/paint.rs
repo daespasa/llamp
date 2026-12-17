@@ -199,6 +199,12 @@ impl Paint {
             self.pixel(x + i as i32 % 16, y + i as i32 / 16, color, v)
         }
     }
+    pub(super) fn measure(&self, text: &str, size: f32) -> i32 {
+        text.chars()
+            .map(|ch| self.advance(ch, size))
+            .sum::<f32>()
+            .ceil() as i32
+    }
     pub fn advance(&self, ch: char, size: f32) -> f32 {
         let font = self.font.as_scaled(size);
         if ch == '\t' {

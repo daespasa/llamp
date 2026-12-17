@@ -74,7 +74,6 @@ impl Desk {
             Field::action("Añadir proyecto", ico!("folder-new"), A::EditProject(None)),
             Field::action("Importar proyectos Git", ico!("git"), A::Import),
             Field::action("Ramas y worktrees", ico!("branch"), A::Trees(p)),
-            Field::action("Perfil y preferencias", ico!("settings"), A::Preferences).hint("Ctrl ,"),
             Field::action("Acerca de Llamp", ico!("profile"), A::About)
                 .hint("Versión, créditos y legal"),
             Field::action("Atajos de teclado", ico!("keyboard"), A::Help).hint("F1"),

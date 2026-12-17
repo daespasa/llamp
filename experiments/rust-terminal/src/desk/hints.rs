@@ -95,7 +95,15 @@ impl Desk {
             A::Session(_) => ("Nueva sesión", "Alt N  ·  Clic derecho para elegir cuenta"),
             A::ProjectMenu => ("Añadir o importar proyectos Git", ""),
             A::New(_) => ("Nueva terminal", "Ctrl ⇧ T"),
-            A::More => ("Más acciones", ""),
+            A::More => ("Menú de Llamp", "Perfil y preferencias  ·  Ctrl ,"),
+            A::Switch => (
+                if self.sessions {
+                    "Ver proyectos"
+                } else {
+                    "Ver sesiones"
+                },
+                "",
+            ),
             A::Files => ("Archivos del proyecto", "Ctrl ⇧ L"),
             A::Palette => ("Paleta de comandos", "Ctrl P"),
             A::Browser => ("Navegador", "Ctrl ⇧ B"),
@@ -129,7 +137,6 @@ impl Desk {
             A::Notes(notes::Notes::Open) => ("Notas de Obsidian", "Ctrl ⇧ N"),
             A::PickFile => ("Abrir un archivo", "Ctrl ⇧ O"),
             A::Devices => ("Dispositivos SSH y SFTP", "Ctrl ⇧ S"),
-            A::Preferences => ("Preferencias", "Ctrl ,"),
             A::ReloadFiles => ("Actualizar archivos", ""),
             A::HiddenFiles => ("Mostrar u ocultar archivos ocultos", ""),
             _ => return None,

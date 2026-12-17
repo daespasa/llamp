@@ -27,6 +27,9 @@ mod engine;
 mod files;
 mod flows;
 mod hints;
+mod navigation;
+mod popup;
+use popup::Section;
 mod jira;
 mod jobs;
 mod move_session;
@@ -117,6 +120,7 @@ pub enum Action {
     Back,
     Submit,
     Preferences,
+    Section(Section),
     About,
     Help,
     License(usize),
@@ -169,6 +173,8 @@ impl Hit {
 }
 struct Entry(Icon, String, A);
 struct Popup {
+    section: Section,
+    row_height: i32,
     x: i32,
     y: i32,
     items: Vec<Entry>,
@@ -190,13 +196,6 @@ impl Popup {
             .saturating_add_signed(delta)
             .min(self.items.len() - self.visible);
         self.selected = self.selected.clamp(self.top, self.top + self.visible - 1);
-    }
-    fn row(&self, x: i32, y: i32) -> Option<usize> {
-        if !(self.x..self.x + MENU).contains(&x) || y < self.y {
-            return None;
-        }
-        let n = ((y - self.y) / 34) as usize;
-        (n < self.visible).then_some(n + self.top)
     }
 }
 enum Edit {
@@ -540,7 +539,13 @@ impl Desk {
         .enumerate()
         {
             let x = 10 + i as i32 * 34;
-            if self.hover == action {
+            if self.hover == action
+                || action == A::More
+                    && self
+                        .menu
+                        .as_ref()
+                        .is_some_and(|m| m.section != Section::Context)
+            {
                 self.paint.rect(x, 7, 30, 30, 7, ACTIVE);
             }
             self.paint.icon(x + 7, 14, icon, TEXT);
@@ -869,36 +874,7 @@ impl Desk {
             y += h;
         }
         self.shortcuts(c, win, gc, p)?;
-        self.paint.begin(SIDE, 56, PANE);
-        self.paint.rect(0, 0, SIDE, 1, 0, RULE);
-        self.paint.icon(
-            17,
-            20,
-            if self.sessions {
-                ico!("folder")
-            } else {
-                ico!("utilities-terminal")
-            },
-            TEXT,
-        );
-        let name = if self.sessions {
-            format!("Proyectos  {}", self.workspace.projects.len())
-        } else {
-            format!("Sesiones  {}", lab.tabs.len())
-        };
-        self.paint.text(41, 33, 81, &name, TEXT, 14.6);
-        if self.hover == A::Devices {
-            self.paint.rect(115, 11, 54, 34, 8, ACTIVE);
-        }
-        self.paint.icon(119, 20, ico!("server"), MUTED);
-        self.paint.text(139, 33, 30, "SSH", TEXT, 14.);
-        self.paint
-            .text(175, 33, 41, &self.workspace.username(), MUTED, 14.);
-        self.hit(0, self.height - 56, 115, 56, A::Switch);
-        self.hit(115, self.height - 56, 56, 56, A::Devices);
-        self.hit(171, self.height - 56, SIDE - 171, 56, A::Preferences);
-        self.paint.icon(SIDE - 29, 20, ico!("settings"), MUTED);
-        self.paint.show(c, win, gc, 0, self.height - 56)
+        self.footer(c, win, gc, lab)
     }
     pub fn overlay(&self) -> bool {
         !self.sheets.is_empty()
@@ -964,57 +940,8 @@ impl Desk {
         if let Some(sheet) = self.sheets.last_mut() {
             return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height), None);
         }
-        if let Some(menu) = &self.menu {
-            for (i, Entry(icon, title, action)) in menu
-                .items
-                .iter()
-                .enumerate()
-                .skip(menu.top)
-                .take(menu.visible)
-            {
-                self.paint.begin(MENU, 34, POP);
-                if menu.selected == i {
-                    self.paint.rect(4, 2, MENU - 8, 30, 6, 0x35373f);
-                }
-                let fg = if matches!(action, A::Close(_) | A::Exit) {
-                    ALERT
-                } else {
-                    TEXT
-                };
-                self.paint.icon(
-                    13,
-                    9,
-                    icon,
-                    if let A::Agent(_, i) = action {
-                        self.workspace.account_color(*i)
-                    } else {
-                        fg
-                    },
-                );
-                self.paint.text(40, 22, MENU - 52, title, fg, 15.8);
-                let y = (i - menu.top) * 34;
-                if menu.items.len() > menu.visible {
-                    let scale = menu.visible * 34;
-                    let top = menu.top * scale / menu.items.len();
-                    let bottom = (menu.top + menu.visible) * scale / menu.items.len();
-                    let from = top.saturating_sub(y);
-                    let to = bottom.saturating_sub(y).min(34);
-                    if to > from {
-                        self.paint
-                            .rect(MENU - 4, from as i32, 2, (to - from) as i32, 1, 0x73767f);
-                    }
-                }
-                self.paint.popup(
-                    c,
-                    win,
-                    gc,
-                    (menu.x, menu.y + y as i32),
-                    (
-                        i == menu.top,
-                        i + 1 == (menu.top + menu.visible).min(menu.items.len()),
-                    ),
-                )?;
-            }
+        if self.menu.is_some() {
+            self.draw_menu(c, win, gc)?;
         } else if matches!(self.edit, Some(Edit::Find)) {
             self.search_bar(c, win, gc)?;
         } else if let A::Quotas(i) = self.hover
@@ -1057,6 +984,8 @@ impl Desk {
         let visible = items.len().min((self.height / 34).max(1) as usize);
         let y = y.clamp(0, (self.height - visible as i32 * 34).max(0));
         self.menu = Some(Popup {
+            section: Section::Context,
+            row_height: 34,
             x,
             y,
             items,
@@ -1068,6 +997,10 @@ impl Desk {
         self.dirty = true;
     }
     fn options(&mut self, lab: &Lab, x: i32, y: i32, target: A) {
+        if target == A::More {
+            self.app_menu(lab, Section::Main);
+            return;
+        }
         let index = match target {
             A::Select(i) | A::Close(i) => Some(i),
             A::Project(_) => None,
@@ -1089,7 +1022,7 @@ impl Desk {
             items.push(Entry(ico!("codex"), path.name.clone(), A::Agent(p, i)));
         }
         if let Some(tab) = index {
-            if lab.tabs[tab].device.is_some() && target != A::More {
+            if lab.tabs[tab].device.is_some() {
                 let t = &lab.tabs[tab];
                 items.insert(
                     0,
@@ -1115,7 +1048,7 @@ impl Desk {
                 "Renombrar pestaña".into(),
                 A::Rename(tab),
             ));
-            if target != A::More {
+            {
                 let t = &lab.tabs[tab];
                 let divided = lab.is_split(t.project);
                 items.push(Entry(
@@ -1148,78 +1081,6 @@ impl Desk {
                 ico!("window-close"),
                 "Cerrar pestaña".into(),
                 A::Close(tab),
-            ));
-        }
-        if target == A::More {
-            items.insert(
-                1,
-                Entry(ico!("command"), "Paleta de comandos".into(), A::Palette),
-            );
-            items.push(Entry(
-                ico!("sidebar-show"),
-                "Alternar barra lateral".into(),
-                A::Toggle,
-            ));
-            items.push(Entry(
-                ico!("edit-find"),
-                "Buscar proyecto".into(),
-                A::FindProject,
-            ));
-            items.push(Entry(
-                ico!("utilities-terminal"),
-                "Proyectos y sesiones".into(),
-                A::Switch,
-            ));
-        }
-        if target == A::More {
-            items.push(Entry(
-                ico!("tree"),
-                "Archivos del proyecto".into(),
-                A::Files,
-            ));
-            items.push(Entry(
-                ico!("document-open"),
-                "Abrir archivo…".into(),
-                A::PickFile,
-            ));
-            items.extend([
-                Entry(
-                    ico!("view-dual"),
-                    if lab.divider_ratio().is_some() {
-                        "Reunir paneles"
-                    } else {
-                        "Dividir terminal"
-                    }
-                    .into(),
-                    A::Divide,
-                ),
-                Entry(ico!("web-browser"), "Navegador".into(), A::Browser),
-                Entry(ico!("server"), "Dispositivos SSH".into(), A::Devices),
-                Entry(
-                    ico!("issue"),
-                    "Buscar en Jira".into(),
-                    A::Jira(jira::Jira::Open),
-                ),
-                Entry(
-                    ico!("accessories-text-editor"),
-                    "Notas de Obsidian".into(),
-                    A::Notes(notes::Notes::Open),
-                ),
-                Entry(ico!("keyboard"), "Atajos de teclado".into(), A::Help),
-                Entry(ico!("profile"), "Acerca de Llamp".into(), A::About),
-            ]);
-            if lab.tabs[lab.active].device.is_none() {
-                items.extend(Self::project_commands(p));
-            }
-            items.push(Entry(
-                ico!("command"),
-                "Herramientas y cuentas".into(),
-                A::Tool(tools::Tool::Open),
-            ));
-            items.push(Entry(
-                ico!("settings"),
-                "Perfil y preferencias".into(),
-                A::Preferences,
             ));
         }
         if let A::Project(i) = target {
@@ -1329,6 +1190,7 @@ impl Desk {
                 (1, A::Item(i)) => menu.items[i].2,
                 _ => A::None,
             };
+            self.redraw |= menu.section != Section::Context;
             self.menu = None;
             return action;
         }
@@ -1430,7 +1292,16 @@ impl Desk {
                 "end" => m.focus(n - 1),
                 "pageup" => m.focus(m.selected.saturating_sub(m.visible)),
                 "pagedown" => m.focus(m.selected + m.visible),
+                "right" if matches!(m.items[m.selected].2, A::Section(_)) => {
+                    self.redraw = true;
+                    return Some(m.items[m.selected].2);
+                }
+                "left" | "escape" if !matches!(m.section, Section::Context | Section::Main) => {
+                    self.redraw = true;
+                    return Some(A::More);
+                }
                 "enter" => {
+                    self.redraw |= m.section != Section::Context;
                     let action = m.items[m.selected].2;
                     self.menu = None;
                     return Some(action);
@@ -1829,7 +1700,8 @@ impl Desk {
             }
             A::New(i) => launch = Some((i, None)),
             A::Agent(i, j) => launch = Some((i, Some(j))),
-            A::More => self.options(lab, 76, 44, A::More),
+            A::More => self.app_menu(lab, Section::Main),
+            A::Section(section) => self.app_menu(lab, section),
             A::Rename(i) => {
                 if matches!(self.edit, Some(Edit::Rename(_))) {
                     if !self.input.trim().is_empty() {
@@ -1885,6 +1757,8 @@ mod tests {
     #[test]
     fn short_menu_wheel_and_keyboard_hit_the_same_item() {
         let mut menu = Popup {
+            section: Section::Context,
+            row_height: 34,
             x: 7,
             y: 5,
             items: (0..15)

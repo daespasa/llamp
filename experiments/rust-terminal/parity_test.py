@@ -280,8 +280,8 @@ def preferences(d):
         saved["nickname"] == "Nova" and saved["restore"] and not saved["notifications"]
     )
     assert saved["font"] == 13 and saved["accent"] == "Cielo"
-    d.click(200, 775)
-    d.key("ctrl+a")
+    d.click(93, 22)
+    d.key("End", "Return", "ctrl+a")
     d.type("Descartar")
     d.key("Escape")
     assert json.loads(native.read_text())["nickname"] == "Nova"
@@ -831,7 +831,7 @@ def devices(d):
     d.config["restore"] = True
     d.launch()
     first = d.probe()
-    d.click(142, 776)
+    d.click(203, 776)
     d.screenshot("device-list")
     d.key("Down", "Return", "Down", "Down", "Return")
     d.key("ctrl+a")
