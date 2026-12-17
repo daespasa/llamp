@@ -669,6 +669,9 @@ function render() {
     tool("Imagen para Codex", "image-x-generic", image),
     tool("Conexiones", "settings", connect),
   );
+  const user = btn(cfg.name || "Perfil", "profile", () => preferences());
+  user.title = "Perfil y preferencias · Ctrl+,";
+  user.append(icon("settings"));
   $("footer").replaceChildren(
     btn(
       active?.device && !active.owner ? "Dispositivos SSH" : project().name,
@@ -679,7 +682,7 @@ function render() {
       },
       String(cfg.projects.length),
     ),
-    btn(cfg.name || "Perfil", "profile", () => preferences()),
+    user,
   );
   $("#status").replaceChildren(
     active?.params.destination
@@ -935,6 +938,7 @@ function shortcut(e) {
       v: async () => active.t.paste(await navigator.clipboard.readText()),
     }[k];
   }
+  if (ctrl && k === ",") fn = () => preferences();
   if (ctrl && active.prompt && !fn)
     fn = {
       p: commands,

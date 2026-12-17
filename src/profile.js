@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { btn, dlg, el, line, modal } from "./ui";
 
 const accents = {
@@ -38,6 +39,65 @@ export function profile(cfg, info, apply, first, links) {
   sample.append(who, el("span", "prompt-mark"), cursor);
   const form = el("form", "preferences-form");
   dlg.append(links, sample, form);
+  if (!first) {
+    const about = el("section", "about-llamp");
+    about.hidden = true;
+    const toggle = btn("Créditos y legal", "profile", () => {
+      about.hidden = !about.hidden;
+      form.hidden = sample.hidden = !about.hidden;
+      toggle.setAttribute("aria-expanded", String(!about.hidden));
+      toggle.querySelector(".ellipsis").textContent = about.hidden
+        ? "Créditos y legal"
+        : "Volver al perfil";
+      toggle.setAttribute("aria-label", toggle.textContent);
+      toggle.title = toggle.textContent;
+      dlg.scrollTop = 0;
+    });
+    toggle.setAttribute("aria-expanded", "false");
+    links.append(toggle);
+    dlg.querySelector("h2").append(el("small", "dim", "v" + version));
+    about.append(
+      el("h3", "", "Créditos y legal"),
+      el("p", "", "Creado por Daniel Espasa · @daespasa"),
+      el(
+        "p",
+        "",
+        "Rust · Tauri · xterm.js · PDF.js · Highlight.js · Markdown-it",
+      ),
+      el(
+        "p",
+        "",
+        "El perfil y los proyectos se guardan en este equipo. Los servicios externos que conectes se rigen por sus propias condiciones.",
+      ),
+      el(
+        "p",
+        "",
+        "El proyecto no incluye una licencia general de distribución. Consulta los avisos de las fuentes e iconos incluidos.",
+      ),
+    );
+    for (const [title, path] of [
+      ["Inter · OFL", "fonts/inter-OFL.txt"],
+      ["JetBrains Mono · OFL", "fonts/jetbrainsmono-OFL.txt"],
+      ["Lucide · ISC y MIT", "icons/LICENSE"],
+      ["LobeHub · MIT", "icons/LICENSE-lobehub"],
+    ]) {
+      const details = el("details"),
+        text = el("pre");
+      details.append(el("summary", "", title), text);
+      details.ontoggle = async () => {
+        if (!details.open || text.textContent) return;
+        try {
+          const res = await fetch("/assets/" + path);
+          if (!res.ok) throw Error();
+          text.textContent = await res.text();
+        } catch {
+          text.textContent = "No se pudo abrir el aviso incluido.";
+        }
+      };
+      about.append(details);
+    }
+    dlg.append(about);
+  }
   const name = control(form, "Nombre o apodo", "input", cfg.name);
   name.maxLength = 36;
   name.placeholder = "Opcional";

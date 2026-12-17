@@ -88,6 +88,24 @@ const { chromium } = require("playwright"),
     assert.equal(await field("Al iniciar").inputValue(), "all");
     assert.equal(await field("Color de acento").inputValue(), "Cielo");
     await field("Nombre o apodo").fill("Sin guardar");
+    await click("Créditos y legal");
+    await dialog
+      .getByText("v" + require("../package.json").version)
+      .waitFor();
+    await shot("about");
+    for (const summary of await dialog.locator("summary").all()) {
+      await summary.click();
+      await dialog
+        .locator("details[open] pre")
+        .filter({ hasText: /copyright/i })
+        .waitFor();
+      await summary.click();
+    }
+    await click("Volver al perfil");
+    assert.equal(await field("Nombre o apodo").inputValue(), "Sin guardar");
+    await esc();
+    await p.keyboard.press("Control+,");
+    await field("Nombre o apodo").waitFor();
     await esc();
     assert.equal((await config()).name, "Alex");
     await p.evaluate(() => localStorage.clear());

@@ -1038,3 +1038,26 @@ dialog .actions button:disabled {
 .quota-windows {
   display: contents;
 }
+.preferences h2 small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+}
+.about-llamp summary {
+  padding: 9px 0;
+  cursor: pointer;
+}
+.about-llamp details {
+  border-top: 1px solid var(--edge);
+}
+.about-llamp pre {
+  max-height: 165px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+footer button:last-child .icon:last-child {
+  background-color: var(--muted);
+  width: 14px;
+  height: 14px;
+}
