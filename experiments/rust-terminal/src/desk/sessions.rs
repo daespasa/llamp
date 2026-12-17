@@ -1,6 +1,30 @@
 use super::*;
 use std::time::{Duration, Instant};
 impl Desk {
+    /// Keep terminal indices stable. Filtering the header never moves the PTY,
+    /// its split peer, notifications or the SSH session between projects.
+    pub(super) fn tab_ids(
+        lab: &Lab,
+        all: bool,
+    ) -> impl DoubleEndedIterator<Item = usize> + Clone + '_ {
+        let project = lab.tabs[lab.active].project;
+        lab.tabs
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, t)| (all || t.project == project).then_some(i))
+    }
+    pub(super) fn adjacent_tab(lab: &Lab, all: bool, backwards: bool) -> usize {
+        let mut tabs = Self::tab_ids(lab, all);
+        if backwards {
+            let last = tabs.clone().next_back();
+            tabs.rfind(|i| *i < lab.active).or(last)
+        } else {
+            let first = tabs.clone().next();
+            tabs.find(|i| *i > lab.active).or(first)
+        }
+        .unwrap_or(lab.active)
+    }
+
     pub fn confirm_close(&mut self, tab: &Tab) {
         let project = self
             .workspace

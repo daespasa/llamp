@@ -130,6 +130,8 @@ pub enum Action {
     Find,
     FindNext(bool, bool),
     Divide,
+    SplitAt(u64),
+    CopyLocation(u64),
     Zoom(i16),
     Item(usize),
     Minimize,
@@ -475,10 +477,10 @@ impl Desk {
     fn visible(&self) -> usize {
         (self.height - HEADER - 184 - if self.sessions { 32 } else { 0 }).max(0) as usize / 32
     }
-    fn tab_range(&self, lab: &Lab) -> (usize, usize, i32) {
+    fn tab_range(&self, active: usize, total: usize) -> (usize, usize, i32) {
         let space = (self.width - self.left().max(120) - 118).max(1);
-        let count = lab.tabs.len().min((space / 112).max(1) as usize);
-        let first = (lab.active.saturating_sub(count - 1)).min(lab.tabs.len() - count);
+        let count = total.min((space / 112).max(1) as usize);
+        let first = active.saturating_sub(count - 1).min(total - count);
         (first, first + count, (space / count as i32).min(188))
     }
     fn hit(&mut self, x: i32, y: i32, w: i32, h: i32, action: A) {
@@ -504,17 +506,17 @@ impl Desk {
             self.paint.icon(x + 7, 14, icon, TEXT);
             self.hit(x, 6, 30, 32, action);
         }
-        let (first, end, span) = self.tab_range(lab);
+        let tabs = Self::tab_ids(lab, self.workspace.all_tabs);
+        let total = tabs.clone().count();
+        let pos = tabs
+            .clone()
+            .position(|i| i == lab.active)
+            .unwrap_or_default();
+        let (first, end, span) = self.tab_range(pos, total);
         let origin = self.left().max(120);
-        if end - first < lab.tabs.len() && self.left() > 0 {
-            self.paint.text(
-                158,
-                27,
-                46,
-                &format!("{}/{}", lab.active + 1, lab.tabs.len()),
-                MUTED,
-                14.,
-            );
+        if end - first < total && self.left() > 0 {
+            self.paint
+                .text(158, 27, 46, &format!("{}/{}", pos + 1, total), MUTED, 14.);
             for (x, icon, a) in [
                 (122, ico!("go-previous"), A::Prev),
                 (204, ico!("go-next"), A::Next),
@@ -526,7 +528,7 @@ impl Desk {
                 self.hit(x, 6, 30, 32, a);
             }
         }
-        if self.left() > 0 && end - first == lab.tabs.len() {
+        if self.left() > 0 && end - first == total {
             for (x, a, icon) in [
                 (112, A::Files, ico!("tree")),
                 (146, A::Palette, ico!("command")),
@@ -548,9 +550,9 @@ impl Desk {
                 self.hit(x, 6, 30, 32, a);
             }
         }
-        for i in first..end {
+        for (slot, i) in tabs.skip(first).take(end - first).enumerate() {
             let tab = &lab.tabs[i];
-            let x = origin + (i - first) as i32 * span;
+            let x = origin + slot as i32 * span;
             let selected = i == lab.active;
             let fg = if selected { TEXT } else { MUTED };
             if selected || self.hover == A::Select(i) || self.hover == A::Close(i) {
@@ -562,7 +564,12 @@ impl Desk {
             if tab.activity.notice {
                 self.paint.icon(x + span - 30, 14, ico!("bell"), 0xf3c575);
             }
-            self.paint.text(x + 34, 27, span - 69, &tab.title, fg, 16.);
+            let title = if tab.activity.done {
+                std::borrow::Cow::Owned(format!("{} · fin", tab.title))
+            } else {
+                std::borrow::Cow::Borrowed(tab.title.as_str())
+            };
+            self.paint.text(x + 34, 27, span - 69, &title, fg, 16.);
             self.hit(x, 5, span - 4, 34, A::Select(i));
             if selected || self.hover == A::Select(i) || self.hover == A::Close(i) {
                 self.paint.icon(
@@ -1025,6 +1032,35 @@ impl Desk {
                 "Renombrar pestaña".into(),
                 A::Rename(tab),
             ));
+            if target != A::More {
+                let t = &lab.tabs[tab];
+                let divided = lab.is_split(t.project);
+                items.push(Entry(
+                    ico!("utilities-terminal"),
+                    "Abrir sesión".into(),
+                    A::Select(tab),
+                ));
+                items.push(Entry(
+                    ico!("view-dual"),
+                    if divided {
+                        "Reunir paneles"
+                    } else {
+                        "Dividir panel"
+                    }
+                    .into(),
+                    A::SplitAt(t.id),
+                ));
+                items.push(Entry(
+                    ico!("copy-path"),
+                    if t.device.is_some() {
+                        "Copiar destino"
+                    } else {
+                        "Copiar ruta"
+                    }
+                    .into(),
+                    A::CopyLocation(t.id),
+                ));
+            }
             items.push(Entry(
                 ico!("window-close"),
                 "Cerrar pestaña".into(),
@@ -1418,8 +1454,8 @@ impl Desk {
             "f2" => Some(A::Rename(lab.active)),
             "t" if ctrl && shift => Some(A::New(self.project(lab))),
             "w" if ctrl && shift => Some(A::Close(lab.active)),
-            "tab" if ctrl && shift => Some(A::Prev),
-            "tab" | "pagedown" if ctrl => Some(A::Next),
+            "tab" if ctrl => Some(A::Select(Self::adjacent_tab(lab, true, shift))),
+            "pagedown" if ctrl => Some(A::Next),
             "pageup" if ctrl => Some(A::Prev),
             _ => {
                 self.dirty = false;
@@ -1645,6 +1681,27 @@ impl Desk {
                     (lab.font as i16 + delta).clamp(8, 26) as u16
                 }
             }
+            A::CopyLocation(id) => {
+                if let Some(t) = lab.tabs.iter().find(|t| t.id == id) {
+                    self.clipboard = if let Some((device, _)) = &t.device {
+                        Some(device.target.clone())
+                    } else {
+                        t.cwd().map(|p| p.to_string_lossy().into_owned())
+                    };
+                    if self.clipboard.is_some() {
+                        return A::Copy;
+                    }
+                }
+                self.error("Ruta no disponible");
+            }
+            A::SplitAt(id) => {
+                if let Some(i) = lab.tabs.iter().position(|t| t.id == id) {
+                    self.close_reader();
+                    self.focus_terminal();
+                    lab.focus(i);
+                    return self.act(lab, A::Divide);
+                }
+            }
             A::Divide => {
                 let path = self
                     .workspace
@@ -1655,8 +1712,10 @@ impl Desk {
                     self.message = e.to_string()
                 }
             }
-            A::Next => lab.focus((lab.active + 1) % lab.tabs.len()),
-            A::Prev => lab.focus((lab.active + lab.tabs.len() - 1) % lab.tabs.len()),
+            A::Next | A::Prev => {
+                let i = Self::adjacent_tab(lab, self.workspace.all_tabs, a == A::Prev);
+                return self.act(lab, A::Select(i));
+            }
             A::Close(i) => {
                 let Some(t) = lab.tabs.get(i) else {
                     return A::None;

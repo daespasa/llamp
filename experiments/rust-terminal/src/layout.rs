@@ -9,6 +9,9 @@ pub(super) struct Split {
 }
 
 impl Lab {
+    pub(super) fn is_split(&self, project: usize) -> bool {
+        self.splits.iter().any(|pair| pair.project == project)
+    }
     fn split_index(&self) -> Option<usize> {
         let project = self.tabs.get(self.active)?.project;
         self.splits.iter().position(|pair| pair.project == project)
@@ -148,6 +151,21 @@ impl Lab {
             {
                 self.active = survivor;
             }
+        }
+        if index == self.active && self.tabs.len() > 1 {
+            let project = self.tabs[index].project;
+            // Prefer a neighbour in the same project. An agent opened from an
+            // inactive tab must instead return to the last focused session.
+            let return_to_origin = self.tabs[index].agent;
+            self.active = (index + 1..self.tabs.len())
+                .chain((0..index).rev())
+                .find(|i| !return_to_origin && self.tabs[*i].project == project)
+                .or_else(|| {
+                    (0..self.tabs.len())
+                        .filter(|i| *i != index)
+                        .max_by_key(|i| self.tabs[*i].focused)
+                })
+                .unwrap_or(index);
         }
         self.tabs.remove(index);
         if index < self.active || self.active == self.tabs.len() {

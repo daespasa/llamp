@@ -40,7 +40,9 @@ def run(home, binary, images):
     (home / ".hushlogin").touch()
     config = home / ".config/termy/workspace.json"
     config.parent.mkdir(parents=True)
-    config.write_text(json.dumps(dict(projects=projects, selected=0, nickname="Alex")))
+    config.write_text(
+        json.dumps(dict(projects=projects, selected=0, nickname="Alex", all_tabs=True))
+    )
     saved = config.read_bytes()
     (home / ".bashrc").write_text(r"""
 PS1='\[\e[38;2;122;223;191m\]\W\[\e[0m\] ❯ '
@@ -185,11 +187,11 @@ probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
         assert probe()[0] == fifth
         x("windowsize", "--sync", win, 1300, 800)
         time.sleep(0.2)
-        key("ctrl+shift+w", "Down","Return")
+        key("ctrl+shift+w", "Down", "Return")
         click(320, 22, 2)
-        key("Down","Return")
+        key("Down", "Return")
         assert probe()[2] == "Notas"
-        key("ctrl+shift+w", "Down","Return")
+        key("ctrl+shift+w", "Down", "Return")
         assert probe()[2] == "Notas"
         click(1250, 22)
         wait_for(app, lambda: geometry()["WIDTH"] == "1700")

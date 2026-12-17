@@ -886,7 +886,7 @@ def move_device(d):
     drop(d, [d.workspace], 530, 342, accept=False)
     check("rejected")
     before = d.screenshot()
-    d.drag(522, 22, 78, 115)
+    d.drag(320, 22, 78, 115)
     moved = d.screenshot("device-moved")
     assert (
         before.crop((12, 166, 200, 193)).tobytes()
@@ -901,12 +901,12 @@ def move_device(d):
         before.crop((12, 166, 200, 193)).tobytes()
         == picture.crop((12, 166, 200, 193)).tobytes()
     )
-    d.click(521, 22, 3)
+    d.click(320, 22, 3)
     d.key("Return")
     d.type("Notas")
     d.key("Return")
     check("attached2")
-    d.drag(521, 22, 58, 115)
+    d.drag(320, 22, 58, 115)
     check("independent")
     picture = d.screenshot()
     assert (
@@ -1784,7 +1784,7 @@ def split_remote(d):
     d.run("left")
     assert d.read("reply") == pid + " left"
     (d.home / "reply").unlink()
-    d.drag(522, 22, 78, 115)
+    d.drag(320, 22, 78, 115)
     d.run("moved")
     assert d.read("reply") == pid + " moved"
     assert d.read("ssh.starts") == pid
@@ -2114,6 +2114,43 @@ def keyboard_layout(d):
         server.close()
 
 
+def project_tabs(d):
+    # Ctrl Tab can cross workspaces, page navigation stays in the active project.
+    d.launch()
+    a = d.probe()
+    d.click(64, 211)
+    b = d.probe()
+    assert a[2] == "Atlas" and b[2] == "Llamp"
+    d.click(320, 22)
+    assert d.probe() == b
+    d.key("ctrl+Page_Up")
+    assert d.probe() == b
+    d.key("ctrl+shift+t")
+    c = d.probe()
+    assert c[2] == "Llamp" and c[0] != b[0]
+    d.key("ctrl+Page_Down")
+    assert d.probe() == b
+    d.key("ctrl+Page_Up")
+    assert d.probe() == c
+    d.run("mkdir -p code && cd code")
+    d.click(530, 22, 3)
+    d.screenshot("tab-actions")
+    d.key("End", "Up", "Return")
+    assert d.get() == str(d.home / "Llamp/code")
+    d.click(320, 22, 3)
+    d.key("End", "Up", "Up", "Return")
+    time.sleep(0.25)
+    assert d.probe()[1] < c[1]
+    d.key("ctrl+shift+d")
+    d.key("ctrl+comma", *(["Tab"] * 6), "space", "ctrl+s")
+    d.saved(lambda w: w["all_tabs"])
+    d.click(320, 22)
+    assert d.probe() == a
+    d.screenshot("all-tabs")
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2154,6 +2191,7 @@ SCENARIOS = [
     first_run,
     first_skip,
     keyboard_layout,
+    project_tabs,
 ]
 if __name__ == "__main__":
     if (

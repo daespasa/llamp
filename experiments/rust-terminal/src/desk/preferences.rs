@@ -116,6 +116,11 @@ impl Desk {
             ),
         ];
         if !first {
+            rows.push(Field::toggle(
+                "all_tabs",
+                "Pestañas de todos los proyectos",
+                w.all_tabs,
+            ));
             rows.push(
                 Field::action("Créditos y legal", ico!("profile"), A::About)
                     .hint(format!("Llamp {VERSION} · Linux · Rust")),
@@ -221,8 +226,12 @@ impl Desk {
                 "Alt N   ·   Ctrl ⇧ T   ·   Ctrl ⇧ W",
             ),
             (
-                "Pestaña siguiente o anterior · Renombrar",
+                "Cambiar entre todas las sesiones · Renombrar",
                 "Ctrl Tab   ·   Ctrl ⇧ Tab   ·   F2",
+            ),
+            (
+                "Cambiar entre las pestañas visibles",
+                "Ctrl Av Pág   ·   Ctrl Re Pág",
             ),
             (
                 "Paleta de comandos · Historial del proyecto",
@@ -346,6 +355,9 @@ impl Desk {
                 w.accent = sheet.field("accent").into();
                 w.restore = sheet.on("restore");
                 w.notifications = sheet.on("notifications");
+                if sheet.page == Page::Preferences {
+                    w.all_tabs = sheet.on("all_tabs");
+                }
                 w.welcome = false;
                 lab.font = w.font;
                 lab.cursor = w.cursor();
