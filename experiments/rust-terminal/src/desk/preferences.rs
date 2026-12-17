@@ -323,7 +323,7 @@ impl Desk {
                     self.error(e)
                 }
             }
-            Page::Browser => self.submit_web(false),
+            Page::Browser => self.submit_web(browser::Target::Panel),
             Page::Jira(_) => self.jira_search(),
             Page::Vault | Page::DisconnectVault => {
                 if let Err(e) = self.save_vault(lab, sheet.page == Page::DisconnectVault) {

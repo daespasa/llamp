@@ -1510,6 +1510,14 @@ echo '{"issues":[{"key":"ABC-75","self":"https://demo.atlassian.net/rest/test","
 
 
 def browser(d):
+    exercise_browser(d, False)
+
+
+def browser_panel(d):
+    exercise_browser(d, True)
+
+
+def exercise_browser(d, embedded):
     import http.server
     import threading
 
@@ -1574,11 +1582,69 @@ def browser(d):
             return d.get()
 
         assert "libgtk" not in Path(f"/proc/{d.app.pid}/maps").read_text()
+        if embedded:
+            first = d.probe()
+            d.key("ctrl+shift+b")
+            d.run(base + "/panel")
+            d.wait(lambda: "/panel" in seen, 15)
+            d.wait(lambda: len(browsers()) == 1)
+            helper = browsers()[0]
+            assert "PRIVATE_TEST_SENTINEL" not in helper.environ()
+            assert "LLAMP_XEMBED_SOCKET" in helper.environ()
+            assert len(helper.cmdline()) == 1
+            time.sleep(0.55)
+            assert x("getactivewindow") == str(d.win)
+            d.screenshot("web-panel")
+            d.click(410, 180)
+            inside = d.probe()
+            assert inside[0] == first[0] and 35 < inside[1] < first[1]
+            d.drag(824, 200, 721, 200)
+            assert d.probe()[1] < inside[1]
+            d.click(718, 200, 1, 2)
+            assert d.probe() == inside
+            d.click(1060, 65)
+            d.wait(lambda: x("getwindowfocus", "-f") != str(d.win))
+            assert address() == "http://" + base + "/panel"
+            d.run(base + "/next")
+            d.wait(lambda: "/next" in seen)
+            d.click(340, 140)
+            assert d.probe() == inside
+            d.key("ctrl+comma")
+            d.screenshot("panel-settings")
+            d.key("Escape")
+            assert d.probe() == inside
+            x("windowsize", "--sync", d.win, 980, 600)
+            time.sleep(0.4)
+            assert d.probe()[1] < inside[1]
+            d.screenshot("panel-small")
+            x("windowsize", "--sync", d.win, 1300, 800)
+            time.sleep(0.35)
+            d.click(1060, 65)
+            assert address() == "http://" + base + "/next"
+            d.key("ctrl+w")
+            d.wait(lambda: not browsers())
+            time.sleep(0.3)
+            assert d.probe() == first
+            d.screenshot("panel-closed")
+            assert "/popup" not in seen
+            d.key("ctrl+shift+b", "Return")
+            d.wait(lambda: len(browsers()) == 1)
+            time.sleep(0.4)
+            browsers()[0].kill()
+            d.wait(lambda: not browsers())
+            time.sleep(0.4)
+            d.key("Escape")
+            d.click(450, 130)
+            assert d.probe() == first
+            d.key("ctrl+shift+q", "Down", "Return")
+            assert d.close_status() == 0
+            return
         d.key("ctrl+shift+b")
         d.run("file:///etc/hosts")
         assert not browsers()
         d.key("ctrl+a")
-        d.run(base + "/one")
+        d.type(base + "/one")
+        d.key("Tab", "Tab", "Return")
         d.wait(lambda: "/one" in seen, 15)
         d.wait(lambda: "Navegador" in focus())
         assert len(browsers()) == 1
@@ -1597,7 +1663,8 @@ def browser(d):
         d.wait(lambda: seen.count("/one") > count)
         x("windowactivate", "--sync", d.win)
         d.click(194, 22)
-        d.run(base + "/three")
+        d.type(base + "/three")
+        d.key("Tab", "Tab", "Return")
         d.wait(lambda: "/three" in seen)
         d.wait(lambda: "Navegador" in focus())
         assert browsers() == [helper]
@@ -1610,7 +1677,7 @@ def browser(d):
         x("windowactivate", "--sync", d.win)
         assert d.probe()[2] == "Atlas"
         d.screenshot("browser-closed")
-        d.key("ctrl+shift+b", "Return")
+        d.key("ctrl+shift+b", "Tab", "Tab", "Return")
         d.wait(lambda: "Navegador" in focus())
         browser = browsers()[0]
         browser.kill()
@@ -2543,6 +2610,7 @@ SCENARIOS = [
     obsidian,
     jira,
     browser,
+    browser_panel,
     external_browser,
     compact_menus,
     multiline,

@@ -587,8 +587,10 @@ pub fn run(native: bool) -> Result<()> {
             XEvent::ButtonPress(e) if native => {
                 pointer = (e.root_x as i32 as u32, e.root_y as i32 as u32);
                 let d = desk.as_mut().unwrap();
+                d.focus_main(&*c, win, e.time)?;
                 let (x, y) = (i32::from(e.event_x), i32::from(e.event_y));
-                if d.in_terminal(x, y) {
+                if e.detail == 1 && d.web_drag_start(x, y, e.time) {
+                } else if d.in_terminal(x, y) {
                     d.focus_terminal();
                     let split = lab.divider_ratio().is_some();
                     let grip = d.left() + lab.pane_width() as i32;
@@ -617,7 +619,8 @@ pub fn run(native: bool) -> Result<()> {
                 }
             }
             XEvent::ButtonRelease(e) if native => {
-                if e.detail == 1 && divider_drag.take().is_some() {
+                if e.detail == 1 && desk.as_mut().unwrap().web_drag(e.event_x.into(), true) {
+                } else if e.detail == 1 && divider_drag.take().is_some() {
                     desk.as_mut().unwrap().dirty = true;
                 } else if e.detail == 1
                     && let Some(a) = desk.as_mut().unwrap().end_file_drag(
@@ -639,7 +642,8 @@ pub fn run(native: bool) -> Result<()> {
                 }
             }
             XEvent::MotionNotify(e) if native => {
-                if let Some(project) = divider_drag {
+                if desk.as_mut().unwrap().web_drag(e.event_x.into(), false) {
+                } else if let Some(project) = divider_drag {
                     if project != lab.tabs[lab.active].project || lab.divider_ratio().is_none() {
                         divider_drag = None;
                     } else {
@@ -694,7 +698,11 @@ pub fn run(native: bool) -> Result<()> {
                     }
                 }
             }
-            XEvent::ConfigureNotify(e) => {
+            XEvent::ClientMessage(e) if native => {
+                desk.as_mut().unwrap().web_message(&*c, win, e)?;
+                continue;
+            }
+            XEvent::ConfigureNotify(e) if e.window == win => {
                 if width == e.width && height == e.height {
                     continue;
                 }
@@ -715,7 +723,7 @@ pub fn run(native: bool) -> Result<()> {
                     d.dirty = true;
                 }
             }
-            XEvent::DestroyNotify(_) => break,
+            XEvent::DestroyNotify(e) if e.window == win => break,
             _ => continue,
         }
         if let Some(d) = desk.as_mut() {
@@ -753,6 +761,7 @@ pub fn run(native: bool) -> Result<()> {
                 d.error("Terminal ocupada. Se descartó la entrada.")
             }
             d.sync_files(&lab);
+            reset |= d.sync_web(&*c, win, width.into(), height.into())?;
             d.clear_notice(&mut lab);
             reset |= old_left != d.left()
                 || old_layout
@@ -806,6 +815,11 @@ pub fn run(native: bool) -> Result<()> {
                     }
                 } else if !second.pixels.is_empty() {
                     second = Viewport::default();
+                }
+                if (d.dirty || reset)
+                    && let Some((edge, dragging)) = d.web_divider()
+                {
+                    d.divider(&*c, win, gc, edge, dragging)?;
                 }
             }
         }

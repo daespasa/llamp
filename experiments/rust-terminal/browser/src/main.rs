@@ -30,13 +30,23 @@ fn browse(web: &WebView, entry: &gtk::Entry, text: &str) {
 
 fn main() -> Result<(), glib::BoolError> {
     gtk::init()?;
-    let window = gtk::Window::new(gtk::WindowType::Toplevel);
-    window.set_default_size(1100, 720);
-    window.set_position(gtk::WindowPosition::Center);
-    window.set_icon_name(Some("llamp"));
+    let socket = std::env::var("LLAMP_XEMBED_SOCKET")
+        .ok()
+        .and_then(|id| id.parse::<i32>().ok())
+        .filter(|id| *id > 0);
     let bar = gtk::HeaderBar::new();
-    bar.set_show_close_button(true);
-    window.set_titlebar(Some(&bar));
+    let window = match socket {
+        Some(id) => gtk::Plug::new(id).upcast::<gtk::Window>(),
+        None => {
+            let window = gtk::Window::new(gtk::WindowType::Toplevel);
+            window.set_default_size(1100, 720);
+            window.set_position(gtk::WindowPosition::Center);
+            window.set_icon_name(Some("llamp"));
+            bar.set_show_close_button(true);
+            window.set_titlebar(Some(&bar));
+            window
+        }
+    };
     window.set_title("Llamp · Navegador");
     let entry = gtk::Entry::new();
     entry.set_placeholder_text(Some("localhost:3000 o https://…"));
@@ -166,9 +176,33 @@ fn main() -> Result<(), glib::BoolError> {
         }
         glib::Propagation::Stop
     });
-    window.add(&web);
+    if socket.is_some() {
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let close = gtk::Button::from_icon_name(Some("window-close-symbolic"), gtk::IconSize::Menu);
+        close.set_tooltip_text(Some("Cerrar navegador · Ctrl W"));
+        let target = window.downgrade();
+        close.connect_clicked(move |_| {
+            if let Some(window) = target.upgrade() {
+                window.close();
+            }
+        });
+        entry.set_width_chars(8);
+        bar.pack_end(&close);
+        column.pack_start(&bar, false, false, 0);
+        column.pack_start(&web, true, true, 0);
+        window.add(&column);
+    } else {
+        window.add(&web);
+    }
     window.connect_destroy(|_| gtk::main_quit());
     window.show_all();
+    if let Some(plug) = window.downcast_ref::<gtk::Plug>() {
+        // Only the child window ID crosses this pipe. The host checks the
+        // parent before mapping it or giving it input focus.
+        let id = PlugExt::id(plug);
+        WidgetExt::display(plug).flush();
+        println!("{id}");
+    }
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -179,7 +213,9 @@ fn main() -> Result<(), glib::BoolError> {
     });
     glib::MainContext::default().spawn_local(async move {
         while let Ok(line) = rx.recv().await {
-            window.present();
+            if socket.is_none() {
+                window.present();
+            }
             if line.is_empty() {
                 entry.grab_focus();
                 entry.select_region(0, -1);

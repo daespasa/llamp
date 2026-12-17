@@ -49,6 +49,8 @@ use workspace::{Project, Workspace};
 pub enum Action {
     Browser,
     SystemBrowser,
+    WindowBrowser,
+    CloseBrowser,
     Jira(jira::Jira),
     Notes(notes::Notes),
     Tool(tools::Tool),
@@ -205,6 +207,8 @@ pub struct Desk {
     workspace: Workspace,
     store: store::Store,
     browser: Option<browser::Browser>,
+    dock: Option<Box<browser::Panel>>,
+    web_request: Option<browser::Request>,
     jira: jira::Issues,
     library: notes::Library,
     toolbox: tools::Inventory,
@@ -255,6 +259,8 @@ impl Desk {
             workspace,
             store: store::Store::default(),
             browser: None,
+            dock: None,
+            web_request: None,
             jira: Default::default(),
             library: Default::default(),
             toolbox: Default::default(),
@@ -389,8 +395,16 @@ impl Desk {
         }
         self.menu = None;
         self.remote_bar = lab.tabs.get(lab.active).is_some_and(|t| t.device.is_some());
+        let room = self.width - self.left();
+        // Keep a useful PTY width underneath a full-width browser on a
+        // narrow display. Reflowing to two columns would break its history.
+        let terminal = if self.browser_width() >= room {
+            room
+        } else {
+            room - self.browser_width()
+        };
         lab.resize(
-            (self.width - self.left()) as usize,
+            terminal.max(1) as usize,
             (self.height as usize).saturating_sub(if self.remote_bar { 30 } else { 0 }),
         );
         self.dirty = true;
@@ -1517,7 +1531,9 @@ impl Desk {
         }
         match a {
             A::Browser => self.web(),
-            A::SystemBrowser => self.submit_web(true),
+            A::SystemBrowser => self.submit_web(browser::Target::System),
+            A::WindowBrowser => self.submit_web(browser::Target::Window),
+            A::CloseBrowser => self.close_web(),
             A::Jira(op) => return self.jira(lab, op),
             A::Notes(op) => self.notes(lab, op),
             A::Tool(op) => {

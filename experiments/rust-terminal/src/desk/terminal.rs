@@ -20,7 +20,7 @@ impl Desk {
     pub fn in_terminal(&self, x: i32, y: i32) -> bool {
         x >= self.left().max(4)
             && y >= HEADER
-            && x < self.width - 4
+            && x < self.width - self.browser_width().max(4)
             && y < self.height - if self.remote_bar { 30 } else { 4 }
             && self.sheets.is_empty()
             && self.menu.is_none()
