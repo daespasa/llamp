@@ -39,6 +39,69 @@ def sample(pid):
     return round(pss / 1048576, 2), cpu
 
 
+def example_workspace(home, cfg):
+    """Populate only this disposable HOME. Neither CLI stubs nor agents should run."""
+    from datetime import datetime, timezone
+    import sqlite3
+
+    folders = [home / f"Project {i:02}" for i in range(26)]
+    for folder in folders:
+        folder.mkdir()
+    agents = [
+        dict(name=name, model="", effort="medium", prompt="Review the working tree. " * 12)
+        for name in ("Review", "Tests", "Plan")
+    ]
+    projects = [
+        dict(name=path.name, path=str(path), group=f"Group {i//6 + 1}", agents=agents,
+             icon="git", color=("blue", "mint", "violet")[i%3], subtitle="Local checkout")
+        for i, path in enumerate(folders)
+    ]
+    devices = [
+        dict(id=f"device-{n}", name=f"Host {n}", target=f"example-{n}.invalid", group="Lab",
+             type="Servidor", projects=[str(folders[n % 4])], os="Linux", tags="Test")
+        for n in range(8)
+    ]
+    data = dict(nickname="Alex", projects=projects, selected=0, font=12, favorites=[0, 1, 2],
+                devices=devices, default_account="codex-work", collapsed=[], notifications=False)
+    (cfg / "workspace.json").write_text(json.dumps(data))
+    now = datetime.now(timezone.utc)
+    for key, name, used in (("codex-work", ".codex", 16), ("codex-personal", ".codex-personal", 34)):
+        wrapper = home / ".local/bin" / key
+        wrapper.parent.mkdir(parents=True, exist_ok=True)
+        wrapper.write_text("#!/bin/sh\ntouch \"$HOME/unexpected-cli\"\nexit 1\n")
+        wrapper.chmod(0o700)
+        profile = home / name
+        directory = profile / "sessions" / now.strftime("%Y/%m/%d")
+        directory.mkdir(parents=True)
+        (profile / "config.toml").write_text("")
+        quota = dict(primary=dict(window_minutes=300, used_percent=used, resets_at=int(now.timestamp())+3600),
+                     secondary=dict(window_minutes=10080, used_percent=12, resets_at=int(now.timestamp())+86400))
+        record = dict(timestamp=now.isoformat(), type="event_msg", payload=dict(type="token_count", rate_limits=quota))
+        (directory / "sample.jsonl").write_text(json.dumps(record)+"\n")
+    folder = home / ".local/share/termy"
+    folder.mkdir(parents=True)
+    db = sqlite3.connect(folder / "commands.sqlite3")
+    with db:
+        db.execute("CREATE TABLE history(project TEXT,cmd TEXT,hits INTEGER,stamp INTEGER,PRIMARY KEY(project,cmd))")
+        db.execute("CREATE TABLE flows(project TEXT,name TEXT,body TEXT,PRIMARY KEY(project,name))")
+        db.executemany("INSERT INTO history VALUES(?,?,1,?)", (
+            (str(folders[0]), f"git log -n {idx} --oneline", int(now.timestamp())-idx)
+            for idx in range(1,1001)
+        ))
+        db.execute("INSERT INTO flows VALUES(?,?,?)",(str(folders[0]),"Check","git diff --stat"))
+    db.close()
+
+
+def profile_cost(p):
+    rows = [proc.memory_full_info() for proc in [p, *p.children(recursive=True)]]
+    return {
+        "desktop_pss_mib": round(rows[0].pss/1048576,2),
+        "children_pss_mib": round(sum(r.pss for r in rows[1:])/1048576,2),
+        "tree_uss_mib": round(sum(r.uss for r in rows)/1048576,2),
+        "tree_rss_sum_mib": round(sum(r.rss for r in rows)/1048576,2),
+    }
+
+
 def run(kind, args, home):
     trial = kind
     if kind == "reference":
@@ -56,6 +119,8 @@ def run(kind, args, home):
         "projects": [{"name": "Demo", "path": str(home), "group": "Local", "agents": []}],
         "selected": 0, "font": 12, "favorites": [], "collapsed": []
     }))
+    if args.workspace:
+        example_workspace(home, cfg)
     if args.logs:
         (home / "log.awk").write_text(
             'BEGIN { for (i=first;i<=last;i++) printf '
@@ -159,6 +224,7 @@ def run(kind, args, home):
                     check.unlink()
                 time.sleep(1)
                 result["all_full_mib"] = sample(p.pid)[0]
+                result.update(profile_cost(psutil.Process(p.pid)))
                 x("key", next_tab)
                 time.sleep(.2)
             if kind == "gtk":
@@ -191,6 +257,20 @@ def run(kind, args, home):
                     result["menu_mib"] = sample(p.pid)[0]
                     x("key", "Escape")
                     wait_for(p, lambda: viewport().tobytes() == bottom.tobytes())
+                    if args.workspace:
+                        # Keep all five original PTYs alive while exercising
+                        # previous history, settings, project palette and SSH.
+                        for shortcut, key in [("ctrl+shift+p", "palette"), ("ctrl+r", "history"),
+                                              ("ctrl+comma", "settings"), ("ctrl+shift+s", "devices")]:
+                            x("key", shortcut)
+                            time.sleep(.45)
+                            assert viewport().tobytes() != bottom.tobytes(), key
+                            result[key+"_mib"] = sample(p.pid)[0]
+                            x("key","Escape")
+                            wait_for(p, lambda: viewport().tobytes() == bottom.tobytes())
+                        time.sleep(.45)
+                        result["after_tools_mib"] = sample(p.pid)[0]
+                        assert not (home / "unexpected-cli").exists()
                     for width, height in [(1680, 1040), (1200, 680)]:
                         x("windowsize", "--sync", win, width, height)
                         time.sleep(.6)
@@ -229,6 +309,8 @@ def main():
     parser.add_argument("--check-scroll", action="store_true")
     parser.add_argument("--startup", action="store_true")
     parser.add_argument("--logs", action="store_true")
+    parser.add_argument("--workspace", action="store_true",
+                        help="simulate 26 projects, 78 agents, two Codex profiles, eight devices and 1000 commands")
     parser.add_argument("--fill-all", action="store_true")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "desktop", "reference", "gtk", "gtk4"])
@@ -254,6 +336,7 @@ def main():
                and display in (p.info["cmdline"] or [])
                for p in psutil.process_iter(["name", "cmdline"])):
         raise SystemExit("Run via xvfb-run -a -s '-screen 0 1700x1100x24'")
+    os.environ["XMODIFIERS"] = "@im=none"
     results = {k: [] for k in args.kinds}
     for _ in range(args.rounds):
         for kind in args.kinds:
