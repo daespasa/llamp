@@ -77,6 +77,28 @@ def run(kind, args, home):
     try:
         wait_for(p, lambda: (home / "start").exists())
         result = dict(kind=kind, bash_ms=round((time.monotonic()-start)*1000))
+        if args.startup:
+            # Bash can signal before the window is mapped. Time an actual
+            # keyboard round trip through the selected tab as well.
+            # xdotool --sync sleeps for half a second on some builds.
+            # Poll explicitly so an early shell is not penalized for that wait.
+            windows = []
+            def mapped():
+                windows.extend(subprocess.run(
+                    ["xdotool", "search", "--onlyvisible", "--name", "Llamp"],
+                    text=True, stdout=subprocess.PIPE, timeout=2,
+                ).stdout.splitlines())
+                return windows
+            wait_for(p, mapped)
+            result["mapped_ms"] = round((time.monotonic() - start) * 1000)
+            x("windowfocus", windows[-1])
+            x("type", "--delay", "2", "showpid")
+            x("key", "--delay", "1", "Return")
+            check = home / "check"
+            wait_for(p, lambda: check.exists() and check.read_text().strip())
+            result["command_ms"] = round((time.monotonic() - start) * 1000)
+            assert check.read_text().strip() == (home / "start").read_text().strip()
+            return result
         time.sleep(1)
         ids = x("search", "--onlyvisible", "--name", "Llamp").splitlines()
         win = max(ids, key=lambda w: int(x("getwindowgeometry", "--shell", w).split("WIDTH=")[1].splitlines()[0]))
@@ -181,11 +203,14 @@ def main():
     parser.add_argument("--tabs", type=int, choices=[1, 5], default=5)
     parser.add_argument("--images", type=Path)
     parser.add_argument("--check-scroll", action="store_true")
+    parser.add_argument("--startup", action="store_true")
     parser.add_argument("--logs", action="store_true")
     parser.add_argument("--fill-all", action="store_true")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "gtk", "gtk4"])
     args = parser.parse_args()
+    if args.startup and (args.kinds != ["gtk"] or args.fill_all or args.check_scroll):
+        parser.error("--startup requires the GTK desktop without output workloads")
     if args.fill_all and args.tabs != 5:
         parser.error("--fill-all requires five tabs")
     if args.check_scroll and (args.tabs != 5 or set(args.kinds) - {"cpu", "gpui"}):
@@ -209,7 +234,8 @@ def main():
                 row = run(kind, args, Path(tmp))
                 results[kind].append(row)
                 print(json.dumps(row), flush=True)
-            time.sleep(.35)
+                # Allow exiting shells to finish writing to the isolated home.
+                time.sleep(.35)
         args.kinds.append(args.kinds.pop(0))
     for k, rows in results.items():
         print(json.dumps(dict(median=k, **{
