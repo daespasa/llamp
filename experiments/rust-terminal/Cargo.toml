@@ -26,3 +26,6 @@ strip = true
 # The old xattr 0.2 expects libc::ENOATTR on Linux.
 [patch.crates-io]
 xattr = { path = "compat/xattr" }
+
+[build-dependencies]
+resvg = { version = "=0.45.1", default-features = false }

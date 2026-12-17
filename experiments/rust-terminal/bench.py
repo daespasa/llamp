@@ -140,7 +140,7 @@ def run(kind, args, home):
         result["full_mib"] = sample(p.pid)[0]
         if args.images:
             ImageGrab.grab(xdisplay=env["DISPLAY"]).save(args.images / (kind+"-full.png"))
-        if args.tabs == 5 and (kind in ("gpui", "cpu") or (kind == "gtk" and args.fill_all)):
+        if args.tabs == 5 and (kind in ("gpui", "cpu", "desktop") or (kind == "gtk" and args.fill_all)):
             next_tab = "ctrl+Page_Down" if kind == "gtk" else "ctrl+Tab"
             if args.fill_all:
                 for expected in shells[:-1]:
@@ -161,7 +161,8 @@ def run(kind, args, home):
             if args.check_scroll:
                 # The last tab was in the background while all the others filled.
                 def viewport():
-                    return ImageGrab.grab(xdisplay=env["DISPLAY"]).crop((0, 44, 1200, 680))
+                    left = 248 if kind == "desktop" else 0
+                    return ImageGrab.grab(xdisplay=env["DISPLAY"]).crop((left, 44, 1200, 680))
                 bottom = viewport()
                 x("key", "shift+Home")
                 wait_for(p, lambda: viewport().tobytes() != bottom.tobytes())
@@ -178,6 +179,17 @@ def run(kind, args, home):
                 x("key", "shift+End")
                 time.sleep(.15)
                 assert viewport().tobytes() == bottom.tobytes()
+                if kind == "desktop":
+                    x("key", "alt+n")
+                    time.sleep(.25)
+                    assert viewport().tobytes() != bottom.tobytes()
+                    result["menu_mib"] = sample(p.pid)[0]
+                    x("key", "Escape")
+                    wait_for(p, lambda: viewport().tobytes() == bottom.tobytes())
+                    for width, height in [(1680, 1040), (1200, 680)]:
+                        x("windowsize", "--sync", win, width, height)
+                        time.sleep(.6)
+                        result[f"resized_{width}_mib"] = sample(p.pid)[0]
             for action, expected in [("ctrl+Tab", shells[0]), ("ctrl+shift+w", shells[1])]:
                 x("key", action)
                 time.sleep(.25)
@@ -207,13 +219,14 @@ def main():
     parser.add_argument("--logs", action="store_true")
     parser.add_argument("--fill-all", action="store_true")
     parser.add_argument("--rounds", type=int, default=3)
-    parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "gtk", "gtk4"])
+    parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "desktop", "gtk", "gtk4"])
     args = parser.parse_args()
-    if args.startup and (args.kinds != ["gtk"] or args.fill_all or args.check_scroll):
-        parser.error("--startup requires the GTK desktop without output workloads")
+    if args.startup and (set(args.kinds) - {"gtk", "desktop"} or args.fill_all or args.check_scroll):
+        parser.error("--startup requires a desktop without output workloads")
     if args.fill_all and args.tabs != 5:
         parser.error("--fill-all requires five tabs")
-    if args.check_scroll and (args.tabs != 5 or set(args.kinds) - {"cpu", "gpui"}):
+    if args.check_scroll and (args.tabs != 5 or "gtk4" in args.kinds
+                              or not set(args.kinds).intersection({"cpu", "gpui", "desktop"})):
         parser.error("--check-scroll requires five tabs in the Rust lab")
     if "gtk4" in args.kinds and args.tabs != 1:
         parser.error("The optional GTK4 shell only supports --tabs 1")

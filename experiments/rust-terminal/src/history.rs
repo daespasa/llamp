@@ -200,6 +200,8 @@ impl<E: EventListener> Screen<E> {
 
     pub fn resize(&mut self, size: TermSize) {
         self.term.resize(size);
+        // Reflow can reserve extra grid rows even without new PTY output.
+        self.spare_rows = true;
         if self.alternate() {
             self.resized_alt = true;
         } else {

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+binary="$(dirname "$(readlink -f "$0")")/target/cpu/release/llamp-lab"
+if [ ! -x "$binary" ]; then
+    echo "Build the native desktop first. See experiments/rust-terminal/README.md." >&2
+    exit 1
+fi
+exec "$binary" desktop

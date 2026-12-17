@@ -1,0 +1,894 @@
+//! X11 workspace shell. This consumes the saved project list read-only.
+mod paint;
+use super::*;
+use paint::*;
+use std::path::PathBuf;
+use x11rb::connection::Connection;
+
+macro_rules! ico {
+    ($name:literal) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/", $name))
+    };
+}
+const SIDE: i32 = 248;
+const HEADER: i32 = 44;
+const MENU: i32 = 244;
+
+#[derive(Debug)]
+struct Project {
+    name: String,
+    group: String,
+    path: PathBuf,
+}
+struct Workspace {
+    projects: Vec<Project>,
+    selected: usize,
+    user: String,
+    profiles: Vec<PathBuf>,
+}
+impl Workspace {
+    fn load() -> Self {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"));
+        let data = std::fs::read(base.join("termy/workspace.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or(serde_json::Value::Null);
+        let mut projects = vec![];
+        let mut selected = 0;
+        if let Some(items) = data["projects"].as_array() {
+            for (i, p) in items.iter().enumerate() {
+                let Some(path) = p["path"].as_str() else {
+                    continue;
+                };
+                if i == data["selected"].as_u64().unwrap_or(0) as usize {
+                    selected = projects.len();
+                }
+                projects.push(Project {
+                    name: p["name"].as_str().unwrap_or(path).into(),
+                    group: p["group"].as_str().unwrap_or("Local").into(),
+                    path: path.into(),
+                });
+            }
+        }
+        if projects.is_empty() {
+            projects.push(Project {
+                name: "Local".into(),
+                group: "Proyectos".into(),
+                path: std::env::current_dir().unwrap_or(home.clone()),
+            });
+        }
+        let user = data["nickname"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Llamp")
+            .to_owned();
+        let profiles = ["codex-work", "codex-personal", "codex"]
+            .into_iter()
+            .map(|name| home.join(".local/bin").join(name))
+            .filter(|p| p.is_file())
+            .collect();
+        Self {
+            projects,
+            selected,
+            user,
+            profiles,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    None,
+    Toggle,
+    Search,
+    FindProject,
+    Clear,
+    Switch,
+    New(usize),
+    Agent(usize, usize),
+    Select(usize),
+    Project(usize),
+    Rename(usize),
+    Close(usize),
+    More,
+    Item(usize),
+    Minimize,
+    Maximize,
+    Quit,
+    Exit,
+    Move,
+    Resize(u32),
+    Next,
+    Prev,
+}
+use Action as A;
+struct Hit {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    action: A,
+}
+impl Hit {
+    fn contains(&self, x: i32, y: i32) -> bool {
+        (self.x..self.x + self.w).contains(&x) && (self.y..self.y + self.h).contains(&y)
+    }
+}
+struct Entry(Icon, String, A);
+struct Popup {
+    x: i32,
+    y: i32,
+    items: Vec<Entry>,
+    selected: usize,
+}
+enum Edit {
+    Search,
+    Rename(usize),
+}
+pub struct Desk {
+    workspace: Workspace,
+    paint: Paint,
+    width: i32,
+    height: i32,
+    hidden: bool,
+    sessions: bool,
+    offset: usize,
+    hits: Vec<Hit>,
+    hover: A,
+    menu: Option<Popup>,
+    edit: Option<Edit>,
+    input: String,
+    query: String,
+    message: String,
+    pub dirty: bool,
+    pub maximized: bool,
+}
+impl Desk {
+    pub fn new(lab: &mut Lab) -> Result<Self> {
+        let workspace = Workspace::load();
+        let mut desk = Self {
+            workspace,
+            paint: Paint::new()?,
+            width: 1300,
+            height: 800,
+            hidden: false,
+            sessions: false,
+            offset: 0,
+            hits: vec![],
+            hover: A::None,
+            menu: None,
+            edit: None,
+            input: String::new(),
+            query: String::new(),
+            message: String::new(),
+            dirty: true,
+            maximized: false,
+        };
+        desk.resize(lab, 1300, 800);
+        let selected = desk.workspace.selected;
+        if !desk.workspace.projects[selected].path.is_dir() {
+            desk.message = "Directorio no disponible".into();
+            desk.workspace.projects.push(Project {
+                name: "Local".into(),
+                group: "Local".into(),
+                path: std::env::current_dir()?,
+            });
+            desk.workspace.selected = desk.workspace.projects.len() - 1;
+        }
+        desk.launch(lab, desk.workspace.selected, None)?;
+        Ok(desk)
+    }
+    fn launch(&self, lab: &mut Lab, p: usize, agent: Option<usize>) -> Result<()> {
+        let path = self.workspace.projects[p].path.clone();
+        anyhow::ensure!(path.is_dir(), "Directorio no disponible");
+        lab.launch(
+            p,
+            Some(path),
+            agent.map(|i| self.workspace.profiles[i].as_path()),
+        )
+    }
+    pub fn left(&self) -> i32 {
+        if self.hidden || self.width < 680 {
+            0
+        } else {
+            SIDE
+        }
+    }
+    pub fn resize(&mut self, lab: &mut Lab, w: u16, h: u16) {
+        self.width = w.into();
+        self.height = h.into();
+        self.menu = None;
+        lab.resize((self.width - self.left()) as usize, self.height as usize);
+        self.dirty = true;
+    }
+    // Borrow labels so moving over the sidebar never clones the workspace.
+    fn rows<'a>(
+        projects: &'a [Project],
+        sessions: bool,
+        query: &str,
+        lab: &'a Lab,
+    ) -> Vec<(A, &'a str)> {
+        let query = query.to_lowercase();
+        let matches = |a: &str, b: &str| {
+            query.is_empty() || format!("{a} {b}").to_lowercase().contains(&query)
+        };
+        let mut rows = Vec::new();
+        if sessions {
+            for (p, project) in projects.iter().enumerate() {
+                let mut header = false;
+                for (i, t) in lab.tabs.iter().enumerate().filter(|(_, t)| t.project == p) {
+                    if !matches(&project.name, &t.title) {
+                        continue;
+                    }
+                    if !header {
+                        rows.push((A::None, project.name.as_str()));
+                        header = true;
+                    }
+                    rows.push((A::Select(i), t.title.as_str()));
+                }
+            }
+        } else {
+            // Preserve first-seen group order and the original project IDs.
+            let mut indices = std::collections::HashMap::new();
+            let mut groups = Vec::<Vec<usize>>::new();
+            for (i, project) in projects.iter().enumerate() {
+                let group = *indices.entry(&project.group).or_insert_with(|| {
+                    groups.push(Vec::new());
+                    groups.len() - 1
+                });
+                if matches(&project.group, &project.name) {
+                    groups[group].push(i);
+                }
+            }
+            for group in groups {
+                if let Some(&first) = group.first() {
+                    rows.push((A::None, &projects[first].group));
+                    rows.extend(
+                        group
+                            .into_iter()
+                            .map(|p| (A::Project(p), projects[p].name.as_str())),
+                    );
+                }
+            }
+        }
+        rows
+    }
+    fn visible(&self) -> usize {
+        (self.height - HEADER - 144).max(0) as usize / 32
+    }
+    fn tab_range(&self, lab: &Lab) -> (usize, usize, i32) {
+        let space = (self.width - self.left().max(120) - 118).max(1);
+        let count = lab.tabs.len().min((space / 112).max(1) as usize);
+        let first = (lab.active.saturating_sub(count - 1)).min(lab.tabs.len() - count);
+        (first, first + count, (space / count as i32).min(188))
+    }
+    fn hit(&mut self, x: i32, y: i32, w: i32, h: i32, action: A) {
+        self.hits.push(Hit { x, y, w, h, action });
+    }
+    fn header(&mut self, lab: &Lab) {
+        let w = self.width;
+        let p = lab.tabs[lab.active].project;
+        self.paint.begin(w, HEADER, PANE);
+        self.paint.rect(0, 43, w, 1, 0, RULE);
+        for (i, (icon, action)) in [
+            (ico!("sidebar-show"), A::Toggle),
+            (ico!("list-add"), A::New(p)),
+            (ico!("view-more-horizontal"), A::More),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = 10 + i as i32 * 34;
+            if self.hover == action {
+                self.paint.rect(x, 7, 30, 30, 7, ACTIVE);
+            }
+            self.paint.icon(x + 7, 14, icon, TEXT);
+            self.hit(x, 6, 30, 32, action);
+        }
+        let (first, end, span) = self.tab_range(lab);
+        let origin = self.left().max(120);
+        if end - first < lab.tabs.len() && self.left() > 0 {
+            self.paint.text(
+                158,
+                27,
+                46,
+                &format!("{}/{}", lab.active + 1, lab.tabs.len()),
+                MUTED,
+                14.,
+            );
+            for (x, icon, a) in [
+                (122, ico!("go-previous"), A::Prev),
+                (204, ico!("go-next"), A::Next),
+            ] {
+                if self.hover == a {
+                    self.paint.rect(x, 7, 30, 30, 7, ACTIVE);
+                }
+                self.paint.icon(x + 7, 14, icon, TEXT);
+                self.hit(x, 6, 30, 32, a);
+            }
+        }
+        for i in first..end {
+            let tab = &lab.tabs[i];
+            let x = origin + (i - first) as i32 * span;
+            let selected = i == lab.active;
+            let fg = if selected { TEXT } else { MUTED };
+            if selected || self.hover == A::Select(i) || self.hover == A::Close(i) {
+                self.paint
+                    .rect(x, 6, span - 4, 32, 7, if selected { ACTIVE } else { HOVER });
+            }
+            self.paint.icon(x + 10, 14, ico!("utilities-terminal"), fg);
+            self.paint.text(x + 34, 27, span - 69, &tab.title, fg, 16.);
+            self.hit(x, 5, span - 4, 34, A::Select(i));
+            if selected || self.hover == A::Select(i) || self.hover == A::Close(i) {
+                self.paint.icon(
+                    x + span - 30,
+                    14,
+                    ico!("window-close"),
+                    if self.hover == A::Close(i) {
+                        ALERT
+                    } else {
+                        MUTED
+                    },
+                );
+                self.hit(x + span - 36, 7, 32, 30, A::Close(i));
+            }
+        }
+        for (i, (icon, action)) in [
+            (ico!("caption-close"), A::Quit),
+            (
+                if self.maximized {
+                    ico!("caption-restore")
+                } else {
+                    ico!("caption-maximize")
+                },
+                A::Maximize,
+            ),
+            (ico!("caption-minimize"), A::Minimize),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = w - 40 - 36 * i as i32;
+            if self.hover == action {
+                self.paint.rect(
+                    x,
+                    6,
+                    34,
+                    32,
+                    6,
+                    if action == A::Quit { 0x9a3842 } else { ACTIVE },
+                );
+            }
+            self.paint.icon(x + 9, 14, icon, TEXT);
+            self.hit(x, 5, 34, 34, action);
+        }
+    }
+    fn sidebar(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
+        let p = lab.tabs[lab.active].project;
+        self.paint.begin(SIDE, 88, PANE);
+        self.paint.rect(
+            10,
+            9,
+            228,
+            34,
+            8,
+            if self.hover == A::More {
+                0x303136
+            } else {
+                ACTIVE
+            },
+        );
+        self.paint.icon(21, 18, ico!("document-new"), TEXT);
+        self.paint.text(46, 31, 145, "Nueva sesión", TEXT, 16.);
+        self.paint.text(193, 31, 44, "Alt N", MUTED, 14.);
+        self.hit(10, 53, 228, 34, A::More);
+        self.paint.rect(10, 51, 228, 30, 7, 0x0a0b0d);
+        self.paint.icon(20, 58, ico!("edit-find"), MUTED);
+        let editing = matches!(self.edit, Some(Edit::Search));
+        let hint = if self.sessions {
+            "Buscar sesiones"
+        } else {
+            "Buscar proyectos"
+        };
+        let label = if editing {
+            format!("{}▏", self.query)
+        } else if self.query.is_empty() {
+            hint.into()
+        } else {
+            self.query.clone()
+        };
+        self.paint.text(
+            44,
+            71,
+            164,
+            &label,
+            if editing || !self.query.is_empty() {
+                TEXT
+            } else {
+                MUTED
+            },
+            15.,
+        );
+        self.hit(10, 95, 228, 30, A::Search);
+        if !self.query.is_empty() {
+            self.paint.icon(213, 58, ico!("window-close"), MUTED);
+            self.hit(209, 95, 28, 30, A::Clear);
+        }
+        self.paint.rect(SIDE - 1, 0, 1, 88, 0, RULE);
+        self.paint.show(c, win, gc, 0, HEADER)?;
+        let rows = Self::rows(&self.workspace.projects, self.sessions, &self.query, lab);
+        let visible = self.visible();
+        self.offset = self.offset.min(rows.len().saturating_sub(visible));
+        let mut y = HEADER + 88;
+        for (a, text) in rows.iter().skip(self.offset).take(visible) {
+            self.paint.begin(SIDE, 32, PANE);
+            self.paint.rect(SIDE - 1, 0, 1, 32, 0, RULE);
+            if *a == A::None {
+                self.paint.text(18, 23, SIDE - 32, text, MUTED, 14.);
+            } else {
+                let active = *a == A::Project(p) || *a == A::Select(lab.active);
+                if active || self.hover == *a {
+                    self.paint
+                        .rect(9, 1, 229, 30, 6, if active { ACTIVE } else { HOVER });
+                }
+                let fg = if active { TEXT } else { 0xcbd0da };
+                self.paint.icon(
+                    20,
+                    8,
+                    if self.sessions {
+                        ico!("utilities-terminal")
+                    } else {
+                        ico!("folder")
+                    },
+                    if active { MINT } else { MUTED },
+                );
+                self.paint.text(45, 21, 155, text, fg, 15.8);
+                if let A::Project(i) = a {
+                    let n = lab.tabs.iter().filter(|t| t.project == *i).count();
+                    if n > 0 {
+                        self.paint.text(
+                            212,
+                            21,
+                            21,
+                            &n.to_string(),
+                            if active { MINT } else { MUTED },
+                            14.,
+                        );
+                    }
+                }
+                self.hits.push(Hit {
+                    x: 9,
+                    y,
+                    w: 229,
+                    h: 32,
+                    action: *a,
+                });
+            }
+            self.paint.show(c, win, gc, 0, y)?;
+            y += 32;
+        }
+        if rows.is_empty() {
+            self.paint.begin(SIDE, 32, PANE);
+            self.paint.text(18, 21, 216, "Sin resultados", MUTED, 15.);
+            self.paint.show(c, win, gc, 0, y)?;
+            y += 32;
+        }
+        while y < self.height - 56 {
+            let h = (self.height - 56 - y).min(72);
+            self.paint.begin(SIDE, h, PANE);
+            self.paint.rect(SIDE - 1, 0, 1, h, 0, RULE);
+            self.paint.show(c, win, gc, 0, y)?;
+            y += h;
+        }
+        self.paint.begin(SIDE, 56, PANE);
+        self.paint.rect(0, 0, SIDE, 1, 0, RULE);
+        self.paint.icon(
+            17,
+            20,
+            if self.sessions {
+                ico!("folder")
+            } else {
+                ico!("utilities-terminal")
+            },
+            TEXT,
+        );
+        let name = if self.sessions {
+            format!("Proyectos  {}", self.workspace.projects.len())
+        } else {
+            format!("Sesiones  {}", lab.tabs.len())
+        };
+        self.paint.text(41, 33, 111, &name, TEXT, 15.);
+        self.paint
+            .text(157, 33, 78, &self.workspace.user, MUTED, 14.);
+        self.hit(0, self.height - 56, SIDE, 56, A::Switch);
+        self.paint.show(c, win, gc, 0, self.height - 56)
+    }
+    pub fn overlay(&self) -> bool {
+        self.menu.is_some()
+            || !self.message.is_empty()
+            || matches!(self.edit, Some(Edit::Rename(_)))
+    }
+    pub fn draw(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
+        if self.dirty {
+            self.hits.clear();
+            self.header(lab);
+            self.paint.show(c, win, gc, 0, 0)?;
+            if self.left() > 0 {
+                self.sidebar(c, win, gc, lab)?;
+            }
+            self.dirty = false;
+        }
+        if let Some(menu) = &self.menu {
+            for (i, Entry(icon, title, action)) in menu.items.iter().enumerate() {
+                self.paint.begin(MENU, 34, POP);
+                if menu.selected == i {
+                    self.paint.rect(4, 2, MENU - 8, 30, 6, 0x35373f);
+                }
+                let fg = if matches!(action, A::Close(_) | A::Exit) {
+                    ALERT
+                } else {
+                    TEXT
+                };
+                self.paint.icon(13, 9, icon, fg);
+                self.paint.text(40, 22, MENU - 52, title, fg, 15.8);
+                self.paint
+                    .show(c, win, gc, menu.x, menu.y + 34 * i as i32)?;
+            }
+        } else if self.overlay() {
+            let text = if matches!(self.edit, Some(Edit::Rename(_))) {
+                format!("Nombre   {}▏", self.input)
+            } else {
+                self.message.clone()
+            };
+            self.paint.begin(330, 40, POP);
+            self.paint.text(14, 25, 303, &text, TEXT, 16.);
+            self.paint.show(c, win, gc, self.left() + 10, HEADER + 4)?;
+        }
+        Ok(())
+    }
+    fn popup(&mut self, x: i32, y: i32, items: Vec<Entry>) {
+        let x = x.clamp(0, (self.width - MENU).max(0));
+        let y = y.clamp(0, (self.height - items.len() as i32 * 34).max(0));
+        self.menu = Some(Popup {
+            x,
+            y,
+            items,
+            selected: 0,
+        });
+        self.edit = None;
+        self.dirty = true;
+    }
+    fn options(&mut self, lab: &Lab, x: i32, y: i32, target: A) {
+        let index = match target {
+            A::Select(i) | A::Close(i) => Some(i),
+            A::Project(_) => None,
+            _ => Some(lab.active),
+        };
+        let p = match target {
+            A::Project(i) => i,
+            _ => lab.tabs[index.unwrap()].project,
+        };
+        let mut items = vec![Entry(ico!("list-add"), "Nueva terminal".into(), A::New(p))];
+        for (i, path) in self.workspace.profiles.iter().enumerate() {
+            items.push(Entry(
+                ico!("codex"),
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                A::Agent(p, i),
+            ));
+        }
+        if let Some(tab) = index {
+            items.push(Entry(
+                ico!("document-edit"),
+                "Renombrar pestaña".into(),
+                A::Rename(tab),
+            ));
+            items.push(Entry(
+                ico!("window-close"),
+                "Cerrar pestaña".into(),
+                A::Close(tab),
+            ));
+        }
+        if target == A::More {
+            items.push(Entry(
+                ico!("sidebar-show"),
+                "Alternar barra lateral".into(),
+                A::Toggle,
+            ));
+            items.push(Entry(
+                ico!("edit-find"),
+                "Buscar proyecto".into(),
+                A::FindProject,
+            ));
+            items.push(Entry(
+                ico!("utilities-terminal"),
+                "Proyectos y sesiones".into(),
+                A::Switch,
+            ));
+        }
+        self.popup(x, y, items);
+    }
+    fn target(&self, x: i32, y: i32) -> A {
+        if let Some(m) = &self.menu {
+            if (m.x..m.x + MENU).contains(&x) && y >= m.y {
+                let i = ((y - m.y) / 34) as usize;
+                if i < m.items.len() {
+                    return A::Item(i);
+                }
+            }
+            return A::None;
+        }
+        let edge = match (x < 4, x >= self.width - 4, y < 4, y >= self.height - 4) {
+            (true, _, true, _) => Some(0),
+            (_, true, true, _) => Some(2),
+            (_, true, _, true) => Some(4),
+            (true, _, _, true) => Some(6),
+            (_, _, true, _) => Some(1),
+            (_, true, _, _) => Some(3),
+            (_, _, _, true) => Some(5),
+            (true, _, _, _) => Some(7),
+            _ => None,
+        };
+        if let Some(n) = edge
+            && !self.maximized
+        {
+            return A::Resize(n);
+        }
+        self.hits
+            .iter()
+            .rev()
+            .find(|h| h.contains(x, y))
+            .map(|h| h.action)
+            .unwrap_or(if y < HEADER { A::Move } else { A::None })
+    }
+    pub fn motion(&mut self, x: i32, y: i32) -> bool {
+        let a = self.target(x, y);
+        if a == self.hover {
+            return false;
+        }
+        self.hover = a;
+        if let A::Item(i) = a
+            && let Some(m) = &mut self.menu
+        {
+            m.selected = i;
+        }
+        self.dirty = true;
+        true
+    }
+    pub fn changed(&mut self) {
+        self.menu = None;
+        self.edit = None;
+        self.hover = A::None;
+        self.dirty = true;
+    }
+    pub fn click(&mut self, lab: &Lab, x: i32, y: i32, button: u8) -> A {
+        let a = self.target(x, y);
+        if self.menu.is_some() {
+            let m = self.menu.take().unwrap();
+            self.dirty = true;
+            return if let A::Item(i) = a {
+                m.items[i].2
+            } else {
+                A::None
+            };
+        }
+        self.edit = None;
+        self.message.clear();
+        self.dirty = true;
+        if button == 4 || button == 5 {
+            let up = button == 4;
+            if y < HEADER {
+                return if up { A::Prev } else { A::Next };
+            }
+            if x < self.left() {
+                self.offset = self.offset.saturating_add_signed(if up { -3 } else { 3 });
+            } else {
+                lab.tabs[lab.active]
+                    .screen
+                    .lock()
+                    .unwrap()
+                    .scroll_display(Scroll::Delta(if up { 3 } else { -3 }));
+            }
+            return A::None;
+        }
+        if button == 3 {
+            self.options(lab, x, y, a);
+            return A::None;
+        }
+        if button == 2
+            && let A::Select(i) | A::Close(i) = a
+        {
+            return A::Close(i);
+        }
+        if button == 1 { a } else { A::None }
+    }
+    pub fn key(&mut self, lab: &Lab, key: &str, ctrl: bool, shift: bool, alt: bool) -> Option<A> {
+        self.dirty = true;
+        if !self.message.is_empty() {
+            self.message.clear();
+            if key == "escape" {
+                return Some(A::None);
+            }
+        }
+        if let Some(m) = &mut self.menu {
+            let n = m.items.len();
+            match key {
+                "up" => m.selected = (m.selected + n - 1) % n,
+                "down" | "tab" => m.selected = (m.selected + 1) % n,
+                "enter" => {
+                    let action = m.items[m.selected].2;
+                    self.menu = None;
+                    return Some(action);
+                }
+                "escape" => self.menu = None,
+                _ => {}
+            }
+            return Some(A::None);
+        }
+        if let Some(edit) = &self.edit {
+            let rename = matches!(edit, Edit::Rename(_));
+            let value = if rename {
+                &mut self.input
+            } else {
+                self.offset = 0;
+                &mut self.query
+            };
+            match key {
+                "escape" => {
+                    if !rename {
+                        value.clear();
+                    }
+                    self.edit = None;
+                }
+                "enter" => {
+                    if let Edit::Rename(i) = edit {
+                        return Some(A::Rename(*i));
+                    }
+                    self.edit = None;
+                    return Some(
+                        Self::rows(&self.workspace.projects, self.sessions, &self.query, lab)
+                            .into_iter()
+                            .find(|r| r.0 != A::None)
+                            .map_or(A::None, |r| r.0),
+                    );
+                }
+                "backspace" => {
+                    value.pop();
+                }
+                "u" if ctrl => value.clear(),
+                _ if key.chars().count() == 1 && !ctrl && value.len() < 128 => value.push_str(key),
+                _ => {}
+            }
+            return Some(A::None);
+        }
+        match key.to_ascii_lowercase().as_str() {
+            "k" if ctrl => Some(A::FindProject),
+            "b" if ctrl => Some(A::Toggle),
+            "n" if alt => Some(A::More),
+            "f2" => Some(A::Rename(lab.active)),
+            "t" if ctrl && shift => Some(A::New(lab.tabs[lab.active].project)),
+            "w" if ctrl && shift => Some(A::Close(lab.active)),
+            "tab" if ctrl && shift => Some(A::Prev),
+            "tab" | "pagedown" if ctrl => Some(A::Next),
+            "pageup" if ctrl => Some(A::Prev),
+            _ => {
+                self.dirty = false;
+                None
+            }
+        }
+    }
+    pub fn act(&mut self, lab: &mut Lab, a: A) -> A {
+        let p = lab.tabs[lab.active].project;
+        let mut launch = None;
+        match a {
+            A::None => return A::None,
+            A::Toggle => self.hidden = !self.hidden,
+            A::Switch => {
+                self.sessions = !self.sessions;
+                self.hidden = false;
+                self.query.clear();
+                self.offset = 0;
+            }
+            A::Search | A::FindProject => {
+                if a == A::FindProject && self.sessions {
+                    self.sessions = false;
+                    self.query.clear();
+                }
+                self.hidden = false;
+                self.edit = Some(Edit::Search);
+                self.offset = 0;
+            }
+            A::Clear => {
+                self.query.clear();
+                self.offset = 0;
+            }
+            A::Project(i) => {
+                if i != p {
+                    if let Some(idx) = lab.tabs.iter().position(|t| t.project == i) {
+                        lab.active = idx;
+                    } else {
+                        launch = Some((i, None));
+                    }
+                }
+            }
+            A::Select(i) => lab.active = i,
+            A::Next => lab.active = (lab.active + 1) % lab.tabs.len(),
+            A::Prev => lab.active = (lab.active + lab.tabs.len() - 1) % lab.tabs.len(),
+            A::Close(i) => {
+                lab.close(i);
+                if lab.tabs.is_empty() {
+                    return A::Exit;
+                }
+            }
+            A::New(i) => launch = Some((i, None)),
+            A::Agent(i, j) => launch = Some((i, Some(j))),
+            A::More => self.options(lab, 76, 44, A::More),
+            A::Rename(i) => {
+                if matches!(self.edit, Some(Edit::Rename(_))) {
+                    if !self.input.trim().is_empty() {
+                        lab.tabs[i].title = self.input.trim().into();
+                    }
+                    self.edit = None;
+                } else {
+                    self.input = lab.tabs[i].title.clone();
+                    self.edit = Some(Edit::Rename(i));
+                }
+            }
+            A::Quit if lab.tabs.len() > 1 => self.popup(
+                self.width - MENU - 6,
+                43,
+                vec![
+                    Entry(ico!("go-previous"), "Cancelar".into(), A::None),
+                    Entry(
+                        ico!("caption-close"),
+                        format!("Cerrar {} sesiones", lab.tabs.len()),
+                        A::Exit,
+                    ),
+                ],
+            ),
+            A::Quit => return A::Exit,
+            _ => return a,
+        }
+        if let Some((i, agent)) = launch
+            && let Err(e) = self.launch(lab, i, agent)
+        {
+            self.message = e.to_string();
+        }
+        self.dirty = true;
+        A::None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_keeps_workspace_ids_and_first_seen_group_order() {
+        let projects =
+            [("API", "Dev"), ("Notas", "Personal"), ("Móvil", "Dev")].map(|(name, group)| {
+                Project {
+                    name: name.into(),
+                    group: group.into(),
+                    path: PathBuf::new(),
+                }
+            });
+        let lab = Lab::empty(async_channel::bounded(1).0);
+        let rows = |query| Desk::rows(&projects, false, query, &lab);
+        assert_eq!(
+            rows(""),
+            [
+                (A::None, "Dev"),
+                (A::Project(0), "API"),
+                (A::Project(2), "Móvil"),
+                (A::None, "Personal"),
+                (A::Project(1), "Notas")
+            ]
+        );
+        assert_eq!(rows("MÓV"), [(A::None, "Dev"), (A::Project(2), "Móvil")]);
+        assert!(rows("nothing").is_empty());
+    }
+}

@@ -1,5 +1,7 @@
 mod cpu;
+mod desk;
 mod history;
+mod raster;
 mod codec {
     pub use lz4_flex::block::compress_prepend_size as pack;
     pub fn unpack(page: &[u8]) -> Vec<u8> {
@@ -34,9 +36,13 @@ impl EventListener for Reply {
     }
 }
 struct Tab {
+    project: usize,
+    title: String,
+    path: Option<std::path::PathBuf>,
     screen: Arc<Mutex<Screen<Reply>>>,
     writer: Writer,
     master: Box<dyn MasterPty + Send>,
+    idle: std::sync::mpsc::SyncSender<()>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
 }
 impl Drop for Tab {
@@ -53,7 +59,12 @@ struct Lab {
 }
 impl Lab {
     fn new(wake: async_channel::Sender<()>) -> Result<Self> {
-        let mut app = Self {
+        let mut app = Self::empty(wake);
+        app.open()?;
+        Ok(app)
+    }
+    fn empty(wake: async_channel::Sender<()>) -> Self {
+        Self {
             tabs: vec![],
             active: 0,
             wake,
@@ -62,15 +73,55 @@ impl Lab {
                 cols: 127,
                 ..Default::default()
             },
-        };
-        app.open()?;
-        Ok(app)
+        }
     }
     fn open(&mut self) -> Result<()> {
+        let t = self.tabs.get(self.active);
+        self.launch(
+            t.map_or(0, |t| t.project),
+            t.and_then(|t| t.path.clone()),
+            None,
+        )
+    }
+    fn launch(
+        &mut self,
+        project: usize,
+        path: Option<std::path::PathBuf>,
+        program: Option<&std::path::Path>,
+    ) -> Result<()> {
+        let title = if let Some(program) = program {
+            program
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            (1..)
+                .map(|i| {
+                    if i == 1 {
+                        "Terminal".into()
+                    } else {
+                        format!("Terminal {i}")
+                    }
+                })
+                .find(|name| {
+                    !self
+                        .tabs
+                        .iter()
+                        .any(|t| t.project == project && t.title == *name)
+                })
+                .unwrap()
+        };
         let size = self.size;
         let pair = native_pty_system().openpty(size)?;
-        let mut cmd = CommandBuilder::new("/bin/bash");
-        cmd.arg("-i");
+        let mut cmd =
+            CommandBuilder::new(program.unwrap_or_else(|| std::path::Path::new("/bin/bash")));
+        if program.is_none() {
+            cmd.arg("-i");
+        }
+        if let Some(dir) = &path {
+            cmd.cwd(dir);
+        }
         cmd.env("TERM", "xterm-256color");
         let mut reader = pair.master.try_clone_reader()?;
         let writer = Arc::new(Mutex::new(pair.master.take_writer()?));
@@ -80,7 +131,12 @@ impl Lab {
             Reply(writer.clone()),
         )));
         let wake = self.wake.clone();
+        let (idle, updates) = std::sync::mpsc::sync_channel(1);
         self.tabs.push(Tab {
+            idle: idle.clone(),
+            project,
+            title,
+            path,
             screen: screen.clone(),
             writer,
             master: pair.master,
@@ -89,7 +145,6 @@ impl Lab {
         self.active = self.tabs.len() - 1;
         // Batch cache reclamation away from keystrokes and continuous output.
         // Weak ownership lets closing a tab release its grid immediately.
-        let (idle, updates) = std::sync::mpsc::sync_channel(1);
         let weak = Arc::downgrade(&screen);
         thread::spawn(move || {
             use std::{sync::mpsc::RecvTimeoutError, time::Duration};
@@ -147,14 +202,24 @@ impl Lab {
                 .lock()
                 .unwrap()
                 .resize(TermSize::new(cols as _, rows as _));
+            // Defer freeing spare rows until the user finishes dragging.
+            let _ = t.idle.try_send(());
             let _ = t.master.resize(self.size);
         }
     }
     fn reap(&mut self) -> bool {
-        self.tabs
-            .retain_mut(|t| !matches!(t.child.try_wait(), Ok(Some(_))));
-        self.active = self.active.min(self.tabs.len().saturating_sub(1));
+        for i in (0..self.tabs.len()).rev() {
+            if matches!(self.tabs[i].child.try_wait(), Ok(Some(_))) {
+                self.close(i);
+            }
+        }
         self.tabs.is_empty()
+    }
+    fn close(&mut self, index: usize) {
+        self.tabs.remove(index);
+        if index < self.active || self.active == self.tabs.len() {
+            self.active = self.active.saturating_sub(1);
+        }
     }
     fn key(&mut self, key: &str, ctrl: bool, shift: bool) -> Result<bool> {
         if ctrl && shift && key.eq_ignore_ascii_case("t") {
@@ -162,7 +227,7 @@ impl Lab {
             return Ok(false);
         }
         if ctrl && shift && key.eq_ignore_ascii_case("w") {
-            self.tabs.remove(self.active);
+            self.close(self.active);
             return Ok(self.reap());
         }
         if ctrl && key == "tab" {
@@ -226,13 +291,14 @@ impl Lab {
 }
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
-        Some("cpu") => cpu::run(),
+        Some("cpu") => cpu::run(false),
+        Some("desktop") => cpu::run(true),
         #[cfg(feature = "gpui")]
         Some("gpui") => {
             gpu::run();
             Ok(())
         }
-        _ => anyhow::bail!("usage: llamp-lab cpu | gpui"),
+        _ => anyhow::bail!("usage: llamp-lab cpu | desktop | gpui"),
     }
 }
 
