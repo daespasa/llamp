@@ -3,6 +3,7 @@
 #[path = "../../src/history.rs"]
 mod history;
 mod quota;
+#[path = "../../src/selection.rs"]
 mod selection;
 mod codec {
     pub fn pack(bytes: &[u8]) -> Vec<u8> {
@@ -125,7 +126,7 @@ impl Canvas {
         self.screen.text(start, count)
     }
     fn selected_text(&self, bounds: selection::Range) -> String {
-        self.copy_range(bounds)
+        self.screen.copy_range(bounds)
     }
     fn find(
         &self,
@@ -133,7 +134,7 @@ impl Canvas {
         back: bool,
         previous: Option<selection::Point>,
     ) -> Option<selection::Range> {
-        self.locate(query, previous, back)
+        self.screen.locate(query, previous, back)
     }
     fn link(&self, row: usize, col: usize) -> Option<String> {
         let g = self.screen.term.grid();

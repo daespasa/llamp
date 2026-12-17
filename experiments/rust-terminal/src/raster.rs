@@ -80,7 +80,7 @@ fn blend(a: u32, b: u32, alpha: u8) -> u32 {
 #[derive(PartialEq)]
 pub struct Row<'a> {
     cells: Cow<'a, [Cell]>,
-    cursor: Option<usize>,
+    pub(crate) cursor: Option<usize>,
     cols: usize,
 }
 impl<E: EventListener> Screen<E> {
@@ -112,6 +112,13 @@ impl Row<'_> {
             cursor: self.cursor,
             cols: self.cols,
         }
+    }
+    #[allow(dead_code)]
+    pub(crate) fn link(&self, col: usize) -> Option<String> {
+        self.cells
+            .get(col)?
+            .hyperlink()
+            .map(|l| l.uri().to_string())
     }
     pub fn used(&self, selection_end: usize) -> usize {
         let cells = &self.cells;

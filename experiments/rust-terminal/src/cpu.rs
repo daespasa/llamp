@@ -1,6 +1,15 @@
+mod keyboard;
+mod mouse;
 use super::*;
 use crate::desk::{Action, Desk};
+use crate::{
+    input::{Modifiers, mouse_seq},
+    transfer::{Clipboard, Kind},
+};
 use ab_glyph::{Font, FontArc, PxScale};
+use alacritty_terminal::term::TermMode;
+use keyboard::composed_key;
+use mouse::TerminalMouse;
 use std::collections::HashMap;
 use x11rb::{
     COPY_FROM_PARENT,
@@ -87,7 +96,7 @@ impl Painter {
 }
 #[derive(Default)]
 struct Viewport {
-    rows: Vec<crate::raster::Row<'static>>,
+    rows: Vec<(crate::raster::Row<'static>, (usize, usize))>,
     pixels: Vec<u8>,
 }
 impl Viewport {
@@ -98,21 +107,34 @@ impl Viewport {
         gc: u32,
         lab: &Lab,
         left: i16,
+        index: usize,
     ) -> Result<()> {
-        let term = lab.tabs[lab.active].screen.lock().unwrap();
+        let tab = &lab.tabs[index];
+        let term = tab.screen.lock().unwrap();
         let top = term.history_len().saturating_sub(term.offset);
-        let width = lab.size.cols * 10;
+        let (cw, ch) = lab.cell();
+        let width = lab.size.cols * cw as u16;
         let mut changed = Vec::new();
-        self.pixels.resize(width as usize * 20 * 4, 0);
+        self.pixels.resize(width as usize * ch * 4, 0);
         for i in 0..lab.size.rows as usize {
-            let row = term.visual(top + i);
-            if self.rows.get(i) == Some(&row) {
+            let mut row = term.visual(top + i);
+            if index != lab.active {
+                row.cursor = None;
+            }
+            let span = tab
+                .selection
+                .span(top + i, lab.size.cols as usize, term.discarded);
+            if self
+                .rows
+                .get(i)
+                .is_some_and(|(previous, sel)| previous == &row && span == *sel)
+            {
                 continue;
             }
             if self.rows.len() <= i {
-                self.rows.push(row.snapshot());
+                self.rows.push((row.snapshot(), span));
             } else {
-                self.rows[i] = row.snapshot();
+                self.rows[i] = (row.snapshot(), span);
             }
             changed.push(i);
         }
@@ -120,19 +142,20 @@ impl Viewport {
         drop(term);
         let mut fallback = vec![];
         for i in changed {
-            let row = &self.rows[i];
-            if row.used(0) == 0 {
+            let (row, span) = &self.rows[i];
+            if row.used(span.1) == 0 {
                 for px in self.pixels.as_chunks_mut::<4>().0 {
                     *px = crate::raster::BG.to_ne_bytes();
                 }
             } else {
                 fallback.clear();
-                row.paint(&mut self.pixels, (10, 20), (0, 0), 0x79dfbf, &mut fallback);
-                for &(col, ch, fg) in &fallback {
-                    if ch == '❯' {
-                        for y in 0..11usize {
-                            let x = col * 10 + 7 - y.abs_diff(5);
-                            let at = ((y + 5) * width as usize + x) * 4;
+                row.paint(&mut self.pixels, (cw, ch), *span, lab.cursor, &mut fallback);
+                for &(col, c, fg) in &fallback {
+                    if c == '❯' {
+                        let mid = ch / 2;
+                        for y in mid / 2..=mid + mid / 2 {
+                            let x = col * cw + (cw * 2 / 3).saturating_sub(y.abs_diff(mid));
+                            let at = (y * width as usize + x) * 4;
                             for pos in [at, at + 4] {
                                 self.pixels[pos..pos + 4].copy_from_slice(&fg.to_le_bytes());
                             }
@@ -140,18 +163,22 @@ impl Viewport {
                     }
                 }
             }
-            c.put_image(
-                ImageFormat::Z_PIXMAP,
-                win,
-                gc,
-                width,
-                20,
-                left + 12,
-                50 + i as i16 * 20,
-                0,
-                24,
-                &self.pixels,
-            )?;
+            let stride = width as usize * 4;
+            let block = (120 * 1024 / stride).max(1);
+            for (j, pixels) in self.pixels.chunks(block * stride).enumerate() {
+                c.put_image(
+                    ImageFormat::Z_PIXMAP,
+                    win,
+                    gc,
+                    width,
+                    (pixels.len() / stride) as u16,
+                    left + 12,
+                    50 + (i * ch + j * block) as i16,
+                    0,
+                    24,
+                    pixels,
+                )?;
+            }
         }
         Ok(())
     }
@@ -159,7 +186,16 @@ impl Viewport {
 fn key_name(sym: u32) -> Option<String> {
     Some(
         match sym {
-            0xffbf => "f2",
+            0xffbe..=0xffc9 => return Some(format!("f{}", sym - 0xffbd)),
+            0xffff | 0xff9f => "delete",
+            0xff63 | 0xff9e => "insert",
+            0xff8d => "enter",
+            0xffb0..=0xffb9 => return Some((sym - 0xffb0).to_string()),
+            0xffae => ".",
+            0xffab => "+",
+            0xffad => "-",
+            0xffaa => "*",
+            0xffaf => "/",
             0xff0d => "enter",
             0xff08 => "backspace",
             0xff09 | 0xfe20 => "tab",
@@ -173,7 +209,12 @@ fn key_name(sym: u32) -> Option<String> {
             0xff55 => "pageup",
             0xff56 => "pagedown",
             32..=255 => return char::from_u32(sym).map(|c| c.to_string()),
-            _ => return None,
+            _ => {
+                return xkeysym::Keysym::from(sym)
+                    .key_char()
+                    .filter(|c| !c.is_control())
+                    .map(|c| c.to_string());
+            }
         }
         .into(),
     )
@@ -210,6 +251,8 @@ pub fn run(native: bool) -> Result<()> {
                     | EventMask::STRUCTURE_NOTIFY
                     | if native {
                         EventMask::BUTTON_PRESS
+                            | EventMask::BUTTON_RELEASE
+                            | EventMask::FOCUS_CHANGE
                             | EventMask::POINTER_MOTION
                             | EventMask::PROPERTY_CHANGE
                             | EventMask::LEAVE_WINDOW
@@ -221,13 +264,8 @@ pub fn run(native: bool) -> Result<()> {
     c.create_gc(gc, win, &CreateGCAux::new())?;
     let atom = |s: &[u8]| -> Result<u32> { Ok(c.intern_atom(false, s)?.reply()?.atom) };
     let close = atom(b"WM_DELETE_WINDOW")?;
-    c.change_property32(
-        PropMode::REPLACE,
-        win,
-        atom(b"WM_PROTOCOLS")?,
-        AtomEnum::ATOM,
-        &[close],
-    )?;
+    let protocols = atom(b"WM_PROTOCOLS")?;
+    c.change_property32(PropMode::REPLACE, win, protocols, AtomEnum::ATOM, &[close])?;
     c.change_property32(
         PropMode::REPLACE,
         win,
@@ -282,7 +320,7 @@ pub fn run(native: bool) -> Result<()> {
         Ok(())
     };
     let first = c.setup().min_keycode;
-    let mapping = c
+    let mut mapping = c
         .get_keyboard_mapping(first, c.setup().max_keycode - first + 1)?
         .reply()?;
     c.map_window(win)?;
@@ -300,6 +338,15 @@ pub fn run(native: bool) -> Result<()> {
         })
     };
     let mut viewport = Viewport::default();
+    let mut second = Viewport::default();
+    let mut clipboard = if native {
+        Some(Clipboard::new(&*c, win)?)
+    } else {
+        None
+    };
+    let mut mouse = TerminalMouse::default();
+    let mut compose = None;
+
     let (send, recv) = async_channel::bounded(1);
     let mut lab = if native {
         Lab::empty(send)
@@ -342,7 +389,53 @@ pub fn run(native: bool) -> Result<()> {
         let old_left = desk.as_ref().map_or(0, Desk::left);
         let overlay = desk.as_ref().is_some_and(Desk::overlay);
         let mut reset = false;
-        match c.wait_for_event()? {
+        let event = c.wait_for_event()?;
+        let old_layout = (lab.split.is_some(), lab.font, lab.cursor);
+        if let Some(clip) = &mut clipboard {
+            let active = &lab.tabs[lab.active];
+            let desk = desk.as_mut().unwrap();
+            let received = clip.event(&*c, &event, active.id, desk.allow_drop(&lab))?;
+            if let Some(item) = received {
+                let dropped = item.kind == Kind::Files;
+                let success = item.id == active.id && desk.receive(&mut lab, item);
+                if dropped {
+                    clip.finish_drop(&*c, success)?;
+                }
+            }
+            if matches!(
+                event,
+                XEvent::SelectionRequest(_)
+                    | XEvent::SelectionClear(_)
+                    | XEvent::PropertyNotify(_)
+                    | XEvent::ClientMessage(_)
+            ) {
+                c.flush()?;
+            }
+        }
+        match event {
+            XEvent::MappingNotify(_) => {
+                mapping = c
+                    .get_keyboard_mapping(first, c.setup().max_keycode - first + 1)?
+                    .reply()?;
+                continue;
+            }
+            XEvent::FocusIn(_) | XEvent::FocusOut(_) if native => {
+                let t = &lab.tabs[lab.active];
+                if t.mode().contains(TermMode::FOCUS_IN_OUT) {
+                    t.send(if matches!(event, XEvent::FocusIn(_)) {
+                        b"\x1b[I"
+                    } else {
+                        b"\x1b[O"
+                    })
+                }
+                continue;
+            }
+            XEvent::SelectionNotify(_)
+            | XEvent::PropertyNotify(PropertyNotifyEvent {
+                state: Property::NEW_VALUE,
+                ..
+            }) if native && !matches!(&event,XEvent::PropertyNotify(p) if p.atom==state) => {}
+
             XEvent::KeyPress(e) => {
                 let shift = e.state.contains(KeyButMask::SHIFT);
                 let ctrl = e.state.contains(KeyButMask::CONTROL);
@@ -351,17 +444,42 @@ pub fn run(native: bool) -> Result<()> {
                 let Some(&plain) = mapping.keysyms.get(base) else {
                     continue;
                 };
+                let m = Modifiers::from_x11(e.state);
+                let mut level = usize::from(shift);
+                if e.state.contains(KeyButMask::LOCK)
+                    && key_name(plain).is_some_and(|s| {
+                        s.chars().count() == 1 && s.chars().next().unwrap().is_alphabetic()
+                    })
+                {
+                    level ^= 1;
+                }
+                if e.state.contains(KeyButMask::MOD5) {
+                    level += if mapping.keysyms_per_keycode > 4 {
+                        4
+                    } else {
+                        2
+                    };
+                }
                 let sym = mapping
                     .keysyms
-                    .get(base + shift as usize)
+                    .get(base + level)
                     .copied()
                     .filter(|v| *v != 0)
                     .unwrap_or(plain);
-                if let Some(key) = key_name(sym) {
-                    if let Some(a) = desk.as_mut().and_then(|d| {
-                        d.key(&lab, &key, ctrl, shift, e.state.contains(KeyButMask::MOD1))
-                    }) {
-                        action = a;
+                if let Some(key) = composed_key(sym, &mut compose) {
+                    if let Some(d) = desk.as_mut() {
+                        if let Some(a) = d.key(&lab, &key, ctrl, shift, m.alt) {
+                            action = a;
+                        } else if shift
+                            && matches!(key.as_str(), "pageup" | "pagedown" | "home" | "end")
+                        {
+                            lab.key(&key, ctrl, shift)?;
+                        } else {
+                            let tab = &mut lab.tabs[lab.active];
+                            tab.selection.range = None;
+                            tab.screen.lock().unwrap().scroll_display(Scroll::Bottom);
+                            tab.send(&input::sequence(&key, m, tab.mode()));
+                        }
                     } else if lab.key(&key, ctrl, shift)? {
                         break;
                     }
@@ -369,12 +487,13 @@ pub fn run(native: bool) -> Result<()> {
             }
             XEvent::ButtonPress(e) if native => {
                 pointer = (e.root_x as i32 as u32, e.root_y as i32 as u32);
-                action = desk.as_mut().unwrap().click(
-                    &lab,
-                    e.event_x.into(),
-                    e.event_y.into(),
-                    e.detail,
-                );
+                let d = desk.as_mut().unwrap();
+                let (x, y) = (i32::from(e.event_x), i32::from(e.event_y));
+                if d.in_terminal(x, y) {
+                    action = mouse.press(&mut lab, d, &e);
+                } else {
+                    action = d.click(&lab, x, y, e.detail);
+                }
                 if action == Action::Move {
                     if last_click != 0 && e.time.wrapping_sub(last_click) < 380 {
                         action = Action::Maximize;
@@ -384,8 +503,14 @@ pub fn run(native: bool) -> Result<()> {
                     }
                 }
             }
+            XEvent::ButtonRelease(e) if native => {
+                if let Some(text) = mouse.release(&mut lab, desk.as_ref().unwrap(), &e) {
+                    let _ = clipboard.as_mut().unwrap().copy(&*c, text, true);
+                }
+            }
             XEvent::MotionNotify(e) if native => {
-                if !desk
+                if mouse.motion(&mut lab, desk.as_ref().unwrap(), &e) {
+                } else if !desk
                     .as_mut()
                     .unwrap()
                     .motion(e.event_x.into(), e.event_y.into())
@@ -406,7 +531,9 @@ pub fn run(native: bool) -> Result<()> {
                 d.maximized = reply.value32().is_some_and(|mut v| v.any(|x| x == max_x));
                 d.dirty = true;
             }
-            XEvent::ClientMessage(e) => {
+            XEvent::ClientMessage(e)
+                if e.type_ == u32::from(AtomEnum::WM_NAME) || e.type_ == protocols =>
+            {
                 redraw.store(false, std::sync::atomic::Ordering::Release);
                 if e.data.as_data32()[0] == close {
                     if !native {
@@ -438,6 +565,7 @@ pub fn run(native: bool) -> Result<()> {
                     continue;
                 }
                 viewport.rows.clear();
+                second.rows.clear();
                 if let Some(p) = paint.as_mut() {
                     p.previous.clear();
                 }
@@ -451,6 +579,18 @@ pub fn run(native: bool) -> Result<()> {
         if let Some(d) = desk.as_mut() {
             match d.act(&mut lab, action) {
                 Action::Exit => break,
+                Action::Copy => {
+                    let text = d.copy_text(&lab);
+                    if let Err(e) = clipboard.as_mut().unwrap().copy(&*c, text, false) {
+                        d.message = e.to_string();
+                    }
+                }
+                Action::Paste(kind) => {
+                    clipboard
+                        .as_mut()
+                        .unwrap()
+                        .request(&*c, lab.tabs[lab.active].id, kind)?
+                }
                 Action::Minimize => wm(atom(b"WM_CHANGE_STATE")?, [3, 0, 0, 0, 0])?,
                 Action::Maximize => wm(state, [2, max_x, max_y, 1, 0])?,
                 a @ (Action::Move | Action::Resize(_)) => {
@@ -463,10 +603,12 @@ pub fn run(native: bool) -> Result<()> {
                 }
                 _ => {}
             }
-            reset |= old_left != d.left();
+            reset |=
+                old_left != d.left() || old_layout != (lab.split.is_some(), lab.font, lab.cursor);
             if overlay && (!d.overlay() || matches!(action, Action::Rename(_) | Action::Quit)) {
                 d.dirty = true;
                 viewport.rows.clear();
+                second.rows.clear();
                 c.clear_area(false, win, 0, 0, 0, 0)?;
             }
             if reset {
@@ -477,6 +619,7 @@ pub fn run(native: bool) -> Result<()> {
         }
         if reset {
             viewport.rows.clear();
+            second.rows.clear();
             if let Some(p) = paint.as_mut() {
                 p.previous.clear();
             }
@@ -485,7 +628,18 @@ pub fn run(native: bool) -> Result<()> {
         if let Some(p) = paint.as_mut() {
             p.paint(&*c, win, gc, width, &lab)?;
         } else {
-            viewport.paint(&*c, win, gc, &lab, desk.as_ref().unwrap().left() as i16)?;
+            let d = desk.as_mut().unwrap();
+            let left = d.left() as i16;
+            viewport.paint(&*c, win, gc, &lab, left, lab.pane(0).unwrap())?;
+            if let Some(index) = lab.pane(1) {
+                let x = left + lab.pane_width() as i16;
+                second.paint(&*c, win, gc, &lab, x, index)?;
+                if d.dirty || reset {
+                    d.divider(&*c, win, gc, x as i32)?;
+                }
+            } else if !second.pixels.is_empty() {
+                second = Viewport::default();
+            }
         }
         if let Some(d) = desk.as_mut() {
             d.draw(&*c, win, gc, &lab)?;

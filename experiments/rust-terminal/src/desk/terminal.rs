@@ -1,0 +1,147 @@
+use super::*;
+use crate::transfer::{Kind, Received, dropped_paths, quote};
+
+impl Desk {
+    pub fn divider(&mut self, c: &impl Connection, win: u32, gc: u32, x: i32) -> Result<()> {
+        self.paint.begin(1, (self.height - HEADER).max(1), RULE);
+        self.paint.show(c, win, gc, x, HEADER)
+    }
+    pub fn in_terminal(&self, x: i32, y: i32) -> bool {
+        x >= self.left().max(4)
+            && y >= HEADER
+            && x < self.width - 4
+            && y < self.height - 4
+            && self.menu.is_none()
+            && self.edit.is_none()
+            && self.message.is_empty()
+    }
+    pub fn allow_drop(&self, lab: &Lab) -> bool {
+        let t = &lab.tabs[lab.active];
+        t.local
+            && self.edit.is_none()
+            && !self.overlay()
+            && t.master
+                .process_group_leader()
+                .is_some_and(|p| Some(p as u32) == t.child.process_id())
+    }
+    pub fn link(&mut self, link: String) {
+        if let Ok(url) = url::Url::parse(&link)
+            && matches!(url.scheme(), "http" | "https")
+            && url.username().is_empty()
+            && url.password().is_none()
+        {
+            thread::spawn(move || {
+                let _ = std::process::Command::new("xdg-open")
+                    .arg(url.as_str())
+                    .status();
+            });
+        }
+    }
+    pub fn terminal_menu(&mut self, lab: &Lab, x: i32, y: i32) {
+        self.popup(
+            x,
+            y,
+            vec![
+                Entry(ico!("edit-copy"), "Copiar".into(), A::Copy),
+                Entry(ico!("clipboard"), "Pegar".into(), A::Paste(Kind::Text)),
+                Entry(ico!("edit-select"), "Seleccionar todo".into(), A::SelectAll),
+                Entry(ico!("edit-find"), "Buscar en la terminal".into(), A::Find),
+                Entry(
+                    ico!("list-add"),
+                    "Nueva terminal".into(),
+                    A::New(lab.tabs[lab.active].project),
+                ),
+                Entry(
+                    ico!("view-dual"),
+                    if lab.split.is_some() {
+                        "Reunir"
+                    } else {
+                        "Dividir"
+                    }
+                    .into(),
+                    A::Divide,
+                ),
+            ],
+        );
+    }
+    pub fn receive(&mut self, lab: &mut Lab, item: Received) -> bool {
+        if item.kind == Kind::Files {
+            if !self.allow_drop(lab) {
+                return false;
+            }
+            if let Some(paths) = dropped_paths(&item.data) {
+                let text = paths.iter().map(|p| quote(p)).collect::<Vec<_>>().join(" ");
+                lab.tabs[lab.active].paste(&text);
+                return true;
+            }
+            return false;
+        }
+        let Ok(value) = String::from_utf8(item.data) else {
+            return false;
+        };
+        if value.is_empty() {
+            return false;
+        }
+        if let Some(edit) = self.edit.as_ref() {
+            let dest = if matches!(edit, Edit::Search) {
+                &mut self.query
+            } else {
+                &mut self.input
+            };
+            dest.extend(
+                value
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(256usize.saturating_sub(dest.len())),
+            );
+            self.dirty = true;
+        } else if self.menu.is_none() {
+            lab.tabs[lab.active].paste(&value);
+        }
+        true
+    }
+    pub fn copy_text(&self, lab: &Lab) -> String {
+        lab.tabs[lab.active].selected_text()
+    }
+    pub fn find_key(&mut self, key: &str, ctrl: bool, shift: bool) -> A {
+        match key {
+            "escape" => {
+                self.edit = None;
+                self.message.clear();
+                return A::None;
+            }
+            "enter" | "f3" => return A::FindNext(shift, true),
+            "up" => return A::FindNext(true, true),
+            "down" => return A::FindNext(false, true),
+            "backspace" => {
+                self.input.pop();
+            }
+            "u" if ctrl => self.input.clear(),
+            _ if key.chars().count() == 1 && !ctrl && self.input.len() < 256 => {
+                self.input.push_str(key)
+            }
+            _ => return A::None,
+        }
+        A::FindNext(false, false)
+    }
+    pub fn search_bar(&mut self, c: &impl Connection, win: u32, gc: u32) -> Result<()> {
+        let w = (self.width - self.left() - 20).clamp(120, 412);
+        self.paint.begin(w, 40, POP);
+        self.paint.icon(12, 12, ico!("edit-find"), MUTED);
+        self.paint
+            .text(38, 25, w - 176, &format!("{}▏", self.input), TEXT, 16.);
+        self.paint.text(
+            w - 126,
+            25,
+            120,
+            if self.missing {
+                "Sin resultados"
+            } else {
+                "↑  ↓    Intro   Esc"
+            },
+            if self.missing { ALERT } else { MUTED },
+            14.,
+        );
+        self.paint.show(c, win, gc, self.width - w - 12, HEADER + 8)
+    }
+}

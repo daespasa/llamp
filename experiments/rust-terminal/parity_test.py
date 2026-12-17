@@ -1,0 +1,249 @@
+"""Black-box checks of the Rust desktop. Only runs on a private Xvfb."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from PIL import ImageGrab
+from bench import x, wait_for, sample
+
+SHOTS = Path("target/parity/screens")
+SHELL = r"""
+echo "$$" >> "$HOME/start"
+probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
+marker() { printf 'HISTORY_NEEDLE\n'; }
+"""
+
+
+class Desktop:
+    def __init__(self, home, binary):
+        self.home = home
+        self.binary = binary
+        self.app = None
+        self.env = dict(
+            HOME=str(home),
+            PATH=str(home / ".local/bin") + ":/usr/bin:/bin",
+            LANG="C.UTF-8",
+            DISPLAY=os.environ["DISPLAY"],
+            XAUTHORITY=os.environ["XAUTHORITY"],
+            XDG_CONFIG_HOME=str(home / ".config"),
+            XDG_DATA_HOME=str(home / ".local/share"),
+            XDG_CACHE_HOME=str(home / ".cache"),
+            XDG_RUNTIME_DIR=str(home),
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent",
+            NO_AT_BRIDGE="1",
+        )
+        self.tools = home / ".local/bin"
+        self.tools.mkdir(parents=True)
+        for file in [".hushlogin", ".sudo_as_admin_successful"]:
+            (home / file).touch()
+        self.workspace = home / ".config/termy/workspace.json"
+        self.workspace.parent.mkdir(parents=True)
+        self.projects = []
+        for name in ("Atlas", "Llamp", "Notas"):
+            (home / name).mkdir()
+            self.projects.append(
+                dict(
+                    name=name,
+                    group="Personal" if name == "Notas" else "Desarrollo",
+                    path=str(home / name),
+                    agents=[],
+                )
+            )
+        self.config = dict(projects=self.projects, selected=0, font=12, nickname="Alex")
+        (home / ".bashrc").write_text(SHELL)
+
+    def launch(self, existing=False):
+        if not existing:
+            self.workspace.write_text(json.dumps(self.config))
+            self.original = self.workspace.read_bytes()
+        self.app = subprocess.Popen(
+            [self.binary, "desktop"], cwd=self.home, env=self.env
+        )
+
+        def window():
+            r = subprocess.run(
+                ["xdotool", "search", "--onlyvisible", "--name", "Llamp Rust"],
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            if r.stdout.strip():
+                self.win = r.stdout.splitlines()[0]
+                return True
+            return False
+
+        self.wait(window)
+        x("windowactivate", "--sync", self.win)
+        time.sleep(0.45)
+
+    def wait(self, condition, seconds=6):
+        wait_for(self.app, condition, seconds)
+
+    def key(self, *keys):
+        x("key", "--delay", "22", *keys)
+        time.sleep(0.10)
+
+    def type(self, text):
+        x("type", "--delay", "6", "--", text)
+        time.sleep(0.12)
+
+    def run(self, cmd):
+        self.type(cmd)
+        self.key("Return")
+
+    def click(self, px, py, button=1, n=1):
+        x(
+            "mousemove",
+            "--window",
+            self.win,
+            px,
+            py,
+            "click",
+            "--repeat",
+            n,
+            "--delay",
+            75,
+            button,
+        )
+        time.sleep(0.12)
+
+    def drag(self, x1, y1, x2, y2):
+        x("mousemove", "--window", self.win, x1, y1, "mousedown", 1)
+        time.sleep(0.07)
+        try:
+            x("mousemove", "--window", self.win, x2, y2)
+            time.sleep(0.12)
+        finally:
+            x("mouseup", 1)
+        time.sleep(0.15)
+
+    def read(self, name):
+        f = self.home / name
+        self.wait(lambda: f.exists() and f.read_text().strip())
+        return f.read_text().strip()
+
+    def probe(self):
+        (self.home / "check").unlink(missing_ok=True)
+        self.run("probe")
+        pid, cols, name = self.read("check").split()
+        return int(pid), int(cols), name
+
+    def put(self, value, fmt="UTF8_STRING"):
+        cmd = ["xclip", "-selection", "clipboard", "-t", fmt, "-in"]
+        subprocess.run(
+            cmd, input=value.encode() if isinstance(value, str) else value, check=True
+        )
+        time.sleep(0.1)
+
+    def get(self, primary=False):
+        return subprocess.check_output(
+            ["xclip", "-selection", "primary" if primary else "clipboard", "-out"],
+            timeout=4,
+        ).decode()
+
+    def screenshot(self, name=""):
+        g = dict(
+            v.split("=", 1)
+            for v in x("getwindowgeometry", "--shell", self.win).splitlines()
+        )
+        a, b, w, h = [int(g[k]) for k in ("X", "Y", "WIDTH", "HEIGHT")]
+        pic = ImageGrab.grab(xdisplay=self.env["DISPLAY"]).crop((a, b, a + w, b + h))
+        if name:
+            pic.save(SHOTS / (name + ".png"))
+            print(name, sample(self.app.pid)[0], "MiB", flush=True)
+        return pic
+
+    def stop(self):
+        if self.app and self.app.poll() is None:
+            self.app.terminate()
+            self.app.wait(timeout=5)
+        if hasattr(self, "original"):
+            assert self.workspace.read_bytes() == self.original
+
+
+def terminal(d):
+    d.launch()
+    first, cols, name = d.probe()
+    assert name == "Atlas"
+    d.run("marker")
+    d.key("ctrl+shift+f")
+    d.type("history_needle")
+    d.key("Return", "ctrl+shift+c")
+    assert d.get() == "HISTORY_NEEDLE"
+    d.screenshot("search")
+    d.key("Escape")
+    d.put("printf '%s' 'Espai · València' > \"$HOME/utf\"")
+    d.key("ctrl+shift+v")
+    assert not (d.home / "utf").exists()
+    d.key("Return")
+    assert d.read("utf") == "Espai · València"
+    d.key("ctrl+shift+d")
+    time.sleep(0.3)
+    second, half, name = d.probe()
+    assert second != first and half < cols * 0.6 and name == "Atlas"
+    d.click(450, 120)
+    assert d.probe()[0] == first
+    d.click(1000, 120)
+    assert d.probe()[0] == second
+    d.screenshot("split")
+    d.key("ctrl+shift+w")
+    time.sleep(0.3)
+    assert d.probe() == (first, cols, "Atlas")
+    d.key("ctrl+equal")
+    assert d.probe()[1] < cols
+    d.key("ctrl+0")
+    assert d.probe()[1] == cols
+    d.key("ctrl+l")
+    d.run("marker")
+    d.drag(262, 81, 393, 81)
+    assert d.get(True) == "HISTORY_NEEDLE"
+    d.click(334, 80, 1, 2)
+    d.key("ctrl+shift+c")
+    assert d.get() == "HISTORY_NEEDLE"
+    d.key("ctrl+shift+a", "ctrl+shift+c")
+    assert "HISTORY_NEEDLE" in d.get()
+    d.key("ctrl+shift+w")
+    assert d.app.wait(timeout=4) == 0
+
+
+SCENARIOS = [terminal]
+if __name__ == "__main__":
+    if (
+        not os.environ.get("DISPLAY")
+        or os.environ["DISPLAY"]
+        not in subprocess.check_output(
+            ["ps", "-C", "Xvfb", "-o", "args="], text=True
+        ).split()
+    ):
+        raise SystemExit("Use xvfb-run -a on a private X display")
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    names = sys.argv[2:]
+    assert set(names) <= set(test.__name__ for test in SCENARIOS)
+    with tempfile.TemporaryDirectory() as work:
+        wm = subprocess.Popen(
+            ["openbox", "--sm-disable"],
+            env=dict(os.environ, HOME=work, XDG_CONFIG_HOME=work),
+        )
+        try:
+            time.sleep(0.6)
+            assert wm.poll() is None
+            for test in SCENARIOS:
+                if names and test.__name__ not in names:
+                    continue
+                with tempfile.TemporaryDirectory() as tmp:
+                    d = Desktop(Path(tmp), Path(sys.argv[1]).resolve())
+                    try:
+                        test(d)
+                        print(test.__name__, "OK")
+                    except Exception:
+                        if d.app and d.app.poll() is None:
+                            d.screenshot("error-" + test.__name__)
+                        raise
+                    finally:
+                        d.stop()
+        finally:
+            wm.terminate()
+            wm.wait(timeout=5)

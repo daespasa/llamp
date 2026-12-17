@@ -5,28 +5,15 @@ use std::{env, fs, path::PathBuf};
 fn main() {
     let dir = PathBuf::from("../../public/assets/icons");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    for name in [
-        "sidebar-show",
-        "folder",
-        "list-add",
-        "edit-find",
-        "utilities-terminal",
-        "caption-minimize",
-        "caption-maximize",
-        "caption-restore",
-        "caption-close",
-        "window-close",
-        "view-more-horizontal",
-        "document-edit",
-        "go-next",
-        "codex",
-        "document-new",
-        "go-previous",
-    ] {
-        let path = dir.join(format!("{name}.svg"));
-        println!("cargo:rerun-if-changed={}", path.display());
+    println!("cargo:rerun-if-changed={}", dir.display());
+    for file in fs::read_dir(dir).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|e| e != "svg") {
+            continue;
+        }
+        let name = path.file_stem().unwrap();
         let tree =
-            usvg::Tree::from_data(&fs::read(path).unwrap(), &usvg::Options::default()).unwrap();
+            usvg::Tree::from_data(&fs::read(&path).unwrap(), &usvg::Options::default()).unwrap();
         let size = tree.size();
         let mut pixels = tiny_skia::Pixmap::new(16, 16).unwrap();
         resvg::render(

@@ -1,7 +1,8 @@
 //! Literal search and copying on compressed terminal rows.
 //! Only one page at a time crosses the archive boundary. Offsets exposed to
 //! the GTK adapter are Unicode character indices, never UTF-8 byte positions.
-use super::Canvas;
+use crate::history::Screen;
+use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
 
 pub type Point = (usize, usize);
@@ -22,16 +23,15 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-impl Canvas {
+impl<E: EventListener> Screen<E> {
     pub fn copy_range(&self, (a, b): Range) -> String {
         let ((first, start), (last, stop)) = (a.min(b), a.max(b));
         let end = last
             .saturating_add(1)
-            .min(self.screen.history_len() + self.screen.term.grid().screen_lines());
+            .min(self.history_len() + self.term.grid().screen_lines());
         let mut output = String::new();
         for base in (first..end).step_by(256) {
             for (i, text) in self
-                .screen
                 .text(base, (end - base).min(256))
                 .into_iter()
                 .enumerate()
@@ -58,7 +58,7 @@ impl Canvas {
         }
         let query = fold(query);
         let width = query.chars().count();
-        let end = self.screen.history_len() + self.screen.term.grid().screen_lines();
+        let end = self.history_len() + self.term.grid().screen_lines();
         let anchor = previous.map_or(if back { end - 1 } else { 0 }, |p| p.0.min(end - 1));
         let ranges = if back {
             [(0, anchor + 1), (anchor, end)]
@@ -72,7 +72,7 @@ impl Canvas {
             while lo < hi {
                 let count = (hi - lo).min(256);
                 let base = if back { hi - count } else { lo };
-                let rows = self.screen.text(base, count);
+                let rows = self.text(base, count);
                 for i in 0..count {
                     let offset = if back { count - 1 - i } else { i };
                     let row = base + offset;
@@ -114,10 +114,12 @@ mod tests {
     use super::*;
     #[test]
     fn search_wraps_both_ways_and_copy_preserves_original_case() {
-        let mut c = Canvas::new();
-        c.feed("Àbc ÀBC\r\n".as_bytes());
-        c.feed(&b"data\r\n".repeat(900));
-        c.feed("àbc".as_bytes());
+        use alacritty_terminal::{event::VoidListener, term::test::TermSize, vte::ansi::Processor};
+        let mut c = Screen::new(TermSize::new(80, 24), VoidListener);
+        let mut parser = Processor::new();
+        c.advance(&mut parser, "Àbc ÀBC\r\n".as_bytes());
+        c.advance(&mut parser, &b"data\r\n".repeat(900));
+        c.advance(&mut parser, "àbc".as_bytes());
         let first = c.locate("àBc", None, false).unwrap();
         let second = c.locate("àBc", Some(first.0), false).unwrap();
         let last = c.locate("àBc", Some(first.0), true).unwrap();

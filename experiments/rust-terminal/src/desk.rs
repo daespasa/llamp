@@ -10,6 +10,7 @@ macro_rules! ico {
         include_bytes!(concat!(env!("OUT_DIR"), "/", $name))
     };
 }
+mod terminal;
 const SIDE: i32 = 248;
 const HEADER: i32 = 44;
 const MENU: i32 = 244;
@@ -95,6 +96,13 @@ pub enum Action {
     Rename(usize),
     Close(usize),
     More,
+    Copy,
+    Paste(crate::transfer::Kind),
+    SelectAll,
+    Find,
+    FindNext(bool, bool),
+    Divide,
+    Zoom(i16),
     Item(usize),
     Minimize,
     Maximize,
@@ -126,6 +134,7 @@ struct Popup {
     selected: usize,
 }
 enum Edit {
+    Find,
     Search,
     Rename(usize),
 }
@@ -143,7 +152,8 @@ pub struct Desk {
     edit: Option<Edit>,
     input: String,
     query: String,
-    message: String,
+    pub message: String,
+    missing: bool,
     pub dirty: bool,
     pub maximized: bool,
 }
@@ -165,6 +175,7 @@ impl Desk {
             input: String::new(),
             query: String::new(),
             message: String::new(),
+            missing: false,
             dirty: true,
             maximized: false,
         };
@@ -510,7 +521,7 @@ impl Desk {
     pub fn overlay(&self) -> bool {
         self.menu.is_some()
             || !self.message.is_empty()
-            || matches!(self.edit, Some(Edit::Rename(_)))
+            || matches!(self.edit, Some(Edit::Rename(_) | Edit::Find))
     }
     pub fn draw(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
         if self.dirty {
@@ -538,6 +549,8 @@ impl Desk {
                 self.paint
                     .show(c, win, gc, menu.x, menu.y + 34 * i as i32)?;
             }
+        } else if matches!(self.edit, Some(Edit::Find)) {
+            self.search_bar(c, win, gc)?;
         } else if self.overlay() {
             let text = if matches!(self.edit, Some(Edit::Rename(_))) {
                 format!("Nombre   {}▏", self.input)
@@ -728,6 +741,15 @@ impl Desk {
             }
             return Some(A::None);
         }
+        if ctrl && shift && key.eq_ignore_ascii_case("v") {
+            return Some(A::Paste(crate::transfer::Kind::Text));
+        }
+        if ctrl && shift && key.eq_ignore_ascii_case("c") {
+            return Some(A::Copy);
+        }
+        if matches!(self.edit, Some(Edit::Find)) {
+            return Some(self.find_key(key, ctrl, shift));
+        }
         if let Some(edit) = &self.edit {
             let rename = matches!(edit, Edit::Rename(_));
             let value = if rename {
@@ -765,6 +787,13 @@ impl Desk {
             return Some(A::None);
         }
         match key.to_ascii_lowercase().as_str() {
+            "d" if ctrl && shift => Some(A::Divide),
+            "f" if ctrl && shift => Some(A::Find),
+            "a" if ctrl && shift => Some(A::SelectAll),
+            "insert" if shift => Some(A::Paste(crate::transfer::Kind::Primary)),
+            "+" | "=" if ctrl => Some(A::Zoom(1)),
+            "-" if ctrl => Some(A::Zoom(-1)),
+            "0" if ctrl => Some(A::Zoom(0)),
             "k" if ctrl => Some(A::FindProject),
             "b" if ctrl => Some(A::Toggle),
             "n" if alt => Some(A::More),
@@ -808,15 +837,37 @@ impl Desk {
             A::Project(i) => {
                 if i != p {
                     if let Some(idx) = lab.tabs.iter().position(|t| t.project == i) {
-                        lab.active = idx;
+                        lab.focus(idx);
                     } else {
                         launch = Some((i, None));
                     }
                 }
             }
-            A::Select(i) => lab.active = i,
-            A::Next => lab.active = (lab.active + 1) % lab.tabs.len(),
-            A::Prev => lab.active = (lab.active + lab.tabs.len() - 1) % lab.tabs.len(),
+            A::Select(i) => lab.focus(i),
+            A::SelectAll => lab.tabs[lab.active].select_all(),
+            A::Find => {
+                self.input.clear();
+                self.edit = Some(Edit::Find);
+                self.missing = false;
+            }
+            A::FindNext(back, repeat) => {
+                let found = lab.tabs[lab.active].search(&self.input, back, repeat);
+                self.missing = !self.input.is_empty() && !found;
+            }
+            A::Zoom(delta) => {
+                lab.font = if delta == 0 {
+                    12
+                } else {
+                    (lab.font as i16 + delta).clamp(8, 26) as u16
+                }
+            }
+            A::Divide => {
+                if let Err(e) = lab.divide() {
+                    self.message = e.to_string()
+                }
+            }
+            A::Next => lab.focus((lab.active + 1) % lab.tabs.len()),
+            A::Prev => lab.focus((lab.active + lab.tabs.len() - 1) % lab.tabs.len()),
             A::Close(i) => {
                 lab.close(i);
                 if lab.tabs.is_empty() {

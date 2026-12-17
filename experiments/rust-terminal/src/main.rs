@@ -1,7 +1,10 @@
 mod cpu;
 mod desk;
 mod history;
+mod input;
 mod raster;
+mod selection;
+mod transfer;
 mod codec {
     pub use lz4_flex::block::compress_prepend_size as pack;
     pub fn unpack(page: &[u8]) -> Vec<u8> {
@@ -36,6 +39,9 @@ impl EventListener for Reply {
     }
 }
 struct Tab {
+    local: bool,
+    id: u64,
+    selection: input::Selection,
     project: usize,
     title: String,
     path: Option<std::path::PathBuf>,
@@ -52,6 +58,11 @@ impl Drop for Tab {
     }
 }
 struct Lab {
+    next_id: u64,
+    split: Option<[u64; 2]>,
+    font: u16,
+    cursor: u32,
+    area: (usize, usize),
     tabs: Vec<Tab>,
     active: usize,
     size: PtySize,
@@ -65,6 +76,11 @@ impl Lab {
     }
     fn empty(wake: async_channel::Sender<()>) -> Self {
         Self {
+            next_id: 1,
+            split: None,
+            font: 12,
+            cursor: 0x79dfbf,
+            area: (1300, 800),
             tabs: vec![],
             active: 0,
             wake,
@@ -123,6 +139,8 @@ impl Lab {
             cmd.cwd(dir);
         }
         cmd.env("TERM", "xterm-256color");
+        cmd.env("COLORTERM", "truecolor");
+        cmd.env("TERM_PROGRAM", "Llamp");
         let mut reader = pair.master.try_clone_reader()?;
         let writer = Arc::new(Mutex::new(pair.master.take_writer()?));
         let child = pair.slave.spawn_command(cmd)?;
@@ -132,7 +150,12 @@ impl Lab {
         )));
         let wake = self.wake.clone();
         let (idle, updates) = std::sync::mpsc::sync_channel(1);
+        let id = self.next_id;
+        self.next_id += 1;
         self.tabs.push(Tab {
+            local: program.is_none(),
+            id,
+            selection: input::Selection::default(),
             idle: idle.clone(),
             project,
             title,
@@ -142,7 +165,7 @@ impl Lab {
             master: pair.master,
             child,
         });
-        self.active = self.tabs.len() - 1;
+        self.focus(self.tabs.len() - 1);
         // Batch cache reclamation away from keystrokes and continuous output.
         // Weak ownership lets closing a tab release its grid immediately.
         let weak = Arc::downgrade(&screen);
@@ -189,15 +212,50 @@ impl Lab {
         });
         Ok(())
     }
+    fn cell(&self) -> (usize, usize) {
+        let size = self.font as usize;
+        ((size * 5 + 3) / 6, (size * 5 + 1) / 3)
+    }
+    fn focus(&mut self, index: usize) {
+        if let Some(pair) = &mut self.split {
+            let next = self.tabs[index].id;
+            if !pair.contains(&next) {
+                pair[usize::from(pair[1] == self.tabs[self.active].id)] = next;
+            }
+        }
+        self.active = index;
+    }
+    fn divide(&mut self) -> Result<()> {
+        if self.split.take().is_none() {
+            let old = self.tabs[self.active].id;
+            // Keep the existing shell, open a fresh local terminal beside it.
+            self.open()?;
+            self.split = Some([old, self.tabs[self.active].id]);
+        }
+        Ok(())
+    }
+    fn pane(&self, side: usize) -> Option<usize> {
+        if let Some(pair) = self.split {
+            self.tabs.iter().position(|t| t.id == pair[side])
+        } else {
+            (side == 0).then_some(self.active)
+        }
+    }
+    fn pane_width(&self) -> usize {
+        self.area.0 / if self.split.is_some() { 2 } else { 1 }
+    }
     fn resize(&mut self, w: usize, h: usize) {
-        let cols = (w.saturating_sub(24) / 10).clamp(10, 500) as u16;
-        let rows = (h.saturating_sub(56) / 20).clamp(2, 240) as u16;
+        self.area = (w, h);
+        let (cw, ch) = self.cell();
+        let cols = (self.pane_width().saturating_sub(24) / cw).clamp(2, 1024) as u16;
+        let rows = (h.saturating_sub(56) / ch).clamp(2, 400) as u16;
         if (self.size.cols, self.size.rows) == (cols, rows) {
             return;
         }
         self.size.cols = cols;
         self.size.rows = rows;
-        for t in &self.tabs {
+        for t in &mut self.tabs {
+            t.selection.range = None;
             t.screen
                 .lock()
                 .unwrap()
@@ -216,6 +274,20 @@ impl Lab {
         self.tabs.is_empty()
     }
     fn close(&mut self, index: usize) {
+        if self
+            .split
+            .is_some_and(|pair| pair.contains(&self.tabs[index].id))
+        {
+            let pair = self.split.take().unwrap();
+            let other = if pair[0] == self.tabs[index].id {
+                pair[1]
+            } else {
+                pair[0]
+            };
+            if let Some(survivor) = self.tabs.iter().position(|t| t.id == other) {
+                self.active = survivor;
+            }
+        }
         self.tabs.remove(index);
         if index < self.active || self.active == self.tabs.len() {
             self.active = self.active.saturating_sub(1);
