@@ -84,7 +84,7 @@ class Desktop:
                 return True
             return False
 
-        self.wait(window)
+        self.wait(window, seconds=15)
         x("windowactivate", "--sync", self.win)
         time.sleep(0.45)
 
@@ -133,6 +133,10 @@ class Desktop:
         f = self.home / name
         self.wait(lambda: f.exists() and f.read_text().strip())
         return f.read_text().strip()
+
+    def saved(self, check):
+        # The profile is replaced atomically. Wait for the requested revision.
+        self.wait(lambda: self.settings.exists() and check(native(self)))
 
     def probe(self):
         (self.home / "check").unlink(missing_ok=True)
@@ -232,6 +236,7 @@ def preferences(d):
     d.key("Tab", "Tab", "Right", "Tab", "Right", "Tab", "space", "Tab", "space")
     d.screenshot("preferences")
     d.key("ctrl+s")
+    d.wait(lambda: json.loads(native.read_text())["nickname"] == "Nova")
     saved = json.loads(native.read_text())
     assert (
         saved["nickname"] == "Nova" and saved["restore"] and not saved["notifications"]
@@ -308,6 +313,7 @@ def projects(d):
     d.key("ctrl+s")
     d.screenshot("project-edit")
     d.key("ctrl+s")
+    d.wait(lambda: d.settings.exists() and native(d)["projects"][0]["name"] == "Orion")
     p = native(d)["projects"][0]
     assert (
         p["name"] == "Orion"
@@ -324,9 +330,9 @@ def projects(d):
     assert native(d)["projects"][0]["agents"][0]["name"] == "Revisor"
     d.click(60, 177, 3)
     d.key("Down", "Return")
-    assert native(d)["favorites"] == [0]
+    d.wait(lambda: native(d)["favorites"] == [0])
     d.click(51, 146)
-    assert native(d)["collapsed"] == ["Favoritos"]
+    d.wait(lambda: native(d)["collapsed"] == ["Favoritos"])
     d.screenshot("favorites")
     d.key("ctrl+k")
     d.type("pruebas")
@@ -363,6 +369,7 @@ def discovery(d):
     d.screenshot("git-results")
     d.type("dos")
     d.key("space", "ctrl+s")
+    d.saved(lambda w: len(w["projects"]) == 4)
     assert [p["name"] for p in native(d)["projects"]] == [
         "Atlas",
         "Llamp",
@@ -816,7 +823,7 @@ def devices(d):
     d.key("ctrl+a")
     d.type("2028-02-29")
     d.key("ctrl+s")
-    time.sleep(0.15)
+    d.saved(lambda w: len(w["devices"]) == 1)
     item = native(d)["devices"][0]
     assert item["id"] == "alias:lab" and item["os"] == "Linux", item
     assert item["pin"] and item["name"] == "Test host" and item["port"] == "2222"
@@ -827,7 +834,7 @@ def devices(d):
     )
     d.type("staging")
     d.key("Return", "Down", "Down", "Down", "Return")
-    assert native(d)["devices"][0]["projects"] == [str(d.home / "Atlas")]
+    d.saved(lambda w: w["devices"][0]["projects"] == [str(d.home / "Atlas")])
     d.key("Down", "Return")
     d.screenshot("device")
     d.key("Return")
@@ -845,7 +852,7 @@ def devices(d):
     d.key("Tab", "Tab", "Tab", "Tab")
     d.type("user@::1")
     d.key("ctrl+s")
-    assert len(native(d)["devices"]) == 2
+    d.saved(lambda w: len(w["devices"]) == 2)
     d.type("IPv6")
     d.key("Return", "Down", "Return")
     d.wait(lambda: len(d.read("sftp.args").splitlines()) == 6)
@@ -930,7 +937,7 @@ def device_shortcuts(d):
     d.launch()
     d.click(64, 177)
     d.key("Up", "Up", "Return", "ctrl+s")
-    time.sleep(0.2)
+    d.saved(lambda w: len(w["devices"]) == 2)
     assert (
         len(native(d)["devices"]) == 2 and native(d)["devices"][1]["id"] != "alias:lab"
     )
@@ -953,10 +960,10 @@ def device_shortcuts(d):
     d.key("ctrl+shift+w", "Down", "Return", "ctrl+shift+s")
     d.type("lab2")
     d.key("Return", "Up", "Return")
-    assert native(d)["hidden_hosts"] == ["lab2"]
+    d.saved(lambda w: w["hidden_hosts"] == ["lab2"])
     d.type("alias ocultos")
     d.key("Return")
-    assert native(d)["hidden_hosts"] == []
+    d.saved(lambda w: w["hidden_hosts"] == [])
     d.key("Escape", "ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
@@ -1335,7 +1342,7 @@ def local_tools(d):
     d.key("Tab")
     d.type("Auxiliar")
     d.key("ctrl+s")
-    time.sleep(0.3)
+    d.saved(lambda w: len(w["manual"]) == 1)
     assert native(d)["manual"] == [
         dict(path=str(d.tools / "my assistant"), name="Auxiliar")
     ]
@@ -1344,8 +1351,8 @@ def local_tools(d):
     d.key("Return")
     verify("my assistant")
     action("quitar auxiliar", "ctrl+s")
-    time.sleep(0.25)
-    assert not native(d)["manual"] and (d.tools / "my assistant").exists()
+    d.saved(lambda w: not w["manual"])
+    assert (d.tools / "my assistant").exists()
     fixture(d, "codex-personal", body)
     d.type("actualizar")
     d.key("Return")
@@ -1377,7 +1384,7 @@ def obsidian(d):
     d.type(str(root))
     d.key("Return")
     time.sleep(0.25)
-    assert native(d)["vault"] == str(root)
+    d.saved(lambda w: w["vault"] == str(root))
     d.screenshot("obsidian-project")
     d.type("outside")
     d.key("Return", "ctrl+u")
@@ -1402,7 +1409,7 @@ def obsidian(d):
     assert d.probe() == start
     palette(d, "Conectar Obsidian")
     d.key("Down", "Down", "Return", "ctrl+s")
-    assert native(d)["vault"] is None
+    d.saved(lambda w: w["vault"] is None)
     assert target.read_text() == content and other.exists()
     assert d.probe() == start
 
@@ -1641,7 +1648,7 @@ def compact_menus(d):
     d.key("ctrl+a")
     d.type("Ada")
     d.key("ctrl+s")
-    assert native(d)["nickname"] == "Ada"
+    d.saved(lambda w: w["nickname"] == "Ada")
     d.click(91, 22)
     d.key("Page_Down", "Home")
     d.key("Return")
@@ -2009,6 +2016,47 @@ def identity(d):
     assert d.app.wait(timeout=4) == 0
 
 
+def first_run(d):
+    # No settings or previous installation. The setup choice must survive a relaunch.
+    for name in ("codex-personal", "codex-work"):
+        fixture(d, name, 'echo "$0" > "$HOME/agent-should-not-run"')
+    assert not d.workspace.exists() and not d.settings.exists()
+    d.launch(existing=True)
+    d.screenshot("first-run")
+    d.type("Iria")
+    d.key("ctrl+s")
+    d.wait(lambda: d.settings.exists() and native(d)["nickname"] == "Iria")
+    saved = native(d)
+    assert saved["default_account"] == "codex-work"
+    assert not saved["welcome"] and not saved["restore"]
+    assert len(saved["projects"]) == 1 and saved["projects"][0]["path"] == str(d.home)
+    assert d.probe()[2] == d.home.name
+    assert not (d.home / "agent-should-not-run").exists()
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+    d.launch(existing=True)
+    assert d.probe()[2] == d.home.name
+    assert native(d)["nickname"] == "Iria"
+    assert not d.workspace.exists() and not (d.home / "agent-should-not-run").exists()
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+
+
+def first_skip(d):
+    d.launch(existing=True)
+    d.type("Descartar")
+    d.key("Escape")
+    d.wait(lambda: d.settings.exists() and not native(d)["welcome"])
+    assert not native(d)["nickname"] and not d.workspace.exists()
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+    d.launch(existing=True)
+    assert d.probe()[2] == d.home.name
+    assert not native(d)["nickname"]
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2046,6 +2094,8 @@ SCENARIOS = [
     unicode_selection,
     font_fallback,
     identity,
+    first_run,
+    first_skip,
 ]
 if __name__ == "__main__":
     if (
