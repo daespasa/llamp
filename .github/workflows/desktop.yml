@@ -9,6 +9,46 @@ on:
 permissions:
   contents: read
 jobs:
+  rust-desktop:
+    name: Linux Rust desktop and installed DEB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LLAMP_VERSION: 1.5.0-rc.1
+      LLAMP_RENDERER: rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native libraries and test desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libpango1.0-dev libzstd-dev libsqlite3-dev \
+            poppler-utils libnotify-bin apparmor dbus-x11 desktop-file-utils \
+            xvfb xclip xauth xdotool openbox x11-utils fonts-noto-color-emoji fonts-noto-cjk \
+            python3-pil python3-psutil python3-xlib
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+      - name: Build, test and package the four native components
+        run: |
+          bash linux/build-rust.sh check
+          bash linux/package.sh
+      - name: Check installed programs with isolated local fixtures
+        run: |
+          deb=./linux/target/release/bundle/deb/llamp_${LLAMP_VERSION}_amd64.deb
+          sudo apt-get install -y "$deb"
+          LLAMP_TEST_INSTALLED=1 bash linux/test-rust.sh "$deb"
+          sudo apt-get purge -y llamp
+          test ! -e /usr/bin/llamp
+          test ! -L /etc/apparmor.d/llamp-browser
+      - if: inputs.bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: llamp-ubuntu-24.04-rust
+          if-no-files-found: error
+          path: linux/target/release/bundle/deb/*.deb
   desktop:
     strategy:
       fail-fast: false
