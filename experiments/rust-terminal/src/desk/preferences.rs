@@ -38,6 +38,12 @@ impl Desk {
                     self.persist();
                 }
                 Page::PickFile(_) => self.files.picker.clear(),
+                Page::Jira(_) | Page::JiraResults(_) => {
+                    self.jira.cancel.cancel();
+                    if matches!(sheet.page, Page::Jira(_)) {
+                        self.jira = Default::default()
+                    }
+                }
                 Page::Notes(_) => {
                     self.library.cancel.cancel();
                     self.library = Default::default();
@@ -55,6 +61,8 @@ impl Desk {
     pub fn dismiss(&mut self) {
         self.blocks.entries.clear();
         self.sheets.clear();
+        self.jira.cancel.cancel();
+        self.jira = Default::default();
         if self.reader.as_ref().is_none_or(|r| r.notes.is_none()) {
             self.library.cancel.cancel();
             self.library = Default::default();
@@ -224,6 +232,7 @@ impl Desk {
                 "Obsidian · Abrir nota en la aplicación",
                 "Ctrl ⇧ N   ·   Ctrl Intro",
             ),
+            ("Buscar en Jira", "Ctrl ⇧ J"),
             ("Dispositivos SSH y SFTP", "Ctrl ⇧ S"),
             (
                 "Árbol de archivos · Abrir archivo",
@@ -291,6 +300,7 @@ impl Desk {
                     self.error(e)
                 }
             }
+            Page::Jira(_) => self.jira_search(),
             Page::Vault | Page::DisconnectVault => {
                 if let Err(e) = self.save_vault(lab, sheet.page == Page::DisconnectVault) {
                     self.error(e)

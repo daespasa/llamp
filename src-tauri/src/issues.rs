@@ -2,7 +2,7 @@
 use serde_json::{json, Value};
 use std::process::{Command, Stdio};
 
-fn key(text: &str) -> bool {
+pub fn key(text: &str) -> bool {
     let Some((project, id)) = text.split_once('-') else {
         return false;
     };
@@ -15,7 +15,7 @@ fn key(text: &str) -> bool {
         && !id.starts_with('0')
         && id.bytes().all(|c| c.is_ascii_digit())
 }
-fn jql(text: &str, sprint: bool) -> Result<String, String> {
+pub fn jql(text: &str, sprint: bool) -> Result<String, String> {
     let q = text.trim();
     let mut clauses = Vec::new();
     if q.is_empty() {
@@ -34,7 +34,7 @@ fn jql(text: &str, sprint: bool) -> Result<String, String> {
     }
     Ok(clauses.join(" AND ") + " ORDER BY updated DESC")
 }
-fn project(rows: &Value) -> Result<Value, String> {
+pub fn project(rows: &Value) -> Result<Value, String> {
     let rows = rows
         .as_array()
         .or_else(|| rows["issues"].as_array())

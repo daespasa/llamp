@@ -69,6 +69,8 @@ impl Desk {
                 ico!("settings"),
                 A::Notes(notes::Notes::Setup),
             ),
+            Field::action("Buscar en Jira", ico!("issue"), A::Jira(jira::Jira::Open))
+                .hint("Ctrl ⇧ J"),
             Field::action("Añadir proyecto", ico!("folder-new"), A::EditProject(None)),
             Field::action("Importar proyectos Git", ico!("git"), A::Import),
             Field::action("Ramas y worktrees", ico!("branch"), A::Trees(p)),

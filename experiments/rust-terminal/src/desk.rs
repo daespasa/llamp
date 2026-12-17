@@ -24,6 +24,7 @@ pub(crate) mod devices;
 mod engine;
 mod files;
 mod flows;
+mod jira;
 mod jobs;
 mod move_session;
 mod notes;
@@ -40,6 +41,7 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Jira(jira::Jira),
     Notes(notes::Notes),
     Tool(tools::Tool),
     Files,
@@ -161,6 +163,7 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    jira: jira::Issues,
     library: notes::Library,
     toolbox: tools::Inventory,
     files: files::Files,
@@ -205,6 +208,7 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            jira: Default::default(),
             library: Default::default(),
             toolbox: Default::default(),
             files: Default::default(),
@@ -1284,6 +1288,7 @@ impl Desk {
             "d" if ctrl && shift => Some(A::Divide),
             "f" if ctrl && shift => Some(A::Find),
             "e" if ctrl && shift => Some(A::Blocks),
+            "j" if ctrl && shift => Some(A::Jira(jira::Jira::Open)),
             "n" if ctrl && shift => Some(A::Notes(notes::Notes::Open)),
             "s" if ctrl && shift => Some(A::Devices),
             "a" if ctrl && shift => Some(A::SelectAll),
@@ -1335,6 +1340,7 @@ impl Desk {
             self.dismiss();
         }
         match a {
+            A::Jira(op) => return self.jira(lab, op),
             A::Notes(op) => self.notes(lab, op),
             A::Tool(op) => {
                 if let Err(e) = self.tool(lab, op) {

@@ -1394,6 +1394,79 @@ def obsidian(d):
     assert d.probe() == start
 
 
+def jira(d):
+    root = d.home / "Atlas"
+    subprocess.run(
+        ["git", "init", "-q", "-b", "feature/ABC-75-review"],
+        cwd=root,
+        env=d.env,
+        check=True,
+    )
+    fixture(d, "xdg-open", 'echo "$1" > "$HOME/url"')
+    fixture(
+        d,
+        "acli",
+        r"""
+printf "%s\n" "$@" > "$HOME/jira-query"
+case "$*" in *Slow*)
+  printf '%s' "$$" > "$HOME/search-pid"
+  exec sleep 15
+esac
+echo '{"issues":[{"key":"ABC-75","self":"https://demo.atlassian.net/rest/test","fields":{"summary":"Probar la interfaz","status":{"name":"En curso"},"priority":{"name":"Alta"},"assignee":{"displayName":"Alex"},"description":"internal fixture"}},{"key":"../unsafe"}]}'
+""",
+    )
+    d.launch()
+    start = d.probe()
+    call = d.home / "jira-query"
+    d.key("ctrl+shift+j")
+    time.sleep(0.25)
+    assert not call.exists()
+    d.screenshot("jira-branch")
+    d.key("Tab", "space", "ctrl+s")
+    args = d.read("jira-query").splitlines()
+    assert args[:5] == [
+        "jira",
+        "workitem",
+        "search",
+        "--jql",
+        "key = ABC-75 AND sprint in openSprints() ORDER BY updated DESC",
+    ], args
+    d.screenshot("jira-results")
+    d.key("Return", "Return")
+    assert d.get() == "ABC-75"
+    d.key("Down", "Return")
+    url = "https://demo.atlassian.net/browse/ABC-75"
+    assert d.get() == url and not (d.home / "url").exists()
+    d.screenshot("jira-issue")
+    d.key("Down", "Return")
+    assert d.read("url") == url
+    call.unlink()
+    d.key("Escape", "Escape", "Tab", "Tab", "Tab", "ctrl+a")
+    d.type('bad" OR title')
+    d.key("ctrl+s")
+    assert not call.exists()
+    d.key("ctrl+a")
+    d.type("Slow")
+    d.key("ctrl+s")
+    pid = int(d.read("search-pid"))
+    d.key("Escape", "Escape")
+    d.wait(lambda: not Path(f"/proc/{pid}").exists())
+    assert d.probe() == start
+    # A configured reader must not run when its approved hash is missing.
+    call.unlink()
+    script = root / "reader"
+    script.write_text("demo")
+    (d.workspace.parent / "connections.json").write_text(
+        json.dumps(dict(host="invalid.test", reader=str(script), sha256="wrong"))
+    )
+    d.key("ctrl+shift+j", "ctrl+s")
+    time.sleep(0.2)
+    d.screenshot("jira-rejected")
+    assert not call.exists()
+    d.key("Escape")
+    assert d.probe() == start
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1417,6 +1490,7 @@ SCENARIOS = [
     inline_images,
     local_tools,
     obsidian,
+    jira,
 ]
 if __name__ == "__main__":
     if (

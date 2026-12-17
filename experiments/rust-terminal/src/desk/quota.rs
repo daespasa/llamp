@@ -315,6 +315,7 @@ impl Desk {
                 self.workspace.account_color(a),
             ),
             (ico!("document-open-recent"), A::History, MUTED),
+            (ico!("issue"), A::Jira(jira::Jira::Open), 0x89b4f7),
             (
                 ico!("accessories-text-editor"),
                 A::Notes(notes::Notes::Open),
