@@ -75,8 +75,44 @@ impl Text {
         matches!(self.ext.as_str(), "md" | "markdown" | "mdx")
     }
 }
+// Multi-resolution ICOs can contain RGB as well as RGBA PNGs. The generic
+// ICO decoder accepts only RGBA PNGs. Prefer the largest valid PNG entry
+// and let the existing decoder handle legacy DIB icons.
+fn icon_png(bytes: &[u8]) -> Option<&[u8]> {
+    if !bytes.starts_with(b"\0\0\x01\0") {
+        return None;
+    }
+    let count = u16::from_le_bytes(bytes.get(4..6)?.try_into().ok()?) as usize;
+    let end = 6 + count * 16;
+    let size = |n: u8| if n == 0 { 256u32 } else { n as u32 };
+    bytes
+        .get(6..end)?
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .filter_map(|entry| {
+            let len = u32::from_le_bytes(entry[8..12].try_into().ok()?) as usize;
+            let begin = u32::from_le_bytes(entry[12..].try_into().ok()?) as usize;
+            if begin < end {
+                return None;
+            }
+            let data = bytes.get(begin..begin.checked_add(len)?)?;
+            let w = size(entry[0]);
+            let h = size(entry[1]);
+            if !data.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+                || data.get(16..20)? != w.to_be_bytes()
+                || data.get(20..24)? != h.to_be_bytes()
+            {
+                return None;
+            }
+            Some((w * h, data))
+        })
+        .max_by_key(|e| e.0)
+        .map(|p| p.1)
+}
 pub fn decode(bytes: &[u8], side: u32) -> Result<RgbaImage> {
     ensure!(bytes.len() <= IMAGE_BYTES, "Imagen de más de 12 MiB");
+    let bytes = icon_png(bytes).unwrap_or(bytes);
     let inspect = || ImageReader::new(Cursor::new(bytes)).with_guessed_format();
     let (w, h) = inspect()?
         .into_dimensions()
@@ -99,17 +135,23 @@ pub fn decode(bytes: &[u8], side: u32) -> Result<RgbaImage> {
     }
 }
 fn poppler(name: &str, args: &[&str], input: &[u8], cap: u64) -> Result<Vec<u8>> {
+    let mut cmd = Command::new(Path::new("/usr/bin").join(name));
+    cmd.args(args).arg("-").env("LC_ALL", "C");
+    convert(cmd, input, cap, "PDF (poppler-utils)")
+}
+fn svg(input: &[u8]) -> Result<RgbaImage> {
+    let mut cmd = Command::new(std::env::current_exe()?.with_file_name("llamp-svg"));
+    cmd.env_clear();
+    decode(&convert(cmd, input, IMAGE_BYTES as u64, "SVG")?, 1600)
+}
+fn convert(mut cmd: Command, input: &[u8], cap: u64, format: &str) -> Result<Vec<u8>> {
     use std::os::unix::process::CommandExt;
     // Anonymous files avoid blocking pipe writers, and paths never become options.
-    let mut pdf = tempfile::tempfile()?;
-    pdf.write_all(input)?;
-    pdf.rewind()?;
+    let mut data = tempfile::tempfile()?;
+    data.write_all(input)?;
+    data.rewind()?;
     let mut output = tempfile::tempfile()?;
-    let mut cmd = Command::new(Path::new("/usr/bin").join(name));
-    cmd.args(args)
-        .arg("-")
-        .env("LC_ALL", "C")
-        .stdin(Stdio::from(pdf))
+    cmd.stdin(Stdio::from(data))
         .stdout(Stdio::from(output.try_clone()?))
         .stderr(Stdio::null());
     // SAFETY: the post-fork callback calls only setrlimit and reads errno.
@@ -131,17 +173,19 @@ fn poppler(name: &str, args: &[&str], input: &[u8], cap: u64) -> Result<Vec<u8>>
             Ok(())
         });
     }
-    let mut child = cmd.spawn().context("El visor PDF requiere poppler-utils")?;
+    let mut child = cmd
+        .spawn()
+        .with_context(|| format!("No se ha encontrado el visor {format}"))?;
     let start = Instant::now();
     loop {
         if let Some(status) = child.try_wait()? {
-            ensure!(status.success(), "No se pudo leer el PDF");
+            ensure!(status.success(), "No se pudo leer el {format}");
             break;
         }
         if start.elapsed() > Duration::from_secs(12) {
             let _ = child.kill();
             let _ = child.wait();
-            bail!("El PDF superó el tiempo de lectura");
+            bail!("El {format} superó el tiempo de lectura");
         }
         std::thread::sleep(Duration::from_millis(15));
     }
@@ -159,11 +203,18 @@ pub fn open(source: &Source, page: u32) -> Result<Content> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match ext.as_str() {
-        "png" | "gif" | "webp" | "jpeg" | "jpg" | "bmp" => Ok(Content::Picture {
-            image: decode(&bytes, 2048)?.into(),
+        "svg" => Ok(Content::Picture {
+            image: svg(&bytes)?.into(),
             page: 1,
             pages: 0,
         }),
+        "png" | "gif" | "webp" | "jpeg" | "jpg" | "bmp" | "tiff" | "tif" | "ico" => {
+            Ok(Content::Picture {
+                image: decode(&bytes, 2048)?.into(),
+                page: 1,
+                pages: 0,
+            })
+        }
         "pdf" => {
             let info = poppler("pdfinfo", &[], &bytes, 256 * 1024)?;
             let pages = String::from_utf8_lossy(&info)
@@ -219,6 +270,19 @@ mod tests {
         assert!(text.offsets.len() < 630);
         assert_eq!(text.rows(39998).next(), Some("línea 39998"));
         assert_eq!(text.rows(40000).next(), None);
+    }
+    #[test]
+    fn rejects_bad_icon_offsets_and_dimensions() {
+        let mut bytes=b"\x00\x00\x01\x00\x01\x00\x10\x10\0\0\x01\0\x20\0\x18\0\0\0\x16\0\0\0\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x10".to_vec();
+        assert_eq!(icon_png(&bytes), Some(&bytes[22..]));
+        for i in 0..bytes.len() {
+            assert!(icon_png(&bytes[..i]).is_none());
+        }
+        bytes[6] = 0;
+        assert!(icon_png(&bytes).is_none());
+        bytes[6] = 16;
+        bytes[18..22].fill(255);
+        assert!(icon_png(&bytes).is_none());
     }
     #[test]
     fn rejects_binary_and_unrecognized_images() {

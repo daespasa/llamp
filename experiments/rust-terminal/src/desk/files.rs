@@ -70,7 +70,9 @@ fn file_icon(name: &str) -> Icon {
         .to_ascii_lowercase()
         .as_str()
     {
-        "png" | "jpg" | "jpeg" | "bmp" | "gif" | "webp" => ico!("image-x-generic"),
+        "png" | "jpg" | "jpeg" | "bmp" | "gif" | "webp" | "svg" | "tiff" | "tif" | "ico" => {
+            ico!("image-x-generic")
+        }
         "js" | "ts" | "py" | "rs" | "sql" | "php" | "html" | "json" | "ini" | "css" | "sh" => {
             ico!("code")
         }

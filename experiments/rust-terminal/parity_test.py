@@ -1028,7 +1028,11 @@ def file_graphics(d):
     root = d.home / "Atlas"
     colors = [(220, 56, 40), (30, 176, 77)]
     images = [Image.new("RGB", (500, 300), c) for c in colors]
-    for ext in ["png", "jpg", "gif", "webp", "bmp"]:
+    formats = ["png", "jpg", "gif", "webp", "bmp", "tiff", "ico"]
+    (root / "demo.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300"><rect width="500" height="300" fill="#dc3828"/></svg>'
+    )
+    for ext in formats:
         images[0].save(root / ("demo." + ext))
     images[0].save(root / "demo.pdf", save_all=True, append_images=images[1:])
     d.launch()
@@ -1038,7 +1042,7 @@ def file_graphics(d):
         p = shot.getpixel((shot.width // 2, shot.height // 2))
         return all(abs(a - b) < 10 for a, b in zip(p, c))
 
-    for ext in ["png", "jpg", "gif", "webp", "bmp", "pdf"]:
+    for ext in [*formats, "svg", "pdf"]:
         pick(d, "demo." + ext)
         d.wait(lambda: color_matches(colors[0]))
     d.screenshot("file-pdf")

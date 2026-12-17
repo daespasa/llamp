@@ -71,7 +71,7 @@ pub fn preview(root: &Path, parts: &[String]) -> Result<Vec<u8>, String> {
         .to_ascii_lowercase();
     let limit = match ext.as_str() {
         "pdf" => 32 * 1024 * 1024,
-        "png" | "jpg" | "jpeg" | "gif" | "webp" => 12 * 1024 * 1024,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "tif" | "tiff" | "bmp" | "ico" => 12 * 1024 * 1024,
         _ => 2 * 1024 * 1024,
     };
     let meta = path.metadata().map_err(|_| "Archivo no disponible")?;
