@@ -1,3 +1,4 @@
+mod codec;
 mod cpu;
 mod desk;
 mod history;
@@ -5,12 +6,6 @@ mod input;
 mod raster;
 mod selection;
 mod transfer;
-mod codec {
-    pub use lz4_flex::block::compress_prepend_size as pack;
-    pub fn unpack(page: &[u8]) -> Vec<u8> {
-        lz4_flex::block::decompress_size_prepended(page).expect("in-memory LZ4 page")
-    }
-}
 use history::Screen;
 #[cfg(feature = "gpui")]
 mod gpu;

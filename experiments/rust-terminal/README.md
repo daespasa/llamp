@@ -6,7 +6,7 @@ The standalone binaries are a performance experiment. The `cpu` and `gpui` modes
 
 ## Native desktop · Escritorio nativo
 
-Linux x86-64, 24-bit X11 or Xwayland. Build and run from this directory. The launcher leaves the installed app and its shortcuts alone.
+Linux x86-64, 24-bit X11 or Xwayland. Build and run from this directory. Install the Zstandard development package (`libzstd-dev` on Debian) before building. The launcher leaves the installed app and its shortcuts alone.
 
 ```sh
 cargo build --locked --release --no-default-features --target-dir target/cpu
@@ -77,7 +77,7 @@ Use `--stable /path/to/llamp` and `--native /path/to/termy-native` to override t
 
 ## Compact history experiment
 
-The current branch replaces the CPU renderer’s eager font parsing with on-demand glyph rasterization using ab_glyph. Both lab renderers share a scrollback implementation. Alacritty owns the live screen and 64–319 recent rows under normal scrolling. Older rows are packed as UTF-8 text in LZ4 pages of 256 rows in memory. The oldest partial page is skipped as the 30,000-row limit advances. Rendering only decompresses pages that intersect the viewport. After 350 ms of inactivity following compaction, a background worker drops spare Alacritty rows and, on Linux with glibc, requests that the allocator release unused pages.
+The current branch replaces the CPU renderer’s eager font parsing with on-demand glyph rasterization using ab_glyph. Both lab renderers share a scrollback implementation. Alacritty owns the live screen and 64–319 recent rows under normal scrolling. Older rows are packed as UTF-8 text in Zstandard pages of 256 rows in memory. The oldest partial page is skipped as the 30,000-row limit advances. Rendering only decompresses pages that intersect the viewport. After 350 ms of inactivity following compaction, a background worker drops spare Alacritty rows and, on Linux with glibc, requests that the allocator release unused pages.
 
 Use Shift+Home and Shift+End to jump to the beginning and end. Shift+Page Up and Shift+Page Down move within the history. The alternate screen does not expose archived rows. Archiving stores displayed text, including combining characters. Old rows keep their original line breaks. A second stream stores sparse cell styles and hyperlinks. The GTK desktop uses Zstandard for both streams. After a burst, the engine keeps 16 recent rows for reflow. The cpu and gpui views show plain text. The number of rows is capped, but memory varies with the content.
 

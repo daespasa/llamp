@@ -1,23 +1,14 @@
 //! GTK host bindings for the shared CPU terminal. No webview or per-tab renderer process.
+#[path = "../../src/codec.rs"]
+mod codec;
 #[allow(dead_code)]
 #[path = "../../src/history.rs"]
 mod history;
 mod quota;
-#[path = "../../src/selection.rs"]
-mod selection;
-mod codec {
-    pub fn pack(bytes: &[u8]) -> Vec<u8> {
-        zstd::bulk::compress(bytes, 1).expect("in-memory zstd page")
-    }
-    pub fn unpack(page: &[u8]) -> Vec<u8> {
-        let size = zstd::zstd_safe::get_frame_content_size(page)
-            .expect("internal frame")
-            .expect("known page size");
-        zstd::bulk::decompress(page, size as usize).expect("in-memory zstd page")
-    }
-}
 #[path = "../../src/raster.rs"]
 mod raster;
+#[path = "../../src/selection.rs"]
+mod selection;
 use alacritty_terminal::{
     event::{Event, EventListener},
     grid::{Dimensions, Scroll},

@@ -40,7 +40,12 @@ def sample(pid):
 
 
 def run(kind, args, home):
+    trial = kind
+    if kind == "reference":
+        kind = "desktop"
     command = [str(args.stable)] if kind == "gtk" else [str(args.lab), kind]
+    if trial == "reference":
+        command[0] = str(args.reference.resolve())
     if kind == "cpu" and args.cpu_binary:
         command[0] = str(args.cpu_binary.resolve())
     if kind == "gtk4":
@@ -76,7 +81,7 @@ def run(kind, args, home):
                          stdout=subprocess.DEVNULL)
     try:
         wait_for(p, lambda: (home / "start").exists())
-        result = dict(kind=kind, bash_ms=round((time.monotonic()-start)*1000))
+        result = dict(kind=trial, bash_ms=round((time.monotonic()-start)*1000))
         if args.startup:
             # Bash can signal before the window is mapped. Time an actual
             # keyboard round trip through the selected tab as well.
@@ -131,7 +136,7 @@ def run(kind, args, home):
         time.sleep(2)
         result["idle_cpu_ms_2s"] = round((sample(p.pid)[1]-cpu)*1000)
         if args.images:
-            ImageGrab.grab(xdisplay=env["DISPLAY"]).save(args.images / (kind+".png"))
+            ImageGrab.grab(xdisplay=env["DISPLAY"]).save(args.images / (trial+".png"))
         x("type", "--delay", "8", "filltest")
         x("key", "Return")
         wait_for(p, lambda: (home / "full").exists())
@@ -139,7 +144,7 @@ def run(kind, args, home):
         assert (home / "full").read_text().strip() == shells[-1]
         result["full_mib"] = sample(p.pid)[0]
         if args.images:
-            ImageGrab.grab(xdisplay=env["DISPLAY"]).save(args.images / (kind+"-full.png"))
+            ImageGrab.grab(xdisplay=env["DISPLAY"]).save(args.images / (trial+"-full.png"))
         if args.tabs == 5 and (kind in ("gpui", "cpu", "desktop") or (kind == "gtk" and args.fill_all)):
             next_tab = "ctrl+Page_Down" if kind == "gtk" else "ctrl+Tab"
             if args.fill_all:
@@ -169,7 +174,7 @@ def run(kind, args, home):
                 time.sleep(.15)
                 top = viewport()
                 if args.images:
-                    top.save(args.images / (kind+"-oldest.png"))
+                    top.save(args.images / (trial+"-oldest.png"))
                 x("key", "shift+Page_Down")
                 time.sleep(.15)
                 assert viewport().tobytes() != top.tobytes()
@@ -209,6 +214,7 @@ def run(kind, args, home):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cpu-binary", type=Path)
+    parser.add_argument("--reference", type=Path, help="another Rust desktop binary to compare")
     parser.add_argument("--lab", type=Path, default=ROOT/"target/release/llamp-lab")
     parser.add_argument("--stable", type=Path, default=Path.home()/".local/bin/llamp")
     parser.add_argument("--native", type=Path, default=Path.home()/".local/bin/termy-native")
@@ -219,14 +225,16 @@ def main():
     parser.add_argument("--logs", action="store_true")
     parser.add_argument("--fill-all", action="store_true")
     parser.add_argument("--rounds", type=int, default=3)
-    parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "desktop", "gtk", "gtk4"])
+    parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "desktop", "reference", "gtk", "gtk4"])
     args = parser.parse_args()
-    if args.startup and (set(args.kinds) - {"gtk", "desktop"} or args.fill_all or args.check_scroll):
+    if "reference" in args.kinds and not args.reference:
+        parser.error("reference requires --reference")
+    if args.startup and (set(args.kinds) - {"gtk", "desktop", "reference"} or args.fill_all or args.check_scroll):
         parser.error("--startup requires a desktop without output workloads")
     if args.fill_all and args.tabs != 5:
         parser.error("--fill-all requires five tabs")
     if args.check_scroll and (args.tabs != 5 or "gtk4" in args.kinds
-                              or not set(args.kinds).intersection({"cpu", "gpui", "desktop"})):
+                              or not set(args.kinds).intersection({"cpu", "gpui", "desktop", "reference"})):
         parser.error("--check-scroll requires five tabs in the Rust lab")
     if "gtk4" in args.kinds and args.tabs != 1:
         parser.error("The optional GTK4 shell only supports --tabs 1")

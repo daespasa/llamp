@@ -21,7 +21,7 @@ libc = "0.2"
 async-channel = "2"
 x11rb = "0.13"
 ab_glyph = "0.2"
-lz4_flex = {version = "0.13", default-features = false, features = ["std","safe-encode","safe-decode"]}
+zstd = { version = "0.13", default-features = false, features = ["pkg-config"] }
 
 [features]
 default = ["gpui"]
