@@ -689,17 +689,24 @@ impl Sheet {
                 )
             });
         }
+        let custom = matches!(self.page, Page::Project(_) | Page::EditDevice(_));
+        let glyph = projects::icon(self.field("icon"), self.icon);
+        let tint = projects::color(self.field("color"), MINT);
         p.begin(w, HEAD, SURFACE);
-        p.rect(0, 0, w, 1, 0, EDGE);
-        p.icon(20, 22, self.icon, MINT);
+        p.icon(
+            20,
+            22,
+            if custom { glyph } else { self.icon },
+            if custom { tint } else { MINT },
+        );
         p.text(49, 26, w - 108, &self.title, TEXT, 19.);
         p.text(49, 47, w - 74, &self.subtitle, MUTED, 14.);
         p.icon(w - 35, 21, ico!("window-close"), MUTED);
-        p.show(c, win, gc, x, y)?;
+        p.popup(c, win, gc, (x, y), (true, false))?;
         y += HEAD;
         if sample {
             self.prompt_sample(p, w);
-            p.show(c, win, gc, x, y)?;
+            p.popup(c, win, gc, (x, y), (false, false))?;
             y += SAMPLE;
         }
         if let Some(filter) = &self.search {
@@ -719,7 +726,7 @@ impl Sheet {
                 if filter.text.is_empty() { MUTED } else { TEXT },
                 16.,
             );
-            p.show(c, win, gc, x, y)?;
+            p.popup(c, win, gc, (x, y), (false, false))?;
             y += SEARCH;
         }
         for pos in self.offset..self.offset + visible {
@@ -730,7 +737,7 @@ impl Sheet {
                 let row = &mut self.rows[idx];
                 if expanded && let Control::Text(e) = &mut row.control {
                     e.draw_multiple(p, w, row_height, &row.label, pos == self.selected);
-                    p.show(c, win, gc, x, y)?;
+                    p.popup(c, win, gc, (x, y), (false, false))?;
                     y += row_height;
                     continue;
                 }
@@ -817,14 +824,36 @@ impl Sheet {
                                 );
                             }
                             Control::Choice(items, index) => {
-                                p.text(
-                                    start + 8,
-                                    27,
-                                    right - start - 30,
-                                    items.get(*index).map_or("—", |(_, v)| v),
-                                    TEXT,
-                                    15.7,
-                                );
+                                let (key, label) = items
+                                    .get(*index)
+                                    .map_or(("", "—"), |(k, v)| (k.as_str(), v.as_str()));
+                                let mut left = start + 8;
+                                match row.key {
+                                    "icon" => {
+                                        p.icon(left, 14, glyph, tint);
+                                        left += 24;
+                                    }
+                                    "color" | "accent" => {
+                                        let color = if row.key == "accent" {
+                                            Workspace::cursor_color(key)
+                                        } else {
+                                            projects::color(key, MUTED)
+                                        };
+                                        p.rect(left + 2, 16, 12, 12, 6, color);
+                                        left += 24;
+                                    }
+                                    "account" => {
+                                        p.icon(
+                                            left,
+                                            14,
+                                            ico!("codex"),
+                                            Workspace::profile_color(key, *index),
+                                        );
+                                        left += 24;
+                                    }
+                                    _ => (),
+                                }
+                                p.text(left, 27, right - left - 22, label, TEXT, 15.7);
                                 p.icon(w - 40, 14, ico!("go-down"), MUTED);
                             }
                             Control::Text(e) => {
@@ -868,12 +897,12 @@ impl Sheet {
                     p.rect(w - 5, a as i32, 3, (b - a) as i32, 1, 0x636773);
                 }
             }
-            p.show(c, win, gc, x, y)?;
+            p.popup(c, win, gc, (x, y), (false, false))?;
             y += ROW;
         }
         if self.frame.expanded.is_none() && extra > 0 {
             p.begin(w, extra, SURFACE);
-            p.show(c, win, gc, x, y)?;
+            p.popup(c, win, gc, (x, y), (false, false))?;
             y += extra;
         }
         p.begin(w, FOOT, SURFACE);
@@ -895,7 +924,7 @@ impl Sheet {
             p.rect(w - 160, 14, 144, 33, 7, MINT);
             p.text(w - 145, 36, 123, self.ok, 0x0e2420, 16.);
         }
-        p.show(c, win, gc, x, y)
+        p.popup(c, win, gc, (x, y), (false, true))
     }
 }
 #[cfg(test)]

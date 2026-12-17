@@ -164,11 +164,10 @@ impl Desk {
             self.hint.y + 16
         };
         self.paint.begin(width, height, POP);
-        self.paint.rect(0, 0, width, 1, 0, RULE);
         self.paint.text(13, 23, width - 26, title, TEXT, 15.8);
         if !subtitle.is_empty() {
             self.paint.text(13, 43, width - 26, subtitle, MUTED, 14.4);
         }
-        self.paint.show(c, win, gc, x, y.max(0))
+        self.paint.popup(c, win, gc, (x, y.max(0)), (true, true))
     }
 }

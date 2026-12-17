@@ -970,7 +970,16 @@ impl Desk {
                             .rect(MENU - 4, from as i32, 2, (to - from) as i32, 1, 0x73767f);
                     }
                 }
-                self.paint.show(c, win, gc, menu.x, menu.y + y as i32)?;
+                self.paint.popup(
+                    c,
+                    win,
+                    gc,
+                    (menu.x, menu.y + y as i32),
+                    (
+                        i == menu.top,
+                        i + 1 == (menu.top + menu.visible).min(menu.items.len()),
+                    ),
+                )?;
             }
         } else if matches!(self.edit, Some(Edit::Find)) {
             self.search_bar(c, win, gc)?;

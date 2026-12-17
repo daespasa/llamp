@@ -2,7 +2,7 @@ use ab_glyph::{Font, FontRef, ScaleFont};
 use anyhow::Result;
 use x11rb::{
     connection::Connection,
-    protocol::xproto::{ConnectionExt, ImageFormat},
+    protocol::xproto::{ChangeGCAux, ClipOrdering, ConnectionExt, ImageFormat, Rectangle},
 };
 
 pub type Icon = &'static [u8; 256];
@@ -15,6 +15,16 @@ pub const HOVER: u32 = 0x202126;
 pub const MINT: u32 = 0x79dfbf;
 pub const ALERT: u32 = 0xff9088;
 pub const POP: u32 = 0x202126;
+
+// Pixel coverage of the edge, evaluated once per scanline.
+fn round_inset(radius: i32, distance: i32) -> f32 {
+    if distance >= radius {
+        return 0.;
+    }
+    let r = radius as f32;
+    let dy = r - distance as f32 - 0.5;
+    r - (r * r - dy * dy).sqrt()
+}
 
 pub struct Paint {
     font: FontRef<'static>,
@@ -83,16 +93,104 @@ impl Paint {
             *dst = ((*dst as u16 * (255 - alpha) as u16 + src as u16 * alpha as u16) / 255) as u8;
         }
     }
-    pub fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, color: u32) {
-        for j in 0..h {
-            let d = (r - j.min(h - j - 1)).max(0);
-            let inset = if d > 0 {
-                r - ((r * r - d * d) as f32).sqrt().round() as i32
-            } else {
-                0
+    /// Clip rounded corners on the server. A dialog is sent in short bands,
+    /// so opening it never allocates a screen-sized background or blur buffer.
+    pub fn popup(
+        &mut self,
+        c: &impl Connection,
+        win: u32,
+        gc: u32,
+        (x, y): (i32, i32),
+        (top, bottom): (bool, bool),
+    ) -> Result<()> {
+        const R: usize = 12;
+        const OUTLINE: u32 = 0x3c3f47;
+        let (w, h) = (self.width, self.height);
+        let mut clip = [Rectangle::default(); 2 * R + 1];
+        let mut count = 0;
+        let radius = (R as i32).min(w / 2).min((h - 1) / 2);
+        let first = if top { radius } else { 0 };
+        let last = if bottom { radius } else { 0 };
+        let mut add = |inset: i32, row: i32, height: i32| {
+            clip[count] = Rectangle {
+                x: inset as _,
+                y: row as _,
+                width: (w - 2 * inset) as _,
+                height: height as _,
             };
-            for i in inset..w - inset {
-                self.pixel(x + i, y + j, color, 255);
+            count += 1;
+        };
+        let mut curve = |d: i32| {
+            let inset = round_inset(radius, d).round() as i32;
+            let thickness = if d == 0 {
+                w - 2 * inset
+            } else {
+                (round_inset(radius, d - 1).round() as i32 - inset).max(1)
+            };
+            for row in [
+                if top { d } else { -1 },
+                if bottom { h - 1 - d } else { -1 },
+            ] {
+                if row < 0 {
+                    continue;
+                }
+                self.rect(inset, row, thickness, 1, 0, OUTLINE);
+                if d != 0 {
+                    self.rect(w - inset - thickness, row, thickness, 1, 0, OUTLINE)
+                }
+            }
+            inset
+        };
+        for d in 0..first {
+            add(curve(d), d, 1)
+        }
+        add(0, first, h - first - last);
+        for d in (0..last).rev() {
+            let inset = if top {
+                round_inset(radius, d).round() as i32
+            } else {
+                curve(d)
+            };
+            add(inset, h - 1 - d, 1)
+        }
+        self.rect(0, first, 1, h - first - last, 0, OUTLINE);
+        self.rect(w - 1, first, 1, h - first - last, 0, OUTLINE);
+        if count > 1 {
+            c.set_clip_rectangles(ClipOrdering::YX_BANDED, gc, x as _, y as _, &clip[..count])?;
+        }
+        let result = self.show(c, win, gc, x, y);
+        if count > 1 {
+            c.change_gc(gc, &ChangeGCAux::new().clip_mask(0u32))?;
+        }
+        result
+    }
+    pub fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, color: u32) {
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        let r = r.clamp(0, w.min(h) / 2);
+        let start = y.max(0);
+        let end = y.saturating_add(h).min(self.height);
+        for row in start..end {
+            let dist = (row - y).min(h - 1 - (row - y));
+            let exact = round_inset(r, dist);
+            let inset = exact.ceil() as i32;
+            let a = x.saturating_add(inset);
+            let b = x.saturating_add(w - inset);
+            if exact.fract() != 0.0 {
+                let alpha = ((inset as f32 - exact) * 255.).round() as u8;
+                self.pixel(a - 1, row, color, alpha);
+                self.pixel(b, row, color, alpha);
+            }
+            let left = a.max(0);
+            let right = b.min(self.width);
+            if right <= left {
+                continue;
+            }
+            let base = row as usize * self.width as usize;
+            let span = &mut self.buf[(base + left as usize) * 4..(base + right as usize) * 4];
+            for px in span.as_chunks_mut::<4>().0 {
+                *px = color.to_le_bytes()
             }
         }
     }
@@ -161,5 +259,29 @@ impl Paint {
             }
             left += step;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn clipped_and_rounded_spans_are_symmetric() {
+        let mut p = Paint::new().unwrap();
+        p.begin(23, 18, 0);
+        p.rect(0, 0, 23, 18, 8, 0xffffff);
+        let px = |x: usize, y: usize| p.buf[(y * 23 + x) * 4];
+        assert_eq!(px(0, 0), 0);
+        assert!(px(5, 0) > 0 && px(5, 0) < 255);
+        assert_eq!(px(10, 9), 255);
+        for y in 0..18 {
+            for x in 0..23 {
+                assert_eq!(px(x, y), px(22 - x, 17 - y));
+            }
+        }
+        p.begin(10, 7, 0);
+        p.rect(-10, -10, 14, 13, 0, 0xabcdef);
+        p.rect(50, 0, 40, 22, 4, 0xffffff);
+        assert_eq!(p.buf.chunks(4).filter(|c| c[0] > 0).count(), 12);
     }
 }

@@ -2683,6 +2683,51 @@ def reader_pending(d):
             d.key("Escape")
 
 
+def refined_menus(d):
+    d.projects[0].update(icon="utilities-terminal", color="blue")
+    d.launch()
+    active = d.probe()
+    before = d.screenshot()
+    d.click(60, 177, 3)
+    d.key("Return")
+    sheet = d.screenshot("project-appearance")
+    # The outline is clipped against the real terminal behind the sheet.
+    # Editing colour immediately updates the icon, without saving changes.
+    x0 = (sheet.width - 588) // 2
+    top = next(
+        y
+        for y in range(60, 400)
+        if sheet.getpixel((x0 + 160, y)) != before.getpixel((x0 + 160, y))
+    )
+    assert sheet.getpixel((x0, top)) == before.getpixel((x0, top))
+    assert sheet.getpixel((x0, top + 40)) != sheet.getpixel((x0 + 5, top + 40))
+    header = (x0 + 17, top + 18, x0 + 40, top + 42)
+    thumb = (x0 + 250, top + 62 + 4 * 44 + 9, x0 + 275, top + 62 + 4 * 44 + 36)
+
+    def contains(pic, region, color):
+        return any(
+            all(abs(a - b) < 10 for a, b in zip(px, color))
+            for px in pic.crop(region).getdata()
+        )
+
+    assert all(contains(sheet, region, (134, 186, 255)) for region in [header, thumb])
+    d.key(*(["Tab"] * 5), "Right")
+    updated = d.screenshot("project-live-color")
+    assert all(contains(updated, region, (105, 222, 187)) for region in [header, thumb])
+    d.key("Escape")
+    assert d.probe() == active
+    assert not d.settings.exists()
+    d.click(91, 22)
+    d.screenshot("framed-menu")
+    d.key("Escape")
+    # New paint must be able to cover former menu bounds, even after resize.
+    x("windowsize", "--sync", d.win, 930, 492)
+    time.sleep(0.25)
+    d.key("ctrl+comma", "Escape")
+    assert d.probe()[0] == active[0]
+    assert d.screenshot().getpixel((460, 245)) == before.getpixel((460, 245))
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2735,6 +2780,7 @@ SCENARIOS = [
     welcome_import,
     reader_selection,
     reader_pending,
+    refined_menus,
 ]
 if __name__ == "__main__":
     if (

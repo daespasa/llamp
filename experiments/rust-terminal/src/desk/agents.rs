@@ -5,7 +5,10 @@ use std::path::Path;
 use workspace::Agent;
 impl Workspace {
     pub fn account_color(&self, index: usize) -> u32 {
-        match self.profiles[index].name.as_str() {
+        Self::profile_color(&self.profiles[index].name, index)
+    }
+    pub fn profile_color(name: &str, index: usize) -> u32 {
+        match name {
             "codex-work" => MINT,
             "codex-personal" => 0xb89afc,
             "codex" => 0x8dbdff,
