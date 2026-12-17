@@ -11,7 +11,7 @@ time = { version = "0.3", features = ["parsing"] }
 walkdir = "2"
 serde_json = "1"
 nucleo-matcher = "0.3.1"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.32", features = ["modern_sqlite"] }
 
 [profile.release]
 opt-level = "s"
@@ -21,6 +21,8 @@ panic = "abort"
 codegen-units = 1
 
 [features]
+default = ["bundled-sqlite"]
+bundled-sqlite = ["rusqlite/bundled"]
 native = ["dep:vte4", "dep:gtk"]
 
 [dependencies.vte4]

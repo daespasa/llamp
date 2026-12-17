@@ -6,7 +6,7 @@ The standalone binaries are a performance experiment. The `cpu` and `gpui` modes
 
 ## Native desktop · Escritorio nativo
 
-Linux x86-64, 24-bit X11 or Xwayland. Build and run from this directory. Install the Zstandard development package (`libzstd-dev` on Debian) before building. The launcher leaves the installed app and its shortcuts alone.
+Linux x86-64, 24-bit X11 or Xwayland. Build and run from this directory. Install the Zstandard and SQLite development packages (`libzstd-dev libsqlite3-dev` on Debian) before building. The launcher leaves the installed app and its shortcuts alone.
 
 ```sh
 cargo build --locked --release --no-default-features --target-dir target/cpu

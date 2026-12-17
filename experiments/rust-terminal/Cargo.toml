@@ -6,7 +6,7 @@ version = "0.1.0"
 publish = false
 
 [dependencies]
-termy-quota = { path = "../../linux" }
+termy-quota = { path = "../../linux", default-features = false }
 rusqlite = { version = "0.32", features = ["backup"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
