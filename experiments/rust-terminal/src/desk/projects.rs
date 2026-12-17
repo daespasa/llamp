@@ -113,8 +113,9 @@ impl Desk {
             .map(|i| self.workspace.projects[i].clone())
             .unwrap_or_default();
         let mut rows = Vec::new();
-        if idx.is_none() {
-            rows.push(Field::text("path", "Carpeta", ""));
+        let missing = idx.is_some() && (!draft.path.is_absolute() || !draft.path.is_dir());
+        if idx.is_none() || missing {
+            rows.push(Field::text("path", "Carpeta", draft.path.to_string_lossy()));
             rows.push(Field::action(
                 "Elegir carpeta…",
                 ico!("folder"),
@@ -136,7 +137,9 @@ impl Desk {
             } else {
                 "Añadir proyecto"
             },
-            if idx.is_some() {
+            if missing {
+                "Carpeta no disponible. Elige su nueva ubicación.".into()
+            } else if idx.is_some() {
                 draft.path.display().to_string()
             } else {
                 "Usa una ruta local. El nombre y el grupo son opcionales.".into()
@@ -338,16 +341,27 @@ impl Desk {
     fn save_project(&mut self, idx: Option<usize>, lab: &mut Lab) -> Result<()> {
         let sheet = self.sheets.last().unwrap();
         let mut draft = self.projects.draft.as_ref().unwrap().clone();
-        if idx.is_none() {
+        if sheet.rows.iter().any(|row| row.key == "path")
+            && (idx.is_none() || Path::new(sheet.field("path")) != draft.path)
+        {
+            if let Some(i) = idx {
+                anyhow::ensure!(
+                    !lab.tabs.iter().any(|tab| tab.project == i),
+                    "Cierra las sesiones del proyecto antes de cambiar la ruta"
+                );
+                draft.checkout = None;
+            }
             let path = expand(sheet.field("path").trim());
             anyhow::ensure!(path.is_absolute() && path.is_dir(), "Carpeta no disponible");
             draft.path = path.canonicalize()?;
             anyhow::ensure!(
-                !self.workspace.projects.iter().any(|p| p
-                    .path
-                    .canonicalize()
-                    .unwrap_or_else(|_| p.path.clone())
-                    == draft.path),
+                !self
+                    .workspace
+                    .projects
+                    .iter()
+                    .enumerate()
+                    .any(|(i, p)| Some(i) != idx
+                        && p.path.canonicalize().unwrap_or_else(|_| p.path.clone()) == draft.path),
                 "El proyecto ya existe"
             );
         }
@@ -379,7 +393,7 @@ impl Desk {
         draft.icon = sheet.field("icon").into();
         draft.color = sheet.field("color").into();
         if let Some(i) = idx {
-            self.workspace.projects[i] = draft;
+            self.workspace.replace_project(i, draft);
         } else {
             self.workspace.projects.push(draft);
         }

@@ -309,23 +309,20 @@ impl Desk {
         lab.cursor = desk.workspace.cursor();
         desk.message = desk.workspace.warning.clone().unwrap_or_default();
         desk.resize(lab, 1300, 800);
-        let selected = desk.workspace.selected;
-        if !desk.workspace.projects[selected].path.is_dir() {
-            desk.message = "Directorio no disponible".into();
-            desk.workspace.projects.push(Project {
-                name: "Local".into(),
-                group: "Local".into(),
-                path: std::env::current_dir()?,
-                ..Default::default()
-            });
-            desk.workspace.selected = desk.workspace.projects.len() - 1;
+        if desk
+            .workspace
+            .select_available(&termy_quota::profiles::home())
+            && desk.message.is_empty()
+        {
+            desk.message = "Carpeta no disponible. Revisa la ruta en Editar proyecto.".into();
         }
         desk.launch(lab, desk.workspace.selected, None)?;
         if desk.workspace.restore {
             for (i, p) in desk.workspace.projects.iter().enumerate() {
                 if i != desk.workspace.selected
-                    && p.path.is_dir()
                     && desk.workspace.open_projects.contains(&p.path)
+                    && p.path.is_absolute()
+                    && p.path.is_dir()
                     && let Err(e) = desk.launch(lab, i, None)
                 {
                     desk.message = e.to_string();

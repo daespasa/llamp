@@ -2795,6 +2795,48 @@ print('\\x1b[0m\\nLLAMP_BACKGROUND_FINAL_82',flush=True)
     assert d.probe() == active
 
 
+def missing_project(d):
+    # A missing mount must not turn the launcher's cwd into a saved repository.
+    old, valid, other = (p["path"] for p in d.projects)
+    new = d.home / "Reubicado"
+    Path(old).rename(new)
+    d.projects[0].update(agents=[dict(name="Plan", prompt="local only")], custom="kept")
+    d.config.update(
+        restore=True,
+        open_projects=[old, other],
+        devices=[dict(target="host.test", name="Demo", projects=[old, valid])],
+    )
+    d.launch()
+    d.screenshot("no-mount")
+    active = d.probe()
+    assert active[2] == "Notas", active
+    d.click(64, 177, 3)
+    d.key("Return")
+    d.screenshot("relink")
+    d.key("ctrl+a")
+    d.type(valid)
+    d.key("ctrl+s")
+    d.screenshot("relink-duplicate")
+    d.key("ctrl+a")
+    d.type(str(new))
+    d.key("ctrl+s")
+    d.saved(lambda w: w["projects"][0]["path"] == str(new))
+    w = native(d)
+    assert len(w["projects"]) == 3 and w["projects"][0]["agents"][0]["name"] == "Plan"
+    assert w["projects"][0]["custom"] == "kept" and w["devices"][0]["projects"] == [
+        str(new),
+        valid,
+    ]
+    assert d.probe() == active
+    d.click(64, 177)
+    assert d.probe()[2] == "Reubicado"
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=5) == 0
+    d.launch(existing=True)
+    assert d.probe()[2] == "Reubicado"
+    assert d.workspace.read_bytes() == d.original
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2849,6 +2891,7 @@ SCENARIOS = [
     reader_pending,
     refined_menus,
     hidden_output,
+    missing_project,
 ]
 if __name__ == "__main__":
     if (

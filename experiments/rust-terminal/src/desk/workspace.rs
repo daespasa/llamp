@@ -366,6 +366,57 @@ impl Workspace {
         w.favorites.retain(|i| *i < w.projects.len());
         w
     }
+    /// Avoid persisting the launcher's arbitrary working directory when a
+    /// drive is disconnected or the last repository has moved.
+    pub(super) fn select_available(&mut self, home: &Path) -> bool {
+        let usable = |p: &Project| p.path.is_absolute() && p.path.is_dir();
+        if self.projects.get(self.selected).is_some_and(usable) {
+            return false;
+        }
+        let existing = self
+            .projects
+            .iter()
+            .position(|p| self.restore && self.open_projects.contains(&p.path) && usable(p))
+            .or_else(|| {
+                self.projects
+                    .iter()
+                    .position(|p| p.path == home && usable(p))
+            })
+            .or_else(|| self.projects.iter().position(usable));
+        self.selected = existing.unwrap_or_else(|| {
+            self.projects.push(Project {
+                name: "Inicio".into(),
+                group: "Local".into(),
+                path: home.into(),
+                ..Project::default()
+            });
+            self.projects.len() - 1
+        });
+        true
+    }
+    /// Preserve pinned devices and restore references when a missing
+    /// folder is located again. History stays private to its original path.
+    pub(super) fn replace_project(&mut self, index: usize, project: Project) {
+        let previous = std::mem::replace(&mut self.projects[index], project);
+        let path = &self.projects[index].path;
+        if previous.path == *path || self.projects.iter().any(|p| p.path == previous.path) {
+            return;
+        }
+        for item in &mut self.open_projects {
+            if *item == previous.path {
+                item.clone_from(path);
+            }
+        }
+        for device in &mut self.devices {
+            if let Some(paths) = device.get_mut("projects").and_then(Value::as_array_mut) {
+                for item in paths.iter_mut() {
+                    if item.as_str().is_some_and(|s| Path::new(s) == previous.path) {
+                        *item = json!(path);
+                    }
+                }
+            }
+        }
+    }
     /// Only remove entries from the workspace. Project files and the path-keyed
     /// command database are independent of this list.
     pub(super) fn forget_project(&mut self, idx: usize) -> Result<()> {
@@ -526,5 +577,31 @@ mod tests {
         assert_eq!(w.favorites, [1]);
         assert_eq!(w.devices[0]["target"], "lab");
         assert_eq!(w.projects[1].agents[0].prompt, "check");
+    }
+    #[test]
+    fn unavailable_selection_restores_an_existing_project_or_home_once() {
+        let home = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let missing = home.path().join("moved");
+        let mut w = Workspace {
+            projects: vec![
+                Project::from_path(missing.clone()),
+                Project::from_path(other.path().into()),
+            ],
+            restore: true,
+            open_projects: vec![missing.clone(), other.path().into()],
+            devices: vec![json!({"projects":[missing]})],
+            ..Workspace::default()
+        };
+        assert!(w.select_available(home.path()));
+        assert_eq!((w.selected, w.projects.len()), (1, 2));
+        drop(other);
+        assert!(w.select_available(home.path()));
+        assert_eq!((w.selected, w.projects.len()), (2, 3));
+        assert!(!w.select_available(home.path()));
+        let new = home.path().join("repo");
+        w.replace_project(0, Project::from_path(new.clone()));
+        assert_eq!(w.open_projects[0], new);
+        assert_eq!(w.devices[0]["projects"], json!([new]));
     }
 }
