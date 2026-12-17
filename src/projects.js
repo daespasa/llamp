@@ -48,6 +48,14 @@ export function projectButton(p, choose, edit) {
   return b;
 }
 
+export function effortControl(parent, agent) {
+  return control(parent, "Razonamiento", "select", agent?.effort || "medium", [
+    ["low", "Bajo"],
+    ["medium", "Medio"],
+    ["high", "Alto"],
+    ["xhigh", "Máximo"],
+  ]);
+}
 export function projectOptions(parent, p) {
   const subtitle = control(parent, "Descripción opcional", "input", p.subtitle);
   const appearance = appearanceOptions(parent, p);
@@ -60,6 +68,7 @@ export function projectOptions(parent, p) {
     name.oninput = () => (title.textContent = name.value || "Nuevo agente");
     control(row, "Modelo opcional", "input", a.model);
     control(row, "Instrucciones del proyecto", "textarea", a.instruction);
+    effortControl(row, a);
     row.append(btn("Eliminar agente", "user-trash", () => row.remove()));
     list.append(row);
     if (!a.name) {
@@ -88,6 +97,7 @@ export function projectOptions(parent, p) {
         name: name.value.trim(),
         model: model.value.trim(),
         instruction: instruction.value,
+        effort: row.querySelector("select").value,
       });
     }
     return { agents, subtitle: subtitle.value.trim(), ...appearance() };

@@ -152,7 +152,17 @@ export function connections(app) {
     const lines = notes.map((n) => [
       n,
       "accessories-text-editor",
-      () => query("obsidian", { path: folder + "/" + n }),
+      () => {
+        modal(n);
+        dlg.append(
+          item("Leer en Llamp", "document-open", () =>
+            app.previewNote(folder, n),
+          ),
+          item("Abrir en Obsidian", "accessories-text-editor", () =>
+            query("obsidian", { path: folder + "/" + n }),
+          ),
+        );
+      },
     ]);
     palette("Obsidian", (q) => [
       [

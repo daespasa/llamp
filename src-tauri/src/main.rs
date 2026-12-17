@@ -149,6 +149,12 @@ fn launch(kind: &str, args: &Value, base: &Path) -> Result<CommandBuilder, Strin
                 if !get("model").is_empty() {
                     c.args(["--model", get("model")]);
                 }
+                if matches!(get("effort"), "low" | "medium" | "high" | "xhigh") {
+                    c.args([
+                        "-c",
+                        &format!("model_reasoning_effort={}", json!(get("effort"))),
+                    ]);
+                }
                 if !get("instruction").is_empty() {
                     c.args([
                         "-c",
@@ -318,6 +324,24 @@ async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
                     return search.scan(id, &params["existing"]);
                 }
                 return Ok(search.status(id, op == "cancel_search"));
+            }
+            "worktrees" => {
+                let git = program("git").ok_or("Git no disponible")?;
+                let root = Path::new(params["path"].as_str().ok_or("Proyecto no válido")?);
+                let out = std::process::Command::new(git)
+                    .current_dir(root)
+                    .args(["worktree", "list", "--porcelain", "-z"])
+                    .output()
+                    .map_err(|_| "No se pudo ejecutar Git")?;
+                if !out.status.success() {
+                    return Err("No se encontraron worktrees".into());
+                }
+                let text = String::from_utf8_lossy(&out.stdout);
+                return Ok(json!(text
+                    .split('\0')
+                    .filter_map(|line| line.strip_prefix("worktree "))
+                    .filter(|dir| Path::new(dir).is_dir())
+                    .collect::<Vec<_>>()));
             }
             "notes" => {
                 let root = PathBuf::from(params["folder"].as_str().unwrap_or(""));

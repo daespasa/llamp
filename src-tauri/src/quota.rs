@@ -68,7 +68,7 @@ fn latest(mut input: impl Read + Seek) -> io::Result<Option<Value>> {
     Ok(if start == 0 { event(&reversed) } else { None })
 }
 
-fn read(path: &Path) -> Option<Value> {
+pub fn read(path: &Path) -> Option<Value> {
     if path.extension()? != "jsonl" || !path.symlink_metadata().ok()?.is_file() {
         return None;
     }

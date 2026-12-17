@@ -1,0 +1,28 @@
+# Solo afecta a las consolas interactivas de Termy.
+if [[ -f ~/.bashrc ]]; then source ~/.bashrc; fi
+# Las sesiones abiertas antes del cambio de nombre siguen usando estas variables.
+TERMY_MARK=${TERMY_MARK:-${TERMIA_MARK:-}}
+TERMY_KEEP_PROMPT=${TERMY_KEEP_PROMPT:-${TERMIA_KEEP_PROMPT:-}}
+if [[ -z ${TERMY_KEEP_PROMPT:-} ]]; then
+    PS1='\[\e[38;2;133;215;193m\]\W\[\e[0m\] \[\e[38;2;146;165;188m\]❯\[\e[0m\] '
+fi
+
+# Fronteras de órdenes para VTE. El título nunca contiene argumentos ni salidas.
+if [[ -n ${TERMY_MARK:-} && -z ${TERMY_KEEP_PROMPT:-} && $BASH_VERSINFO -ge 5 ]]; then
+    __termy_seq=0
+    __termy_start=0
+    __termy_empty=''
+    __termy_prompt() {
+        local rc=$? now=${EPOCHREALTIME/[^0-9]/} elapsed=0
+        if (( __termy_start )); then
+            elapsed=$(( (now - __termy_start) / 1000 ))
+            __termy_start=0
+            ((__termy_seq+=1))
+        fi
+        printf '\033]2;%s:%d:%d:%d\007' "$TERMY_MARK" "$__termy_seq" "$rc" "$elapsed"
+        return "$rc"
+    }
+    # La expansión de longitud cero registra el inicio en el propio Bash, sin fork.
+    PS0=$'\e]2;termy-running\a''${__termy_empty:0:$((__termy_start=${EPOCHREALTIME/[^0-9]/},0))}'"${PS0:-}"
+    PROMPT_COMMAND=(__termy_prompt "${PROMPT_COMMAND[@]}")
+fi

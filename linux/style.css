@@ -1,0 +1,151 @@
+/* Superficies neutras. La consola conserva su paleta ANSI independiente. */
+@define-color ink #f1f2f4;
+@define-color muted #a3a6af;
+@define-color panel #101114;
+@define-color line rgba(255,255,255,.085);
+@define-color sheen rgba(255,255,255,.16);
+@define-color highlight rgba(255,255,255,.078);
+@define-color glass rgba(40,41,46,.971);
+@define-color accent #82dbb5;
+* {font-family:"Inter","Ubuntu Sans",sans-serif;font-size:13px;color:@ink;text-shadow:none;-gtk-icon-shadow:none;}
+window {background:#050506;}
+decoration {border-radius:16px;}
+button, entry, combobox button {
+  background-image:none; background-color:transparent; color:@ink; border:none;
+  border-radius:9px; padding:6px 9px; min-height:20px; box-shadow:none;
+  outline:none; transition:background-color 145ms ease-out,box-shadow 145ms ease-out;
+}
+button:hover,button:checked {background-color:@highlight;}
+button:active {background-color:rgba(255,255,255,.145);}
+button:focus {box-shadow:inset 0 0 0 1px @sheen;}
+button:disabled,menuitem:disabled {opacity:.46;}
+image {color:#b4b7c0;transition:color 135ms ease-out,-gtk-icon-transform 160ms ease-out;}
+button:hover image,menuitem:hover image {color:white;}
+button:active image {-gtk-icon-transform:scale(.88);}
+entry,combobox button {background-color:rgba(0,0,0,.29);box-shadow:inset 0 0 0 1px @line;padding:7px 10px;}
+entry:focus {box-shadow:inset 0 0 0 1px rgba(183,207,233,.5),0 0 0 2px rgba(179,210,255,.06);}
+entry selection,textview selection {background:#37565a;}
+entry image {color:#9ba0ab;}
+entry image.left {margin-right:5px;}
+/* Franja de ventana. Herramientas a la izquierda y controles de ventana a la derecha. */
+.title-strip {background:@panel;min-height:44px;border-bottom:1px solid @line;border-radius:15px 15px 0 0;}
+.navigation {padding-left:9px;}
+.navigation > .flat {margin:7px 5px 7px 0;}
+.window-controls {margin:6px 7px 6px 8px;}
+button.caption {min-width:36px;min-height:30px;padding:0;border-radius:7px;}
+button.caption:hover {background-color:rgba(255,255,255,.09);}
+button.caption.close:hover {background-color:#a63840;}
+button.caption:active {background-color:rgba(255,255,255,.15);}
+window.maximized .title-strip {border-radius:0;}
+.flat {min-width:17px;min-height:18px;padding:4px 7px;border-radius:14px;}
+.rail,.shortcuts {
+  background:rgba(255,255,255,.052);border:1px solid @line;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.068),0 2px 6px rgba(0,0,0,.16);
+  border-radius:24px;
+}
+.rail {margin:5px 9px 5px 6px;padding:1px 2px;}
+.tabs,.title-strip viewport,.title-strip scrolledwindow {background:transparent;}
+.tab {margin:5px 2px;border-radius:10px;}
+.tab.active,.session.current,.item.current {
+  background-color:rgba(255,255,255,.092);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075),inset 0 1px rgba(255,255,255,.07);
+}
+.tab-button {padding:2px 9px;}
+.tab-name {color:#aaacb6;font-size:12.5px;font-weight:500;letter-spacing:-.14px;}
+.active .tab-name,.active image {color:#f9f9fb;}
+.tab-close {min-height:16px;padding:1px 3px;margin:6px 5px 6px 0;border-radius:12px;}
+.tab-close image {color:#bbbcc3;-gtk-icon-transform:scale(.76);}
+/* Barra lateral */
+.sidebar {background:@panel;border-right:1px solid @line;}
+.sidebar entry {padding:6px 10px; font-size:12.5px;}
+.raised,.new-session {background-color:rgba(255,255,255,.068);box-shadow:inset 0 0 0 1px @line,inset 0 1px rgba(255,255,255,.08);}
+.new-session {padding:7px 10px;}
+.new-session label {font-size:13px;font-weight:600;letter-spacing:-.13px;}
+.new-session image {color:#f5f6f7;}
+.new-session .mini {color:#bbbfc8;font-size:11px;font-weight:400;}
+.raised:hover,.new-session:hover {background-color:rgba(255,255,255,.118);box-shadow:inset 0 1px @sheen;}
+.filters {background:#090a0d;border-radius:11px;padding:2px;}
+.filters .small {padding:3px 1px;min-height:19px;border-radius:9px;}
+.filters label {color:@muted;font-size:11.5px;}
+.filters .selected label {color:#fff;font-weight:600;}
+.filters .selected:hover {background:transparent;}
+.lens {border-radius:9px;background:rgba(218,228,255,.128);box-shadow:inset 0 1px rgba(255,255,255,.16),inset 0 0 0 1px @line;}
+.section,.menu-label {font-size:11.5px;font-weight:600;color:@muted;margin:13px 8px 4px;}
+.session {padding:8px 9px;border-radius:11px;}
+.session label {font-size:13px;font-weight:500;letter-spacing:-.13px;}
+.session .mini {font-size:11.5px;font-weight:400;color:@muted;letter-spacing:0;}
+.session .accent,.accent,.accent label,.accent image,.session .live {color:@accent;}
+.session image {color:#c3c6cf;}
+.session:hover {background-color:rgba(255,255,255,.07);}
+.shortcuts {margin:5px 1px 0;padding:3px 4px;}
+.shortcut,.ring-button {padding:3px 6px;min-height:22px;border-radius:18px;}
+.ring-button {padding:3px 4px;}
+.shortcut image {color:#d2d5dd;}
+.shortcut:hover image,.ring-button:hover image {-gtk-icon-transform:translateY(-1px) scale(1.09);}
+.jira image {color:#8ab9fb;}
+.vault image {color:#bda4f5;}
+.mode-link {padding:7px 9px;margin-top:1px;}
+.mode-link label {font-weight:500;color:#d0d2db;}
+.mode-link .count {background:@highlight;border-radius:9px;padding:1px 6px;}
+.group label {font-size:12px;color:#b1b5bf;font-weight:600;}
+.group {padding:5px 4px;margin-top:5px;}
+.item {padding:5px 9px;min-height:22px;}
+.item label {color:#d0d2db;}
+.item.current label {color:white;}
+/* Paneles, menús y diálogos */
+.project {font-size:15px;font-weight:600;letter-spacing:-.28px;}
+.muted,.muted label {color:#b6b9c3;font-size:12.5px;}
+.mini,.mini label {font-size:11.5px;color:@muted;}
+.mono {font-family:"JetBrains Mono",monospace;font-size:12px;color:#d2d6e0;}
+.strip {background-color:#16171b;border-bottom:1px solid @line;}
+.small {padding:4px 6px;min-height:20px;}
+notebook,notebook > stack {background:#030303;border:none;box-shadow:none;padding:0;}
+textview text,textview {background:#101115;color:#e5e6ed;}
+dialog,dialog .dialog-vbox {background:#191a1f;}
+dialog button {background-color:#2b2c31;}
+dialog button.suggested-action {background-color:#f1f1f4;}
+dialog button.suggested-action label {color:#111;font-weight:600;}
+menu,popover {
+  background-image:none;background-color:@glass;
+  border:1px solid rgba(255,255,255,.155);border-radius:16px;
+  box-shadow:inset 0 1px rgba(255,255,255,.10),0 8px 24px rgba(0,0,0,.30);
+  padding:4px;
+}
+popover .section {color:#f4f4f6;font-weight:600;font-size:14px;margin:3px 7px 7px;}
+popover .menu-label {margin:2px 8px;}
+popover .action,menuitem {padding:6px 9px;border-radius:8px;min-height:20px;}
+menuitem {transition:background-color 115ms ease-out;}
+menuitem:hover,popover button:hover {background-color:rgba(255,255,255,.105);}
+menuitem label {font-size:13px;}
+.key-hint {margin-left:18px;font-size:11.5px;color:#b6b8bf;}
+.rule,menu separator {background:@line;min-height:1px;margin:4px 7px;}
+.profile button {border-radius:9px;background-color:@highlight;}
+paned > separator {background:#202125;min-width:1px;}
+scrollbar {background:transparent;}
+scrollbar slider {background:transparent;min-width:3px;min-height:16px;border:none;}
+scrollbar:hover slider {background:#45474d;border-radius:5px;}
+tooltip {background:#282a30;border-radius:9px;border:1px solid @sheen;}
+tooltip label {color:#fafafa;font-size:12px;}
+.viewer-footer {background-color:#16171b;border-top:1px solid @line;}
+popover .account {padding:6px 9px;border-radius:10px;}
+.account label {font-weight:500;}
+.account.codex-work.chosen {background:rgba(117,223,191,.10);box-shadow:inset 0 0 0 1px rgba(117,223,191,.22);}
+.account.codex-personal.chosen {background:rgba(185,162,255,.11);box-shadow:inset 0 0 0 1px rgba(185,162,255,.25);}
+.account.codex-work.chosen label:first-child {color:#96ebd1;}
+.account.codex-personal.chosen label:first-child {color:#cebeff;}
+.results {background:transparent;}
+.results row {border-radius:9px;min-height:32px;outline:none;}
+.results row:hover {background:rgba(255,255,255,.05);}
+.results row:selected {background:rgba(139,216,193,.115);box-shadow:inset 0 0 0 1px rgba(139,216,193,.15);}
+.results row:selected label {color:#daf8ef;}
+.ghost {color:#81868f;background:transparent;font-family:"JetBrains Mono",monospace;}
+.section-name {color:#ebecf1;font-weight:600;}
+.item label.subtitle, .item.current label.subtitle {font-size:11.5px;color:#a6abb6;}
+.choice {min-width:28px; min-height:28px; padding:2px; border-radius:8px;}
+.choice.selected {background:#32353d;box-shadow:inset 0 0 0 1px #777e8a;}
+
+.user-link {padding: 7px 9px; border-top: 1px solid @highlight;}
+.user-link label {font-weight: 500;}
+.profile-title {font-size: 17px; font-weight: 600;}
+.profile-switch button {background: transparent; color: @muted;}
+.profile-switch button:checked {background: @highlight; color: @accent;}
+.profile-switch button:checked label {color: @accent; font-weight: 600;}

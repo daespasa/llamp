@@ -1061,3 +1061,11 @@ footer button:last-child .icon:last-child {
   width: 14px;
   height: 14px;
 }
+
+#rows .group-heading {
+  width: 100%;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#rows .line > button.active { background: #ffffff10; }

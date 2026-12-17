@@ -2,7 +2,7 @@ import { projectDiscovery, aiSettings, showWindows } from "./discovery";
 import { files } from "./files";
 import { moveControls } from "./session-move";
 import { deviceColor, deviceIcon } from "./projects";
-import { projectButton, projectOptions } from "./projects";
+import { effortControl, projectButton, projectOptions } from "./projects";
 import { profile, accent } from "./profile";
 import { devices } from "./devices";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -116,6 +116,8 @@ function preferences(first = false) {
   );
 }
 const { connect, vault } = connections({
+  previewNote: (root, n) =>
+    explorer.view.show({ root, parts: n.split(/[\\/]/), path: root + "/" + n }),
   servers: fleet.manager,
   cfg,
   save,
@@ -205,6 +207,7 @@ function launch({ device, ...params } = {}) {
   }
   s.t.options.fontSize = cfg.font;
   s.t.options.theme = { ...s.t.options.theme, cursor: accent(cfg) };
+  sessionFilter = 0;
   sessions.push(s);
   $("#panes").append(s.node);
   other = null;
@@ -346,6 +349,7 @@ function editAgent(a) {
       a?.instruction || "",
       "textarea",
     );
+  const effort = effortControl(dlg, a);
   actions(
     "Guardar",
     () => {
@@ -353,6 +357,7 @@ function editAgent(a) {
       const values = {
         name: name.value.trim(),
         instruction: instructions.value,
+        effort: effort.value,
         model: model.value.trim(),
       };
       if (a) Object.assign(a, values);
@@ -517,6 +522,8 @@ function rename(s) {
     render();
   });
 }
+let sessionFilter = 0;
+const sessionState = (s) => (!s.done && Date.now() - s.at < 5000 ? 2 : 1);
 function render() {
   if (!info) return;
   explorer.sync();
@@ -582,8 +589,26 @@ function render() {
     elem.classList.add("entry");
     group.get(groupName).push(elem);
   }
+  if (mode === 0) {
+    const filters = ["Todas", "Espera", "Activas"].map((name, index) => {
+      const b = btn(
+        name +
+          " " +
+          sessions.filter((s) => !index || sessionState(s) === index).length,
+        null,
+        () => {
+          sessionFilter = index;
+          render();
+        },
+      );
+      b.classList.toggle("active", sessionFilter === index);
+      return b;
+    });
+    rows.append(line(...filters));
+  }
   if (mode === 0)
     for (const s of sessions) {
+      if (sessionFilter && sessionState(s) !== sessionFilter) continue;
       const p = cfg.projects.find((p) => p.path === s.owner);
       const title = s.params.title;
       const b = btn(
@@ -615,7 +640,7 @@ function render() {
       btn("Importar proyectos Git", "edit-find", discover.search),
       btn("Añadir proyecto", "folder-new", addProject),
     );
-    for (const p of cfg.projects) {
+    function projectRow(p) {
       const b = line(
         projectButton(
           p,
@@ -625,7 +650,24 @@ function render() {
         tool("Editar proyecto", "document-edit", () => editProject(p)),
       );
       b.classList.toggle("active", p === project());
-      add(p.group, p.name + " " + (p.subtitle || ""), b);
+      b.append(
+        tool(
+          p.favorite ? "Quitar de favoritos" : "Fijar proyecto",
+          "starred",
+          () => {
+            p.favorite = !p.favorite;
+            save();
+            render();
+          },
+          p.favorite ? "#ffcd77" : null,
+        ),
+      );
+      return b;
+    }
+    for (const p of cfg.projects.filter((p) => p.favorite))
+      add("★ Favoritos", p.name + " " + (p.subtitle || ""), projectRow(p));
+    for (const p of cfg.projects) {
+      add(p.group, p.name + " " + (p.subtitle || ""), projectRow(p));
     }
   }
   if (mode === 2) {
@@ -647,7 +689,25 @@ function render() {
         ),
       );
   }
-  for (const [name, items] of group) rows.append(el("h3", "", name), ...items);
+  for (const [name, items] of group) {
+    if (mode !== 1) {
+      rows.append(el("h3", "", name), ...items);
+      continue;
+    }
+    const collapsed = new Set(cfg.collapsed || []);
+    const closed = !q && collapsed.has(name);
+    const heading = btn(name, closed ? "pan-end" : "pan-down", () => {
+      if (collapsed.has(name)) collapsed.delete(name);
+      else collapsed.add(name);
+      cfg.collapsed = [...collapsed];
+      save();
+      render();
+    });
+    heading.classList.add("group-heading");
+    heading.setAttribute("aria-expanded", String(!closed));
+    rows.append(heading);
+    if (!closed) rows.append(...items);
+  }
   if (mode === 3) explorer.paint(rows, q);
   if (!group.size && mode < 2) rows.append(el("p", "dim", "Sin coincidencias"));
   rows.scrollTop = y;
@@ -853,6 +913,36 @@ async function commands() {
     ["Archivos del proyecto", "tree", showFiles, "Ctrl ⇧ L"],
     ["Abrir archivo", "document-open", explorer.pick, "Ctrl ⇧ O"],
     ["Nueva terminal", "utilities-terminal", () => launch(), "Ctrl ⇧ T"],
+    [
+      "Worktrees de Git",
+      "branch",
+      async () => {
+        const roots = await query("worktrees", { path });
+        palette("Worktrees de Git", (q) =>
+          roots
+            .filter((root) => root.toLowerCase().includes(q.toLowerCase()))
+            .map((root) => [
+              root,
+              "branch",
+              () => {
+                const existing = cfg.projects.find((p) => p.path === root);
+                if (existing) choose(existing);
+                else
+                  editProject(
+                    {
+                      ...project(),
+                      path: root,
+                      name: root.split(/[\\/]/).pop(),
+                      favorite: false,
+                    },
+                    true,
+                  );
+              },
+            ]),
+        );
+      },
+    ],
+    ["Notas de Obsidian", "accessories-text-editor", vault],
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
     ["Perfil y preferencias", "profile", () => preferences()],
     ["Añadir proyecto", "folder-new", addProject],
@@ -975,6 +1065,8 @@ async function boot() {
     document.fonts.load("15px Jet"),
     document.fonts.load("13px Inter"),
   ]);
+  if (!saved && info.codex.some((c) => c.key === "codex-work"))
+    account = cfg.account = "codex-work";
   if (!cfg.projects.length) {
     cfg.projects.push({
       name: "Inicio",
@@ -1017,12 +1109,25 @@ async function boot() {
   win.onDragDropEvent(explorer.drop).catch(fail);
   win.onResized(sync);
   sync();
+  let stopping = false;
   win.onCloseRequested(async (e) => {
-    if (
-      sessions.some((s) => !s.done) &&
-      !(await ask("¿Cerrar Llamp y detener las sesiones?"))
-    )
-      e.preventDefault();
+    if (stopping || !sessions.some((s) => !s.done)) return;
+    e.preventDefault();
+    modal("¿Mantener los proyectos abiertos?");
+    dlg.append(
+      item("Mantener en segundo plano", "caption-minimize", () =>
+        win.minimize(),
+      ),
+      item("Salir y detener todo", "window-close", async () => {
+        stopping = true;
+        try {
+          await win.close();
+        } finally {
+          stopping = false;
+        }
+      }),
+      item("Cancelar", null, () => {}),
+    );
   });
   $("#new").append(
     btn("Nueva sesión", "document-new", () => sessionMenu(), "Alt N"),
@@ -1064,6 +1169,12 @@ async function boot() {
   if (!saved) preferences(true);
   refreshTools().catch(() => {});
   setInterval(() => refreshTools().catch(() => {}), 120000);
-  setInterval(states, 3000);
+  let activity = "";
+  setInterval(() => {
+    const next = sessions.map(sessionState).join("");
+    if (mode === 0 && activity !== next) render();
+    else states();
+    activity = next;
+  }, 3000);
 }
 boot().catch(fail);

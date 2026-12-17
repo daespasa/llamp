@@ -1,0 +1,25 @@
+#!/usr/bin/python3
+"""Vista previa en terminal true color mediante dos píxeles por celda."""
+
+import argparse
+import shutil
+
+from PIL import Image, ImageOps
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("imagen")
+parser.add_argument("-w", "--ancho", type=int, default=96)
+args = parser.parse_args()
+cols, rows = shutil.get_terminal_size()
+with Image.open(args.imagen) as src:
+    src.thumbnail((max(1, min(cols - 1, args.ancho)), max(2, 2 * (rows - 3))))
+    img = ImageOps.exif_transpose(src).convert("RGBA")
+base = Image.new("RGB", img.size, "#030303")
+base.paste(img, mask=img.getchannel("A"))
+for y in range(0, base.height, 2):
+    line = []
+    for x in range(base.width):
+        top = base.getpixel((x, y))
+        bottom = base.getpixel((x, min(y + 1, base.height - 1)))
+        line.append("\033[38;2;{};{};{};48;2;{};{};{}m▀".format(*top, *bottom))
+    print("".join(line) + "\033[0m")

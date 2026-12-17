@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+root=$(dirname "$(readlink -f "$0")")
+export LLAMP_RESOURCE_DIR="$root"
+app="$root/target/release/termy-native"
+if [ ! -x "$app" ]; then
+    echo "Compila con cargo build --locked --release --features native --bin termy-native" >&2
+    exit 1
+fi
+# En Ubuntu se puede usar VTE local sin propagar LD_LIBRARY_PATH a las shells.
+libs="$root/target/release/lib"
+if [ -f "$libs/libvte-2.91-gtk4.so.0" ] && [ -x /lib64/ld-linux-x86-64.so.2 ]; then
+    exec /lib64/ld-linux-x86-64.so.2 --library-path "$libs" "$app"
+fi
+exec "$app"
