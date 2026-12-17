@@ -198,6 +198,12 @@ def run(kind, args, home):
             for action, expected in [("ctrl+Tab", shells[0]), ("ctrl+shift+w", shells[1])]:
                 x("key", action)
                 time.sleep(.25)
+                # Newer desktops confirm before stopping a live shell. Older
+                # reference binaries close it immediately.
+                if (kind == "desktop" and action == "ctrl+shift+w"
+                        and (Path("/proc") / shells[0]).exists()):
+                    x("key", "Down", "Return")
+                    wait_for(p, lambda: not (Path("/proc") / shells[0]).exists())
                 x("type", "--delay", "8", "showpid")
                 x("key", "Return")
                 check = home / "check"

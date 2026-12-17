@@ -14,6 +14,7 @@ const EDGE: u32 = 0x34363c;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    CloseSession,
     Browser,
     Image(u64, usize),
     SendingImage(u64),

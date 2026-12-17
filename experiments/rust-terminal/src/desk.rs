@@ -121,6 +121,7 @@ pub enum Action {
     Project(usize),
     Rename(usize),
     Close(usize),
+    Stop(u64),
     More,
     Copy,
     Paste(crate::transfer::Kind),
@@ -1410,7 +1411,7 @@ impl Desk {
             }
             "f1" => Some(A::Help),
             "," if ctrl => Some(A::Preferences),
-            "q" if ctrl && shift => Some(A::Exit),
+            "q" if ctrl && shift => Some(A::Quit),
             "f2" => Some(A::Rename(lab.active)),
             "t" if ctrl && shift => Some(A::New(self.project(lab))),
             "w" if ctrl && shift => Some(A::Close(lab.active)),
@@ -1654,10 +1655,18 @@ impl Desk {
             A::Next => lab.focus((lab.active + 1) % lab.tabs.len()),
             A::Prev => lab.focus((lab.active + lab.tabs.len() - 1) % lab.tabs.len()),
             A::Close(i) => {
-                lab.close(i);
-                if lab.tabs.is_empty() {
-                    return A::Exit;
+                let Some(t) = lab.tabs.get(i) else {
+                    return A::None;
+                };
+                if t.status.get().is_none() {
+                    self.confirm_close(t);
+                } else {
+                    return self.stop_session(lab, t.id);
                 }
+            }
+            A::Stop(id) => {
+                self.back();
+                return self.stop_session(lab, id);
             }
             A::New(i) => launch = Some((i, None)),
             A::Agent(i, j) => launch = Some((i, Some(j))),
@@ -1674,6 +1683,7 @@ impl Desk {
                 }
             }
             A::Quit if !self.sheets.is_empty() => self.back(),
+            A::Quit if lab.tabs.iter().all(|t| t.status.get().is_some()) => return A::Exit,
             A::Quit => self.popup(
                 self.width - MENU - 6,
                 43,
@@ -1681,7 +1691,11 @@ impl Desk {
                     Entry(ico!("go-previous"), "Cancelar".into(), A::None),
                     Entry(
                         ico!("caption-close"),
-                        format!("Cerrar {} sesiones", lab.tabs.len()),
+                        if lab.tabs.len() == 1 {
+                            "Cerrar la sesión".into()
+                        } else {
+                            format!("Cerrar {} sesiones", lab.tabs.len())
+                        },
                         A::Exit,
                     ),
                     Entry(

@@ -1,6 +1,44 @@
 use super::*;
 use std::time::{Duration, Instant};
 impl Desk {
+    pub fn confirm_close(&mut self, tab: &Tab) {
+        let project = self
+            .workspace
+            .projects
+            .get(tab.project)
+            .map_or("Dispositivos", |p| p.name.as_str());
+        let mut sheet = Sheet::new(
+            Page::CloseSession,
+            "¿Cerrar la sesión?",
+            format!("{} · {}", project, tab.title),
+            ico!("caption-close"),
+            vec![
+                Field::action("Mantener abierta", ico!("go-previous"), A::Back),
+                Field::action(
+                    "Cerrar y detener el proceso",
+                    ico!("window-close"),
+                    A::Stop(tab.id),
+                ),
+            ],
+        );
+        sheet.cancel = "Cancelar";
+        self.show(sheet);
+    }
+    // A shell may exit on its own while a dialog is open. Never use its old
+    // index, which might now refer to another terminal.
+    pub fn stop_session(&mut self, lab: &mut Lab, id: u64) -> A {
+        if let Some(i) = lab.tabs.iter().position(|t| t.id == id) {
+            lab.close(i);
+            self.changed();
+            self.redraw = true;
+        }
+        if lab.tabs.is_empty() {
+            A::Exit
+        } else {
+            A::None
+        }
+    }
+
     pub fn activity(&mut self, lab: &mut Lab) {
         let mut redraw = false;
         for (i, t) in lab.tabs.iter_mut().enumerate() {

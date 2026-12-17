@@ -194,7 +194,7 @@ def terminal(d):
     d.click(1000, 120)
     assert d.probe()[0] == second
     d.screenshot("split")
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     time.sleep(0.3)
     assert d.probe() == (first, cols, "Atlas")
     d.key("ctrl+equal")
@@ -210,7 +210,7 @@ def terminal(d):
     assert d.get() == "HISTORY_NEEDLE"
     d.key("ctrl+shift+a", "ctrl+shift+c")
     assert "HISTORY_NEEDLE" in d.get()
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     assert d.app.wait(timeout=4) == 0
 
 
@@ -243,7 +243,7 @@ def preferences(d):
     d.key("Escape")
     d.click(68, 211)
     assert d.probe()[2] == "Llamp"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     assert d.app.wait(timeout=4) == 0
     assert len(json.loads(native.read_text())["open_projects"]) == 2
     count = len((d.home / "start").read_text().splitlines())
@@ -252,7 +252,7 @@ def preferences(d):
     assert len((d.home / "start").read_text().splitlines()) == count + 2
     d.key("ctrl+Tab")
     assert d.probe()[2] == "Atlas"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     assert d.app.wait(timeout=4) == 0
 
 
@@ -278,7 +278,7 @@ def background(d):
     d.wait(visible)
     time.sleep(0.25)
     assert d.probe() == first
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     assert d.app.wait(timeout=4) == 0
 
 
@@ -335,7 +335,7 @@ def projects(d):
     d.type(str(d.home / "Site"))
     d.key("ctrl+s")
     assert d.probe()[2] == "Site"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     assert d.app.wait(timeout=5) == 0
 
 
@@ -369,7 +369,7 @@ def discovery(d):
     d.type("dos")
     d.key("Return")
     assert d.probe()[2] == "dos"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     assert d.app.wait(timeout=5) == 0
 
 
@@ -419,7 +419,7 @@ def agents(d):
     d.key("Down", "Return")
     assert read_call() == ["codex-personal"]
     assert prev == d.probe()
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
     assert native(d)["default_account"] == "codex-work"
 
@@ -477,7 +477,7 @@ def quotas(d):
     time.sleep(0.2)
     d.click(28, 726)
     d.wait(lambda: d.read("selected").splitlines() == ["codex-personal", "codex-work"])
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -525,7 +525,7 @@ printf '\007\007Done.\n'
     d.wait(lambda: not bell())
     d.key("ctrl+shift+w")
     assert first == d.probe()
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
     d.config["notifications"] = False
     (d.home / ".config/llamp-lab/workspace.json").unlink()
@@ -542,7 +542,7 @@ printf '\007\007Done.\n'
     (d.home / "answer").touch()
     time.sleep(0.45)
     assert not (d.home / "alerts").exists() and bell()
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -580,7 +580,7 @@ def blocks(d):
     d.run("printf attached")
     d.key("ctrl+shift+e", "Return", "Down", "Return")
     assert d.get() == "attached", d.get()
-    d.key("Escape", "Escape", "ctrl+shift+q")
+    d.key("Escape", "Escape", "ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -642,7 +642,7 @@ def commands(d):
         d.key("Return", "ctrl+s")
         d.wait(lambda: len(rows()) == 1)
         assert rows()[0][1] == "printf localA"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -691,7 +691,7 @@ def completion(d):
     d.key("Return")
     time.sleep(0.3)
     assert d.probe()[2] == "Atlas"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -749,7 +749,7 @@ def workflows(d):
         assert rows()
         d.key("Return", "ctrl+s")
         d.wait(lambda: not rows())
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -834,7 +834,7 @@ def devices(d):
     assert not (d.home / "ran").exists()
     d.key("ctrl+shift+s", "Down", "Return", "Down", "Return")
     assert d.read("sftp.args").splitlines() == ["-P", "2222", "--", "lab"]
-    d.key("ctrl+shift+w", "ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return", "ctrl+shift+w", "Down", "Return")
     assert first == d.probe()
     d.key("ctrl+shift+s", "Return")
     d.type("IPv6")
@@ -846,7 +846,7 @@ def devices(d):
     d.key("Return", "Down", "Return")
     d.wait(lambda: len(d.read("sftp.args").splitlines()) == 6)
     assert d.read("sftp.args").splitlines()[-2:] == ["--", "user@[::1]"]
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
     d.launch(existing=True)
     time.sleep(0.4)
@@ -855,7 +855,7 @@ def devices(d):
         and len(d.read("sftp.starts").splitlines()) == 2
     )
     assert d.probe()[2] == "Atlas"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -908,7 +908,7 @@ def move_device(d):
         before.crop((12, 166, 200, 193)).tobytes()
         != d.screenshot().crop((12, 166, 200, 193)).tobytes()
     )
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -938,17 +938,17 @@ def device_shortcuts(d):
     d.key("Down", "Down", "Down", "Down", "Return")
     assert d.read("ssh.args").splitlines() == ["--", "lab"]
     d.screenshot("remote-footer")
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     palette(d, "SFTP Primary")
     assert d.read("sftp.args").splitlines() == ["--", "lab"]
-    d.key("ctrl+shift+w", "ctrl+shift+s")
+    d.key("ctrl+shift+w", "Down", "Return", "ctrl+shift+s")
     d.type("lab2")
     d.key("Return", "Up", "Return")
     assert native(d)["hidden_hosts"] == ["lab2"]
     d.type("alias ocultos")
     d.key("Return")
     assert native(d)["hidden_hosts"] == []
-    d.key("Escape", "ctrl+shift+q")
+    d.key("Escape", "ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -1054,7 +1054,7 @@ def file_graphics(d):
     d.key("Left")
     d.key("ctrl+shift+t")
     assert d.probe()[2] == "Atlas"
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     d.probe()
     time.sleep(0.5)
     d.screenshot("file-after-close")
@@ -1214,7 +1214,7 @@ def image_attach(d):
     assert args[:3] == ["codex-personal", str(d.home / "Atlas"), "--image"]
     path = Path(args[-1])
     assert Image.open(path).convert("RGB").tobytes() == original.tobytes()
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     d.wait(lambda: not path.exists())
     assert src.read_bytes() == b"lost file"
     assert d.probe() == start
@@ -1262,7 +1262,7 @@ def inline_images(d):
     d.screenshot("terminal-inline-history")
     d.key("ctrl+shift+t")
     assert count(green) == 0
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     d.wait(lambda: count(green) == 135 * 60)
     d.key("shift+End")
     d.run("printf '\\033[3J\\033[2J\\033[H'")
@@ -1637,7 +1637,7 @@ def compact_menus(d):
     d.key("Page_Down", "Home")
     d.key("Return")
     assert len(d.read("start").splitlines()) == 2
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -1702,10 +1702,10 @@ def lazy_resize(d):
     x("windowsize", "--sync", d.win, 1600, 970)
     d.wait(lambda: geometry(a)[1] > aw)
     assert geometry(b)[1] < bw
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     d.wait(lambda: geometry(b)[1] > bw)
     assert d.probe() == (b, geometry(b)[1], "Atlas")
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -1746,11 +1746,11 @@ def split_projects(d):
     d.click(68, 211)
     time.sleep(0.2)
     assert d.probe() == peer
-    d.key("ctrl+shift+w")
+    d.key("ctrl+shift+w", "Down", "Return")
     time.sleep(0.25)
     assert d.probe() == project
     assert len(d.read("start").splitlines()) == 4
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -1780,7 +1780,7 @@ def split_remote(d):
     (d.home / "reply").unlink()
     d.run("right")
     assert d.read("reply") == pid + " right"
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -1829,7 +1829,7 @@ finally:
     d.key("ctrl+Tab")
     assert a == d.probe()
     print("Blocked PTY, second shell probe", round(elapsed, 2), "s")
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
 
 
@@ -1852,8 +1852,45 @@ def history_growth(d):
     text = d.get()
     assert "\n12\n13\n" not in text
     assert "\n7999\n8000\n" in text
-    d.key("ctrl+shift+q")
+    d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
+
+
+def confirm_close(d):
+    def running(pid):
+        return Path("/proc", str(pid)).is_dir()
+
+    d.launch()
+    first = d.probe()
+    d.key("ctrl+shift+t")
+    other = d.probe()
+    assert other[0] != first[0]
+    d.run("exec sleep 60")
+    d.key("ctrl+shift+w")
+    d.screenshot("confirm-close")
+    d.key("Return")
+    assert running(other[0]), "confirming the default action must preserve the PTY"
+    d.key("ctrl+shift+q", "Escape")
+    assert running(other[0]) and running(first[0])
+    d.key("ctrl+shift+w", "Down", "Return")
+    d.wait(lambda: not running(other[0]))
+    assert d.probe() == first
+
+    # An unrelated terminal can disappear while we are reading a dialog.
+    d.key("ctrl+shift+t")
+    transient = d.probe()
+    d.run("exec sleep 0.8")
+    d.key("ctrl+shift+w")
+    d.wait(lambda: not running(transient[0]))
+    time.sleep(0.25)
+    d.key("Down", "Return")
+    assert d.probe() == first
+    d.click(320, 22, 2)
+    d.key("Escape")
+    assert d.probe() == first
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=4) == 0
+    assert not running(first[0])
 
 
 SCENARIOS = [
@@ -1889,6 +1926,7 @@ SCENARIOS = [
     split_remote,
     slow_reader,
     history_growth,
+    confirm_close,
 ]
 if __name__ == "__main__":
     if (

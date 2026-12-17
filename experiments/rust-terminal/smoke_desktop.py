@@ -185,10 +185,11 @@ probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
         assert probe()[0] == fifth
         x("windowsize", "--sync", win, 1300, 800)
         time.sleep(0.2)
-        key("ctrl+shift+w")
+        key("ctrl+shift+w", "Down","Return")
         click(320, 22, 2)
+        key("Down","Return")
         assert probe()[2] == "Notas"
-        key("ctrl+shift+w")
+        key("ctrl+shift+w", "Down","Return")
         assert probe()[2] == "Notas"
         click(1250, 22)
         wait_for(app, lambda: geometry()["WIDTH"] == "1700")
