@@ -134,6 +134,19 @@ export function profile(cfg, info, apply, first, links) {
       ["all", "Proyectos abiertos"],
     ],
   );
+  const tabScope =
+    !first &&
+    control(
+      form,
+      "Pestañas de terminal",
+      "select",
+      cfg.allTabs ? "all" : "project",
+      [
+        ["project", "Proyecto activo"],
+        ["all", "Todos los proyectos"],
+      ],
+    );
+  if (tabScope) tabScope.parentElement.classList.add("wide");
   function preview() {
     who.textContent = (name.value.trim() || "llamp") + "  ~";
     sample.style.fontSize = size.value + "px";
@@ -155,6 +168,7 @@ export function profile(cfg, info, apply, first, links) {
       accent: color.value,
       account: account.value,
       restore: start.value === "all",
+      allTabs: tabScope?.value === "all",
     });
     apply();
     dlg.close();

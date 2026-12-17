@@ -1,3 +1,4 @@
+import { paneLayout } from "./panes";
 import { projectDiscovery, aiSettings, showWindows } from "./discovery";
 import { files } from "./files";
 import { moveControls } from "./session-move";
@@ -135,7 +136,9 @@ const { connect, vault, jira } = connections({
 });
 const events = {
   update: render,
-  focus,
+  focus: (s) => {
+    if (s !== active || s.notice) focus(s);
+  },
   menu: context,
   shortcut,
   alerts: () => cfg.alerts,
@@ -189,8 +192,8 @@ function fit() {
   for (const s of [active, other])
     if (s?.open && !s.closed && s.node.clientWidth > 80) s.fit.fit();
 }
-new ResizeObserver(fit).observe($("#panes"));
-function launch({ device, ...params } = {}) {
+const layout = paneLayout($("#panes"), sessions, fit);
+function launch({ device, owner, ...params } = {}) {
   const p = project();
   const s = create(
     {
@@ -202,10 +205,11 @@ function launch({ device, ...params } = {}) {
     },
     events,
   );
-  s.owner = device ? null : s.params.cwd;
+  s.owner = device ? null : owner !== undefined ? owner : s.params.cwd;
   if (device) {
     s.device = device;
     s.move = moveControls(s, cfg.projects, (path) => {
+      layout.forget(s);
       s.owner = path;
       mode = 0;
       $("#find").value = "";
@@ -217,7 +221,6 @@ function launch({ device, ...params } = {}) {
   sessionFilter = 0;
   sessions.push(s);
   $("#panes").append(s.node);
-  other = null;
   mode = 0;
   $("#find").value = "";
   focus(s);
@@ -226,38 +229,56 @@ function launch({ device, ...params } = {}) {
 }
 function focus(s) {
   if (!s || s.closed) return;
-  if (s === other) other = active;
-  else if (s !== active) other = null;
+  other = layout.show(s);
   active = s;
   s.notice = null;
+  const previous = cfg.selected;
   if (s.owner) cfg.selected = s.owner;
-  cfg.openProjects = [
-    ...new Set(sessions.map((session) => session.owner).filter(Boolean)),
+  const opened = [
+    ...new Set(
+      sessions
+        .filter((entry) => !entry.device)
+        .map((entry) => entry.owner)
+        .filter(Boolean),
+    ),
   ];
-  save();
-  for (const a of sessions) {
-    a.node.hidden = a !== active && a !== other;
-    a.node.classList.toggle("focused", a === active);
+  if (
+    previous !== cfg.selected ||
+    !cfg.openProjects ||
+    opened.length !== cfg.openProjects.length ||
+    opened.some((p, i) => p !== cfg.openProjects[i])
+  ) {
+    cfg.openProjects = opened;
+    save();
   }
   render();
   requestAnimationFrame(() => {
+    if (active !== s || s.closed) return;
     fit();
-    active?.focus();
+    active.focus();
     $("#tabs .active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 }
+function tabScope() {
+  return cfg.allTabs || !active
+    ? sessions
+    : sessions.filter((s) => s.owner === active.owner);
+}
+function adjacentTab(back, global = false) {
+  const tabs = global ? sessions : tabScope();
+  if (tabs.length > 1)
+    focus(
+      tabs[
+        (tabs.indexOf(active) + (back ? -1 : 1) + tabs.length) % tabs.length
+      ],
+    );
+}
 function split() {
-  if (other) {
-    other = null;
-    focus(active);
-    return;
-  }
-  const a = active;
-  const b =
-    sessions.findLast((s) => s !== a && a?.owner === s.owner) || launch();
-  other = b;
-  active = a;
-  focus(a);
+  layout.toggle(
+    (s) =>
+      s.owner === null ? launch({ cwd: info.home, owner: null }) : launch(),
+    focus,
+  );
 }
 async function close(s) {
   if (
@@ -266,12 +287,16 @@ async function close(s) {
     (!s.done && !(await ask("¿Cerrar esta sesión y detener su proceso?")))
   )
     return;
+  const peer = layout.forget(s);
   s.close();
   sessions.splice(sessions.indexOf(s), 1);
-  if (other === s) other = null;
   if (s === active) {
-    active = other || sessions.at(-1);
-    other = null;
+    active =
+      peer ||
+      (["codex", "agent"].includes(s.params.kind)
+        ? undefined
+        : layout.recent(s.owner)) ||
+      layout.recent();
   }
   if (active) focus(active);
   else launch();
@@ -281,7 +306,7 @@ function choose(p) {
   save();
   mode = 0;
   $("#find").value = "";
-  const s = sessions.findLast((s) => s.owner === p.path);
+  const s = layout.recent(p.path);
   if (s) focus(s);
   else launch();
 }
@@ -537,6 +562,11 @@ function context(s, e) {
     item("Pegar", "edit-paste", async () =>
       s.t.paste(await navigator.clipboard.readText()),
     ),
+    item(
+      s.params.destination ? "Copiar destino" : "Copiar carpeta",
+      "edit-copy",
+      () => copy(s.params.destination || s.params.cwd),
+    ),
     item("Buscar", "edit-find", search),
     item("Bloques", "blocks", blocks),
     item("Renombrar", "document-edit", () => rename(s)),
@@ -561,7 +591,7 @@ function render() {
   const tabs = $("#tabs");
   const left = tabs.scrollLeft;
   tabs.replaceChildren();
-  for (const s of sessions) {
+  for (const s of tabScope()) {
     const tab = line(
       btn(
         s.params.title,
@@ -578,6 +608,12 @@ function render() {
     );
     markNotice(tab.firstChild, s);
     tab.lastChild.className = "x";
+    tab.onauxclick = (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        close(s).catch(fail);
+      }
+    };
     tab.classList.toggle("active", s === active);
     tab.oncontextmenu = (e) => {
       e.preventDefault();
@@ -998,6 +1034,8 @@ function shortcuts() {
     ["Alt 1–3", "Agentes del proyecto"],
     ["F2", "Renombrar sesión"],
     ["Ctrl ⇧ T / W", "Abrir o cerrar pestaña"],
+    ["Ctrl Tab / Ctrl ⇧ Tab", "Cambiar entre todas las sesiones"],
+    ["Ctrl Re Pág / Av Pág", "Cambiar entre las pestañas visibles"],
     ["Ctrl ⇧ D", "Dividir o reunir"],
     ["Ctrl ⇧ E", "Bloques de terminal"],
     ["Ctrl ⇧ F", "Buscar en la terminal"],
@@ -1166,15 +1204,8 @@ function shortcut(e) {
   if (k === "f2") fn = () => rename(active);
   if (ctrl && e.altKey && k === "v") fn = clipboardImage;
   if (ctrl && ["pageup", "pagedown"].includes(k))
-    fn = () =>
-      focus(
-        sessions[
-          (sessions.indexOf(active) +
-            (k === "pageup" ? -1 : 1) +
-            sessions.length) %
-            sessions.length
-        ],
-      );
+    fn = () => adjacentTab(k === "pageup");
+  if (e.ctrlKey && k === "tab") fn = () => adjacentTab(e.shiftKey, true);
   if (ctrl && k === ",") fn = () => preferences();
   if (ctrl && active.prompt && !fn)
     fn = {
@@ -1232,6 +1263,15 @@ async function boot() {
     tool("Navegador", "web-browser", browser),
     tool("Paleta de comandos", "command", commands),
     tool("Conexiones", "view-more-horizontal", connect),
+  );
+  $("#tabs").addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.deltaY || e.ctrlKey || e.metaKey || !active || dlg.open) return;
+      e.preventDefault();
+      adjacentTab(e.deltaY < 0);
+    },
+    { passive: false },
   );
   const max = tool("Maximizar", "caption-maximize", () => win.toggleMaximize());
   const caption = $("#caption");

@@ -266,6 +266,38 @@ async function exerciseDesktop() {
   split();
   if (document.querySelectorAll(".pane:not([hidden])").length !== 2)
     throw Error("Split");
+  stage = "project layout";
+  const divider = document.querySelector(".pane-divider");
+  const widths = () =>
+    [...document.querySelectorAll(".pane:not([hidden])")]
+      .sort((a, b) => a.offsetLeft - b.offsetLeft)
+      .map((node) => node.clientWidth);
+  const initialWidths = widths();
+  divider.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true }),
+  );
+  const adjustedWidths = widths();
+  if (adjustedWidths[0] <= initialWidths[0]) throw Error("Resize split");
+  cfg.projects.push({ name: "Sample", path: repo, group: "Local", agents: [] });
+  const transient = launch({
+    kind: "git-status",
+    cwd: repo,
+    title: "Estado Git",
+  });
+  await marker(transient, "## main");
+  if (widths().length !== 1 || tabScope().length !== 1)
+    throw Error("Project tab scope");
+  choose(p);
+  if (
+    active !== first ||
+    other !== second ||
+    widths().join() !== adjustedWidths.join()
+  )
+    throw Error("Restore split");
+  await close(transient);
+  if (tabScope().length !== 2 || widths().length !== 2)
+    throw Error("Unrelated close changed split");
+  await report(stage);
   split();
   if (!active?.ready) throw Error("Focus");
   preferences();
