@@ -125,24 +125,7 @@ impl Desk {
             })
             .min()
             .unwrap_or(Duration::from_secs(60));
-        let next = now + delay;
-        if self
-            .age_due
-            .is_some_and(|due| due <= next + Duration::from_millis(100))
-        {
-            return;
-        }
-        self.age_due = Some(next);
-        let sender = self.jobs.sender.clone();
-        thread::spawn(move || {
-            thread::sleep(delay);
-            sender.post(move |d, _| {
-                if d.age_due == Some(next) {
-                    d.age_due = None;
-                    d.dirty |= d.sessions;
-                }
-            });
-        });
+        self.age_due = Some(now + delay);
     }
     pub fn filters(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
         self.paint.begin(SIDE, 32, PANE);

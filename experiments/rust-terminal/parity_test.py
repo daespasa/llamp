@@ -1,5 +1,6 @@
 """Black-box checks of the Rust desktop. Only runs on a private Xvfb."""
 
+import psutil
 import json
 import os
 from pathlib import Path
@@ -1490,7 +1491,6 @@ echo '{"issues":[{"key":"ABC-75","self":"https://demo.atlassian.net/rest/test","
 def browser(d):
     import http.server
     import threading
-    import psutil
 
     # No automatic D-Bus service activation. In particular, a real portal
     # would try to mount a FUSE filesystem inside the throwaway home.
@@ -2241,6 +2241,50 @@ def quick_agents(d):
     assert d.probe() == active and native(d)["default_account"] == "codex-work"
 
 
+def pointer_hints(d):
+    d.launch()
+    primary, cols, path = d.probe()
+    app = psutil.Process(d.app.pid)
+    baseline = app.num_threads()
+
+    def move(px, py):
+        x("mousemove", "--window", d.win, str(px), str(py))
+
+    def region():
+        return d.screenshot().crop((250, 120, 805, 258)).tobytes()
+
+    move(800, 500)
+    time.sleep(0.15)
+    blank = region()
+    move(65, 180)
+    time.sleep(0.12)
+    assert region() == blank
+    d.wait(lambda: region() != blank)
+    d.screenshot("hint-project")
+    move(810, 503)
+    d.wait(lambda: region() == blank)
+    for _ in range(24):
+        move(65, 180)
+        move(65, 211)
+        move(810, 503)
+    time.sleep(0.55)
+    assert region() == blank and app.num_threads() <= baseline + 2
+    move(227, 22)
+    time.sleep(0.62)
+    d.screenshot("hint-split")
+    d.click(227, 22)
+    time.sleep(0.25)
+    other, half, project = d.probe()
+    assert primary != other and path == project and half < cols * 0.6
+    d.click(227, 22)
+    assert d.probe()[1] == cols
+    move(60, 180)
+    time.sleep(0.65)
+    assert region() != blank
+    d.key("ctrl+comma", "Escape")
+    assert region() == blank
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2284,6 +2328,7 @@ SCENARIOS = [
     project_tabs,
     choices,
     quick_agents,
+    pointer_hints,
 ]
 if __name__ == "__main__":
     if (

@@ -39,7 +39,7 @@ impl Device {
     fn alias(&self) -> bool {
         self.id.starts_with("alias:")
     }
-    fn info(&self) -> String {
+    pub(super) fn info(&self) -> String {
         [
             &self.group,
             &self.kind,

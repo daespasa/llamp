@@ -533,6 +533,7 @@ pub fn run(native: bool) -> Result<()> {
                 d.focused = matches!(event, XEvent::FocusIn(_));
                 if !d.focused {
                     compose = None;
+                    d.hide_hint();
                 }
                 let t = &lab.tabs[lab.active];
                 if t.mode().contains(TermMode::FOCUS_IN_OUT) {
@@ -542,7 +543,7 @@ pub fn run(native: bool) -> Result<()> {
                         b"\x1b[O"
                     })
                 }
-                if !d.focused || !t.activity.notice {
+                if !d.redraw && (!d.focused || !t.activity.notice) {
                     continue;
                 }
             }

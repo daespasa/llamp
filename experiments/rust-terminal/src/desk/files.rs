@@ -155,6 +155,11 @@ impl Desk {
             self.redraw = true
         }
     }
+    pub(super) fn file_hint(&self, i: usize) -> Option<(String, String)> {
+        let tree = self.files.tree.as_ref()?;
+        let path = tree.source(i)?.path();
+        Some((tree.rows.get(i)?.name.clone(), path.display().to_string()))
+    }
     pub fn sync_files(&mut self, lab: &Lab) {
         let t = &lab.tabs[lab.active];
         if self.reader.as_ref().is_some_and(|v| v.id != t.id) {

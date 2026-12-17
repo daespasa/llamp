@@ -23,6 +23,7 @@ pub fn choices(items: &[&str]) -> Vec<(String, String)> {
 }
 impl Desk {
     pub fn show(&mut self, sheet: Sheet) {
+        self.hide_hint();
         self.edit = None;
         self.menu = None;
         self.message.clear();

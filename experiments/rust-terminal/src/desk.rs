@@ -26,6 +26,7 @@ pub(crate) mod devices;
 mod engine;
 mod files;
 mod flows;
+mod hints;
 mod jira;
 mod jobs;
 mod move_session;
@@ -38,6 +39,7 @@ mod reader;
 mod sessions;
 mod sheet;
 mod store;
+mod timing;
 mod workspace;
 use sheet::{Field, Page, Sheet};
 use workspace::{Project, Workspace};
@@ -228,6 +230,8 @@ pub struct Desk {
     sessions: bool,
     pub focused: bool,
     filter: Filter,
+    hint: hints::Hint,
+    timer: timing::Timer,
     age_due: Option<std::time::Instant>,
     offset: usize,
     hits: Vec<Hit>,
@@ -275,6 +279,8 @@ impl Desk {
             sessions: false,
             focused: true,
             filter: Filter::All,
+            hint: Default::default(),
+            timer: Default::default(),
             age_due: None,
             offset: 0,
             hits: vec![],
@@ -371,6 +377,7 @@ impl Desk {
         }
     }
     pub fn resize(&mut self, lab: &mut Lab, w: u16, h: u16) {
+        self.hide_hint();
         self.width = w.into();
         self.height = h.into();
         if self.width < 420 {
@@ -537,8 +544,12 @@ impl Desk {
                 (112, A::Files, ico!("tree")),
                 (146, A::Palette, ico!("command")),
                 (180, A::Browser, ico!("web-browser")),
+                (214, A::Divide, ico!("view-dual")),
             ] {
-                if self.hover == a || a == A::Files && self.has_tree() {
+                if self.hover == a
+                    || a == A::Files && self.has_tree()
+                    || a == A::Divide && lab.divider_ratio().is_some()
+                {
                     self.paint.rect(x, 7, 30, 30, 7, ACTIVE)
                 }
                 self.paint.icon(
@@ -861,6 +872,7 @@ impl Desk {
         !self.sheets.is_empty()
             || self.menu.is_some()
             || matches!(self.hover, A::Quotas(_))
+            || self.hint.content.is_some()
             || !self.message.is_empty()
             || matches!(self.edit, Some(Edit::Rename(_) | Edit::Find))
     }
@@ -880,6 +892,7 @@ impl Desk {
             }
             self.dirty = false;
         }
+        self.schedule_ui();
         if self
             .sheets
             .last()
@@ -958,6 +971,8 @@ impl Desk {
                 .text(14, 65, 268, &self.quota_reset(i), MUTED, 14.);
             self.paint
                 .show(c, win, gc, self.left() + 6, self.height - 128)?;
+        } else if self.hint.content.is_some() && self.message.is_empty() && self.edit.is_none() {
+            self.draw_hint(c, win, gc)?;
         } else if self.overlay() {
             let text = if matches!(self.edit, Some(Edit::Rename(_))) {
                 format!("Nombre   {}▏", self.input)
@@ -1200,7 +1215,11 @@ impl Desk {
         if self.drag_motion(x, y) {
             return true;
         }
-        let a = self.target(x, y);
+        let a = if x < 0 || y < 0 {
+            A::None
+        } else {
+            self.target(x, y)
+        };
         if a == self.hover {
             return false;
         }
@@ -1208,6 +1227,7 @@ impl Desk {
             return false;
         }
         self.hover = a;
+        self.arm_hint(x, y);
         if let A::Item(i) = a
             && let Some(m) = &mut self.menu
         {
@@ -1220,6 +1240,7 @@ impl Desk {
         self.menu = None;
         self.edit = None;
         self.drag = None;
+        self.hide_hint();
         self.hover = A::None;
         self.dirty = true;
     }
@@ -1228,6 +1249,7 @@ impl Desk {
             return sheet.click(x, y, button, &self.paint);
         }
         let a = self.target(x, y);
+        self.hide_hint();
         self.hover = A::None;
         if let Some(menu) = &mut self.menu {
             self.dirty = true;
@@ -1301,6 +1323,7 @@ impl Desk {
         if button == 1 { a } else { A::None }
     }
     pub fn key(&mut self, lab: &Lab, key: &str, ctrl: bool, shift: bool, alt: bool) -> Option<A> {
+        self.hide_hint();
         if self.dragging() {
             if key == "escape" {
                 self.drag = None;
