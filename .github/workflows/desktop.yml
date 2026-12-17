@@ -107,6 +107,10 @@ jobs:
           bash build-compact.sh
           cargo test --locked --release --manifest-path ../experiments/rust-terminal/desktop/Cargo.toml
           LLAMP_RENDERER=compact bash test.sh
+      - name: Exclude previous installers restored from the Rust cache
+        if: inputs.bundle && runner.os != 'Linux'
+        shell: bash
+        run: rm -f src-tauri/target/release/bundle/{nsis/*.exe,dmg/*.dmg}
       - if: inputs.bundle && runner.os != 'Linux'
         run: npm run tauri build -- --bundles ${{ runner.os == 'macOS' && 'dmg' || 'nsis' }} --ci
       - name: Native WebView and PTY smoke test

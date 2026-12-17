@@ -55,6 +55,17 @@ fn ci_trace(message: &str) {
 fn main() {
     ci_trace("process started");`,
   );
+  // Distinguish an empty PTY from a missing webview update. Never log bytes.
+  testCode = inject(
+    testCode,
+    "output.send(Response::new(packet)).is_ok()",
+    `if packet.is_empty() {
+                ci_trace("PTY end");
+            } else if packet.windows(11).any(|w| w == b"LLAMP_TEST_") {
+                ci_trace("fixture marker sent");
+            }
+            output.send(Response::new(packet)).is_ok()`,
+  );
   testCode = inject(
     testCode,
     ".setup(|app| {",
