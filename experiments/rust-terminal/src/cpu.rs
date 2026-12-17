@@ -115,6 +115,7 @@ impl Viewport {
         let (cw, ch) = lab.cell();
         let width = lab.size.cols * cw as u16;
         let mut changed = Vec::new();
+        let gallery = tab.gallery.lock().unwrap();
         self.pixels.resize(width as usize * ch * 4, 0);
         for i in 0..lab.size.rows as usize {
             let mut row = term.visual(top + i);
@@ -142,12 +143,13 @@ impl Viewport {
             } else {
                 self.rows[i] = (row.snapshot(), span);
             }
-            changed.push(i);
+            changed.push((i, gallery.band(&self.rows[i].0)));
         }
         // Never block the PTY parser on rasterization or the X server.
+        drop(gallery);
         drop(term);
         let mut fallback = vec![];
-        for i in changed {
+        for (i, picture) in changed {
             let (row, span) = &self.rows[i];
             if row.used(span.1) == 0 {
                 for px in self.pixels.as_chunks_mut::<4>().0 {
@@ -168,6 +170,9 @@ impl Viewport {
                         }
                     }
                 }
+            }
+            if let Some(band) = picture {
+                band.draw(&mut self.pixels, (cw, ch));
             }
             let stride = width as usize * 4;
             let block = (120 * 1024 / stride).max(1);

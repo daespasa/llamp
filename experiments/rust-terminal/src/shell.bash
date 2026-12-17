@@ -1,7 +1,9 @@
 # Loaded by interactive, local Llamp shells only. No command text is put in
 # terminal titles. The random marker is not exported to child processes.
 __llamp_id=$LLAMP_MARKER
-unset LLAMP_MARKER
+__llamp_image_tool=$LLAMP_IMAGE_TOOL
+unset LLAMP_MARKER LLAMP_IMAGE_TOOL
+llamp-img() { "$__llamp_image_tool" img "$@"; }
 if [[ -f ~/.bashrc ]]; then source ~/.bashrc; fi
 if [[ -z "${TERMY_KEEP_PROMPT:-${TERMIA_KEEP_PROMPT:-}}" && $BASH_VERSINFO -ge 5 ]]; then
     __llamp_seq=0

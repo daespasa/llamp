@@ -81,6 +81,7 @@ impl Shell {
         cmd.arg("--rcfile");
         cmd.arg(format!("/proc/{}/fd/{fd}", std::process::id()));
         cmd.env("LLAMP_MARKER", &key);
+        cmd.env("LLAMP_IMAGE_TOOL", std::env::current_exe()?);
         Ok(Self {
             key: key.into(),
             state: Default::default(),

@@ -148,6 +148,16 @@ impl Row<'_> {
             .hyperlink()
             .map(|l| l.uri().to_string())
     }
+    #[allow(dead_code)]
+    pub(crate) fn object(&self) -> Option<(u64, usize)> {
+        let cell = self.cells.first()?;
+        if cell.c != '\u{fffc}' {
+            return None;
+        }
+        let link = cell.hyperlink()?;
+        let (id, idx) = link.uri().strip_prefix("llamp-image:")?.split_once(':')?;
+        Some((id.parse().ok()?, idx.parse().ok()?))
+    }
     pub fn used(&self, selection_end: usize) -> usize {
         let cells = &self.cells;
         let mut used = cells

@@ -1222,6 +1222,51 @@ def image_attach(d):
     assert d.probe() == start and not call.exists()
 
 
+def inline_images(d):
+    from PIL import Image
+
+    root = d.home / "Atlas"
+    source = Image.new("RGB", (150, 80), (238, 143, 12))
+    source.save(root / "probe.png")
+    imgcat = Path(__file__).resolve().parents[2] / "scripts/imgcat"
+    (root / "imgcat").write_bytes(imgcat.read_bytes())
+    # DCS q, palette in percentages, 10 bands of 6 pixels and explicit size.
+    (root / "graphic").write_bytes(
+        b'\x1bP0;0;0q"1;1;135;60#5;2;0;100;0'
+        + b"-".join([b"!135~"] * 10)
+        + b"\x1b\\\r\n"
+    )
+    d.launch()
+    orange = (238, 143, 12)
+    green = (0, 255, 0)
+
+    def count(color):
+        pic = d.screenshot()
+        return sum(n for n, v in pic.getcolors(100000) if v[:3] == color)
+
+    d.run("sh imgcat probe.png")
+    d.wait(lambda: count(orange) == 150 * 80)
+    d.run("cat graphic")
+    d.wait(lambda: count(green) == 135 * 60)
+    d.run("llamp-img -w 28 probe.png")
+    d.wait(lambda: count(orange) > 50000)
+    d.screenshot("terminal-inline")
+    d.run("seq 1 800")
+    d.wait(lambda: count(green) == 0)
+    d.key("shift+Home")
+    d.wait(lambda: count(green) == 135 * 60)
+    d.screenshot("terminal-inline-history")
+    d.key("ctrl+shift+t")
+    assert count(green) == 0
+    d.key("ctrl+shift+w")
+    d.wait(lambda: count(green) == 135 * 60)
+    d.key("shift+End")
+    d.run("printf '\\033[3J\\033[2J\\033[H'")
+    d.key("shift+Home")
+    assert count(orange) == count(green) == 0
+    assert d.probe()[2] == "Atlas"
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1242,6 +1287,7 @@ SCENARIOS = [
     file_graphics,
     file_drop,
     image_attach,
+    inline_images,
 ]
 if __name__ == "__main__":
     if (

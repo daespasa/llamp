@@ -4,6 +4,7 @@ mod codec;
 mod cpu;
 mod desk;
 mod history;
+mod inline;
 mod input;
 mod preview;
 mod raster;
@@ -80,6 +81,7 @@ impl Program {
     }
 }
 struct Tab {
+    gallery: Arc<Mutex<inline::Gallery>>,
     attachment: Option<tempfile::NamedTempFile>,
     device: Option<(Box<desk::devices::Device>, bool)>,
     suggestion: Option<(String, String)>,
@@ -223,7 +225,9 @@ impl Lab {
         let (idle, updates) = std::sync::mpsc::sync_channel(1);
         let id = self.next_id;
         self.next_id += 1;
+        let gallery = Arc::new(Mutex::new(inline::Gallery::default()));
         self.tabs.push(Tab {
+            gallery: gallery.clone(),
             attachment: None,
             device: None,
             suggestion: None,
@@ -277,22 +281,52 @@ impl Lab {
         thread::spawn(move || {
             let mut parser = Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new();
             let mut buf = [0; 32768];
+            let mut scan = inline::Scanner::default();
             while let Ok(n) = reader.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
-                let mut state = screen.lock().unwrap();
-                if let Some(hook) = &shell {
-                    hook.advance(&mut state, &mut parser, &buf[..n]);
-                } else {
-                    state.advance(&mut parser, &buf[..n]);
+                let mut changed = false;
+                let mut trim = agent;
+                scan.feed(&buf[..n], |part| {
+                    use alacritty_terminal::grid::Dimensions;
+                    changed = true;
+                    match part {
+                        inline::Part::Text(bytes) => {
+                            let mut state = screen.lock().unwrap();
+                            if let Some(hook) = &shell {
+                                hook.advance(&mut state, &mut parser, bytes);
+                            } else {
+                                state.advance(&mut parser, bytes);
+                            }
+                            trim |= state.has_spare_rows();
+                        }
+                        inline::Part::Image(image) => {
+                            let (cols, rows) = {
+                                let state = screen.lock().unwrap();
+                                let g = state.term.grid();
+                                (g.columns() as u32, g.screen_lines() as u32)
+                            };
+                            // Decode, resize and compress outside both locks.
+                            let prepared = image.prepare(cols, rows);
+                            let mut state = screen.lock().unwrap();
+                            gallery
+                                .lock()
+                                .unwrap()
+                                .place(&mut state, &mut parser, prepared);
+                            trim |= state.has_spare_rows();
+                            drop(state);
+                            reclaim();
+                        }
+                    }
+                });
+                if changed {
+                    signals.output();
+                    if trim {
+                        let _ = idle.try_send(());
+                    }
+                    let _ = wake.try_send(());
                 }
-                signals.output();
-                if agent || state.has_spare_rows() {
-                    let _ = idle.try_send(());
-                }
-                drop(state);
-                let _ = wake.try_send(());
             }
             // The PTY can close before the kernel makes the exit status
             // available. Do not lose that last wake or poll all live children.
@@ -468,6 +502,7 @@ impl Lab {
 }
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
+        Some("img") => inline::print_image(),
         Some("cpu") => cpu::run(false),
         Some("desktop") => {
             // Keep multi-MiB previews in independently releasable mappings.
