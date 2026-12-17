@@ -369,7 +369,58 @@ def discovery(d):
     assert d.app.wait(timeout=5) == 0
 
 
-SCENARIOS = [terminal, preferences, background, projects, discovery]
+def fixture(d, name, body):
+    path = d.tools / name
+    path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+    path.chmod(0o700)
+
+
+def agents(d):
+    body = """exec /usr/bin/python3 -c 'import json,sys,os; json.dump(sys.argv[1:]+[os.getcwd()],open(os.environ["HOME"]+"/args","w"))' "$(basename "$0")" "$@" """
+    for name in ("codex-personal", "codex-work"):
+        fixture(d, name, body)
+    prompt = 'Review "changes" $(touch "$HOME/escaped")\nSecond line'
+    d.projects[0]["agents"] = [
+        dict(name="Revisor", model="demo", effort="high", prompt=prompt)
+    ]
+    d.launch()
+    prev = d.probe()
+
+    def read_call():
+        invocation = json.loads(d.read("args"))
+        (d.home / "args").unlink()
+        time.sleep(0.25)
+        assert invocation[-1] == str(d.home / "Atlas")
+        return invocation[:-1]
+
+    d.key("alt+n")
+    d.screenshot("new-session")
+    d.key("Down", "Right", "Down", "Return")
+    assert read_call() == ["codex-personal"]
+    d.key("alt+1")
+    assert read_call() == [
+        "codex-work",
+        "--model",
+        "demo",
+        "-c",
+        "developer_instructions=" + json.dumps(prompt),
+        "-c",
+        'model_reasoning_effort="high"',
+    ]
+    assert not (d.home / "escaped").exists()
+    d.click(64, 68)
+    d.key("Down", "Down", "Down", "Return")
+    assert read_call() == ["codex-work", "resume"]
+    d.click(64, 68, 3)
+    d.key("Down", "Return")
+    assert read_call() == ["codex-personal"]
+    assert prev == d.probe()
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+    assert native(d)["default_account"] == "codex-work"
+
+
+SCENARIOS = [terminal, preferences, background, projects, discovery, agents]
 if __name__ == "__main__":
     if (
         not os.environ.get("DISPLAY")

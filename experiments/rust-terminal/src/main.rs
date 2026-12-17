@@ -20,7 +20,7 @@ use anyhow::Result;
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::{
     io::{Read, Write},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     thread,
 };
 
@@ -33,7 +33,31 @@ impl EventListener for Reply {
         }
     }
 }
+/// One process launched directly in a PTY. Arguments never pass through an
+/// interactive shell, including prompts, paths and remote device names.
+struct Program {
+    executable: std::path::PathBuf,
+    args: Vec<std::ffi::OsString>,
+    env: Vec<(&'static str, std::ffi::OsString)>,
+    title: String,
+    account: Option<usize>,
+}
+impl Program {
+    fn new(executable: impl Into<std::path::PathBuf>, title: impl Into<String>) -> Self {
+        Self {
+            executable: executable.into(),
+            args: vec![],
+            env: vec![],
+            title: title.into(),
+            account: None,
+        }
+    }
+    fn arg(&mut self, value: impl Into<std::ffi::OsString>) {
+        self.args.push(value.into())
+    }
+}
 struct Tab {
+    account: Option<usize>,
     local: bool,
     id: u64,
     selection: input::Selection,
@@ -44,12 +68,17 @@ struct Tab {
     writer: Writer,
     master: Box<dyn MasterPty + Send>,
     idle: std::sync::mpsc::SyncSender<()>,
-    child: Box<dyn portable_pty::Child + Send + Sync>,
+    pid: Option<u32>,
+    status: Arc<OnceLock<u32>>,
+    child: Arc<Mutex<Box<dyn portable_pty::Child + Send + Sync>>>,
 }
 impl Drop for Tab {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let mut child = self.child.lock().unwrap();
+        if self.status.get().is_none() && !matches!(child.try_wait(), Ok(Some(_))) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 struct Lab {
@@ -98,14 +127,10 @@ impl Lab {
         &mut self,
         project: usize,
         path: Option<std::path::PathBuf>,
-        program: Option<&std::path::Path>,
+        program: Option<Program>,
     ) -> Result<()> {
-        let title = if let Some(program) = program {
-            program
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
+        let title = if let Some(program) = &program {
+            program.title.clone()
         } else {
             (1..)
                 .map(|i| {
@@ -125,11 +150,20 @@ impl Lab {
         };
         let size = self.size;
         let pair = native_pty_system().openpty(size)?;
-        let mut cmd =
-            CommandBuilder::new(program.unwrap_or_else(|| std::path::Path::new("/bin/bash")));
-        if program.is_none() {
+        let mut cmd = if let Some(program) = &program {
+            let mut cmd = CommandBuilder::new(&program.executable);
+            for arg in &program.args {
+                cmd.arg(arg);
+            }
+            for (key, value) in &program.env {
+                cmd.env(key, value);
+            }
+            cmd
+        } else {
+            let mut cmd = CommandBuilder::new("/bin/bash");
             cmd.arg("-i");
-        }
+            cmd
+        };
         if let Some(dir) = &path {
             cmd.cwd(dir);
         }
@@ -139,6 +173,10 @@ impl Lab {
         let mut reader = pair.master.try_clone_reader()?;
         let writer = Arc::new(Mutex::new(pair.master.take_writer()?));
         let child = pair.slave.spawn_command(cmd)?;
+        let pid = child.process_id();
+        let child = Arc::new(Mutex::new(child));
+        let weak_child = Arc::downgrade(&child);
+        let status = Arc::new(OnceLock::new());
         let screen = Arc::new(Mutex::new(Screen::new(
             TermSize::new(size.cols as _, size.rows as _),
             Reply(writer.clone()),
@@ -149,6 +187,7 @@ impl Lab {
         self.next_id += 1;
         self.tabs.push(Tab {
             local: program.is_none(),
+            account: program.as_ref().and_then(|p| p.account),
             id,
             selection: input::Selection::default(),
             idle: idle.clone(),
@@ -158,6 +197,8 @@ impl Lab {
             screen: screen.clone(),
             writer,
             master: pair.master,
+            pid,
+            status: status.clone(),
             child,
         });
         self.focus(self.tabs.len() - 1);
@@ -203,7 +244,26 @@ impl Lab {
                 drop(state);
                 let _ = wake.try_send(());
             }
-            let _ = wake.try_send(());
+            // The PTY can close before the kernel makes the exit status
+            // available. Do not lose that last wake or poll all live children.
+            let mut delay = 1;
+            while let Some(c) = weak_child.upgrade() {
+                let mut child = c.lock().unwrap();
+                match child.try_wait() {
+                    Ok(None) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    result => {
+                        let code = result.ok().flatten().map_or(1, |s| s.exit_code());
+                        let _ = status.set(code);
+                        let _ = wake.try_send(());
+                        break;
+                    }
+                }
+                drop(child);
+                drop(c);
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+                delay = (delay * 2).min(250);
+            }
         });
         Ok(())
     }
@@ -262,7 +322,7 @@ impl Lab {
     }
     fn reap(&mut self) -> bool {
         for i in (0..self.tabs.len()).rev() {
-            if matches!(self.tabs[i].child.try_wait(), Ok(Some(_))) {
+            if self.tabs[i].status.get().is_some() {
                 self.close(i);
             }
         }

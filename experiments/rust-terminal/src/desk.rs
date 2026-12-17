@@ -15,6 +15,7 @@ const SIDE: i32 = 248;
 const HEADER: i32 = 44;
 const MENU: i32 = 244;
 
+mod agents;
 mod jobs;
 mod preferences;
 mod projects;
@@ -25,6 +26,10 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Session(usize),
+    StartAgent(usize, Option<usize>, bool),
+    AddAgent(usize),
+    Accounts(usize),
     ProjectMenu,
     EditProject(Option<usize>),
     EditAgent(Option<usize>),
@@ -183,18 +188,18 @@ impl Desk {
     fn launch(&self, lab: &mut Lab, p: usize, agent: Option<usize>) -> Result<()> {
         let path = self.workspace.projects[p].path.clone();
         anyhow::ensure!(path.is_dir(), "Directorio no disponible");
-        lab.launch(
-            p,
-            Some(path),
-            agent
-                .map(|i| {
-                    self.workspace.profiles[i]
-                        .program
-                        .as_deref()
-                        .ok_or_else(|| anyhow::anyhow!("No se ha encontrado Codex"))
-                })
-                .transpose()?,
-        )
+        let program = agent
+            .map(|i| self.workspace.codex(i, None, false, None))
+            .transpose()?;
+        lab.launch(p, Some(path), program)
+    }
+    fn project(&self, lab: &Lab) -> usize {
+        let p = lab.tabs[lab.active].project;
+        if p < self.workspace.projects.len() {
+            p
+        } else {
+            self.workspace.selected
+        }
     }
     pub fn remember(&mut self, lab: &Lab) -> Result<()> {
         if let Some(t) = lab.tabs.get(lab.active)
@@ -309,7 +314,7 @@ impl Desk {
     }
     fn header(&mut self, lab: &Lab) {
         let w = self.width;
-        let p = lab.tabs[lab.active].project;
+        let p = self.project(lab);
         self.paint.begin(w, HEADER, PANE);
         self.paint.rect(0, 43, w, 1, 0, RULE);
         for (i, (icon, action)) in [
@@ -358,7 +363,8 @@ impl Desk {
                 self.paint
                     .rect(x, 6, span - 4, 32, 7, if selected { ACTIVE } else { HOVER });
             }
-            self.paint.icon(x + 10, 14, ico!("utilities-terminal"), fg);
+            let (glyph, tint) = self.tab_icon(tab, fg);
+            self.paint.icon(x + 10, 14, glyph, tint);
             self.paint.text(x + 34, 27, span - 69, &tab.title, fg, 16.);
             self.hit(x, 5, span - 4, 34, A::Select(i));
             if selected || self.hover == A::Select(i) || self.hover == A::Close(i) {
@@ -406,7 +412,7 @@ impl Desk {
         }
     }
     fn sidebar(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
-        let p = lab.tabs[lab.active].project;
+        let p = self.project(lab);
         self.paint.begin(SIDE, 88, PANE);
         self.paint.rect(
             10,
@@ -414,7 +420,7 @@ impl Desk {
             192,
             34,
             8,
-            if self.hover == A::More {
+            if self.hover == A::Session(p) {
                 0x303136
             } else {
                 ACTIVE
@@ -423,7 +429,7 @@ impl Desk {
         self.paint.icon(21, 18, ico!("document-new"), TEXT);
         self.paint.text(46, 31, 145, "Nueva sesión", TEXT, 16.);
         self.paint.text(159, 31, 44, "Alt N", MUTED, 14.);
-        self.hit(10, 53, 192, 34, A::More);
+        self.hit(10, 53, 192, 34, A::Session(p));
         self.paint.rect(
             207,
             9,
@@ -522,6 +528,9 @@ impl Desk {
                         projects::color(&project.color, base),
                         project.subtitle.as_str(),
                     )
+                } else if let A::Select(i) = a {
+                    let (glyph, tint) = self.tab_icon(&lab.tabs[*i], base);
+                    (glyph, tint, "")
                 } else {
                     (ico!("utilities-terminal"), base, "")
                 };
@@ -624,7 +633,16 @@ impl Desk {
                 } else {
                     TEXT
                 };
-                self.paint.icon(13, 9, icon, fg);
+                self.paint.icon(
+                    13,
+                    9,
+                    icon,
+                    if let A::Agent(_, i) = action {
+                        self.workspace.account_color(*i)
+                    } else {
+                        fg
+                    },
+                );
                 self.paint.text(40, 22, MENU - 52, title, fg, 15.8);
                 self.paint
                     .show(c, win, gc, menu.x, menu.y + 34 * i as i32)?;
@@ -823,6 +841,11 @@ impl Desk {
             }
             return A::None;
         }
+        if button == 3
+            && let A::Agent(p, _) | A::Session(p) = a
+        {
+            return A::Accounts(p);
+        }
         if button == 3 {
             self.options(lab, x, y, a);
             return A::None;
@@ -915,12 +938,21 @@ impl Desk {
             "0" if ctrl => Some(A::Zoom(0)),
             "k" if ctrl => Some(A::FindProject),
             "b" if ctrl => Some(A::Toggle),
-            "n" if alt => Some(A::More),
+            "n" if alt => Some(A::Session(self.project(lab))),
+            "1" | "2" | "3" if alt && !ctrl => {
+                let p = self.project(lab);
+                let idx = (key.as_bytes()[0] - b'1') as usize;
+                if idx < self.workspace.projects[p].agents.len() {
+                    Some(A::StartAgent(p, Some(idx), false))
+                } else {
+                    Some(A::Session(p))
+                }
+            }
             "f1" => Some(A::Help),
             "," if ctrl => Some(A::Preferences),
             "q" if ctrl && shift => Some(A::Exit),
             "f2" => Some(A::Rename(lab.active)),
-            "t" if ctrl && shift => Some(A::New(lab.tabs[lab.active].project)),
+            "t" if ctrl && shift => Some(A::New(self.project(lab))),
             "w" if ctrl && shift => Some(A::Close(lab.active)),
             "tab" if ctrl && shift => Some(A::Prev),
             "tab" | "pagedown" if ctrl => Some(A::Next),
@@ -932,9 +964,17 @@ impl Desk {
         }
     }
     pub fn act(&mut self, lab: &mut Lab, a: A) -> A {
-        let p = lab.tabs[lab.active].project;
+        let p = self.project(lab);
         let mut launch = None;
         match a {
+            A::Session(i) => self.new_session(i),
+            A::Accounts(i) => self.accounts(i),
+            A::StartAgent(i, j, resume) => self.start_agent(lab, i, j, resume),
+            A::AddAgent(i) => {
+                self.dismiss();
+                self.edit_project(Some(i));
+                self.edit_agent(None);
+            }
             A::ProjectMenu => self.popup(
                 8,
                 90,
@@ -953,7 +993,10 @@ impl Desk {
                     ),
                 ],
             ),
-            A::EditProject(i) => self.edit_project(i),
+            A::EditProject(i) => {
+                self.dismiss();
+                self.edit_project(i)
+            }
             A::EditAgent(i) => self.edit_agent(i),
             A::RemoveAgent(i) => self.remove_agent(i),
             A::Browse(key) => self.browse(key, None),
@@ -1065,10 +1108,11 @@ impl Desk {
 
             _ => return a,
         }
-        if let Some((i, agent)) = launch
-            && let Err(e) = self.launch(lab, i, agent)
-        {
-            self.message = e.to_string();
+        if let Some((i, agent)) = launch {
+            match self.launch(lab, i, agent) {
+                Ok(()) => self.dismiss(),
+                Err(e) => self.error(e),
+            }
         }
         self.dirty = true;
         A::None

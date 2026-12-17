@@ -23,7 +23,7 @@ impl Desk {
             && !self.overlay()
             && t.master
                 .process_group_leader()
-                .is_some_and(|p| Some(p as u32) == t.child.process_id())
+                .is_some_and(|p| Some(p as u32) == t.pid)
     }
     pub fn link(&mut self, link: String) {
         if let Ok(url) = url::Url::parse(&link)
