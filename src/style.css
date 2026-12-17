@@ -1068,4 +1068,31 @@ footer button:last-child .icon:last-child {
   color: var(--muted);
   font-size: 12px;
 }
-#rows .line > button.active { background: #ffffff10; }
+#rows .line > button.active {
+  background: #ffffff10;
+}
+.jira-results article {
+  padding: 10px 0;
+  border-top: 1px solid #ffffff14;
+  user-select: text;
+}
+.jira-results p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.clipboard-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+}
+.preview-body img {
+  cursor: zoom-in;
+}
+.preview-body img.actual-size {
+  cursor: zoom-out;
+  max-width: none;
+  max-height: none;
+  width: auto;
+  height: auto;
+}

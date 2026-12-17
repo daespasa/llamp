@@ -9,3 +9,5 @@ pub mod quota;
 #[path = "../../src-tauri/src/tools.rs"]
 pub mod tools;
 pub use commands::{discover,handle,init,rank};
+#[path = "../../src-tauri/src/issues.rs"]
+pub mod issues;

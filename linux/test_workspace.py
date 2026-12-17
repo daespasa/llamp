@@ -25,6 +25,57 @@ class WorkspaceTest(unittest.TestCase):
         ws.save(data, path)
         self.assertEqual(ws.load(path)["projects"][0]["name"], "Nuevo")
 
+    def test_migration(self):
+        import os, sqlite3
+        from contextlib import closing
+
+        legacy = self.root / "io.github.daespasa.termy"
+        local = legacy / "localstorage"
+        local.mkdir(parents=True)
+        project = dict(
+            name="Demo",
+            path=str(self.root),
+            color="Menta",
+            group="Equipo",
+            agents=[dict(name="Review", instruction="Tests", effort="high")],
+        )
+        data = dict(
+            projects=[project],
+            account="codex-work",
+            name="Demo",
+            selected=str(self.root),
+            devices=[dict(host="build", user="demo", port="2200")],
+            restore=True,
+            openProjects=[str(self.root)],
+        )
+        with closing(sqlite3.connect(local / "tauri_localhost_0.localstorage")) as db:
+            db.execute("CREATE TABLE ItemTable (key TEXT,value BLOB)")
+            db.execute(
+                "INSERT INTO ItemTable VALUES (?,?)",
+                ("termy-v1", json.dumps(data).encode("utf-16le")),
+            )
+            db.commit()
+        with closing(sqlite3.connect(legacy / "commands.sqlite3")) as db:
+            db.execute("CREATE TABLE flows(name TEXT)")
+            db.execute("INSERT INTO flows VALUES ('test')")
+            db.commit()
+        config = self.root / "workspace.json"
+        with patch.object(ws, "CONFIG", config), patch.dict(
+            os.environ, XDG_DATA_HOME=str(self.root)
+        ):
+            saved = ws.load(config)
+            self.assertEqual(saved["projects"][0]["agents"][0]["prompt"], "Tests")
+            self.assertEqual(saved["projects"][0]["agents"][0]["effort"], "high")
+            self.assertEqual(saved["devices"][0]["target"], "demo@build")
+            self.assertEqual(saved["projects"][0]["color"], "mint")
+            self.assertEqual(saved["default_account"], "codex-work")
+            self.assertTrue(saved["restore"])
+            saved["nickname"] = "New"
+            ws.save(saved, config)
+            self.assertEqual(ws.load(config)["nickname"], "New")
+        with closing(sqlite3.connect(self.root / "termy/commands.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT name FROM flows").fetchone()[0], "test")
+
     def test_limits(self):
         folder = self.root / "sessions" / dt.date.today().strftime("%Y/%m/%d")
         folder.mkdir(parents=True)

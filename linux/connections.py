@@ -27,6 +27,13 @@ def branch_ticket(branch):
 
 
 def issues(text, sprint=False):
+    if not READER:
+        from bridge import request
+
+        rows = request("jira_search", text=text, sprint=sprint)
+        if isinstance(rows, dict):
+            raise ValueError(rows["error"])
+        return rows
     if not READER or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", HOST):
         raise ValueError(
             "Configura el lector de Jira en connections.json o utiliza acli desde Herramientas."
@@ -105,11 +112,15 @@ def safe_note(vault, path):
     return actual
 
 
-def notes(directory, query="", only_project=True, vault=VAULT):
+def notes(directory, query="", only_project=True, vault=VAULT, relative=""):
     if not vault or not vault.is_dir():
         raise ValueError("No se encuentra la bóveda.")
-    pid = project_id(directory)
-    sub = vault / "10-Proyectos" / pid if pid else None
+    pid = None if relative else project_id(directory) or Path(directory).name
+    sub = (
+        vault / relative if relative else vault / "10-Proyectos" / pid if pid else None
+    )
+    if sub and not sub.resolve().is_relative_to(vault.resolve()):
+        raise ValueError("La carpeta de notas debe estar en la bóveda.")
     scoped = only_project and sub and sub.is_dir()
     folder = sub if scoped else vault
     hits = []

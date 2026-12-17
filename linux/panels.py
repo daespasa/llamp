@@ -123,10 +123,11 @@ class Browser(Gtk.Box):
 class Library(Gtk.Box):
     """Panel bajo demanda, sin transferir contenidos al terminal."""
 
-    def __init__(self, mode, directory, branch, close, later):
+    def __init__(self, mode, directory, branch, close, later, folder=""):
         import connections as api
 
         self.vault = api.VAULT
+        self.folder = folder
 
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.api = api
@@ -214,7 +215,9 @@ class Library(Gtk.Box):
             self.request(lambda: self.api.issues(text, filtered), self.tickets)
         else:
             self.request(
-                lambda: self.api.notes(self.directory, text, filtered, self.vault),
+                lambda: self.api.notes(
+                    self.directory, text, filtered, self.vault, self.folder
+                ),
                 self.list_notes,
             )
 
@@ -237,7 +240,7 @@ class Library(Gtk.Box):
             link = (
                 self.api.URL + "/browse/" + key
                 if re.fullmatch(r"https://[A-Za-z0-9.-]+", self.api.URL)
-                else ""
+                else item.get("url") or ""
             )
             card = add(self.rows, box(True, 5, style="strip", pad=9))
             row = add(card, box(spacing=4))
@@ -245,9 +248,15 @@ class Library(Gtk.Box):
                 row,
                 button(
                     key,
-                    lambda url=link: self.link(url),
+                    lambda url=link, key=key: (
+                        self.link(url)
+                        if url
+                        else Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(
+                            key, -1
+                        )
+                    ),
                     "web-browser",
-                    "Abrir en Jira",
+                    "Abrir en Jira" if link else "Copiar clave",
                     "accent small",
                 ),
             )
@@ -256,7 +265,7 @@ class Library(Gtk.Box):
                 row,
                 button(
                     None,
-                    lambda url=link: Gtk.Clipboard.get(
+                    lambda url=link or key: Gtk.Clipboard.get(
                         Gdk.SELECTION_CLIPBOARD
                     ).set_text(url, -1),
                     "edit-copy",

@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { modal, item, btn, el, line, dlg, fail, palette } from "./ui";
+import { modal, field, item, btn, el, line, dlg, fail, palette } from "./ui";
 import { query } from "./terminal";
 export function connections(app) {
   const { cfg, save, launch, scan } = app;
@@ -80,6 +80,7 @@ export function connections(app) {
           ),
         );
     }
+    dlg.append(item("Buscar en Jira", "issue", jira));
     dlg.append(el("hr"), el("h3", "", "Agentes locales"));
     for (const profile of info.codex)
       dlg.append(
@@ -134,7 +135,69 @@ export function connections(app) {
       }),
     );
   }
-  async function vault() {
+  async function jira() {
+    modal("Buscar en Jira");
+    const text = field("Clave o título", "");
+    text.maxLength = 120;
+    const toggle = el("input");
+    toggle.type = "checkbox";
+    const label = el("label", "", "Sprint abierto");
+    label.prepend(toggle);
+    const results = el("div", "jira-results");
+    let version = 0;
+    async function search() {
+      const id = ++version;
+      results.textContent = "Consultando…";
+      try {
+        const rows = await query("jira_search", {
+          text: text.value,
+          sprint: toggle.checked,
+        });
+        if (id !== version || !results.isConnected) return;
+        results.textContent = rows.length ? "" : "Sin resultados";
+        for (const row of rows) {
+          const card = el("article");
+          card.append(
+            line(
+              btn(row.key, "issue", () =>
+                row.url
+                  ? app.browse(row.url)
+                  : navigator.clipboard.writeText(row.key),
+              ),
+              el("small", "dim", row.status),
+              btn("Copiar", "edit-copy", () =>
+                navigator.clipboard.writeText(row.url || row.key),
+              ),
+            ),
+            el("p", "", row.title),
+            el(
+              "small",
+              "dim",
+              [row.person, row.priority].filter(Boolean).join(" · "),
+            ),
+          );
+          results.append(card);
+        }
+      } catch (e) {
+        if (id === version) results.textContent = String(e);
+      }
+    }
+    text.onkeydown = (e) => {
+      if (e.key === "Enter") search();
+    };
+    dlg.append(line(label, btn("Buscar", "edit-find", search)), results);
+    text.focus();
+    const branch = await query("branch", { path: app.project().path }).catch(
+      () => "",
+    );
+    if (!version && !text.value && typeof branch === "string")
+      text.value =
+        branch
+          .toUpperCase()
+          .replaceAll("_", "-")
+          .match(/\b[A-Z][A-Z0-9]{1,14}-[1-9][0-9]{0,8}\b/)?.[0] || "";
+  }
+  async function vault(all = false) {
     if (!cfg.vault) {
       const dir = await open({
         directory: true,
@@ -149,22 +212,66 @@ export function connections(app) {
       fail(e);
       return [];
     });
-    const lines = notes.map((n) => [
-      n,
-      "accessories-text-editor",
-      () => {
-        modal(n);
-        dlg.append(
-          item("Leer en Llamp", "document-open", () =>
-            app.previewNote(folder, n),
-          ),
-          item("Abrir en Obsidian", "accessories-text-editor", () =>
-            query("obsidian", { path: folder + "/" + n }),
-          ),
-        );
-      },
-    ]);
+    const project = app.project();
+    const prefix =
+      project.notesFolder ||
+      "10-Proyectos/" + project.path.split(/[\\/]/).pop() + "/";
+    const scoped = notes.filter((n) =>
+      n.replaceAll("\\", "/").startsWith(prefix),
+    );
+    const visible = scoped.length && all !== true ? scoped : notes;
+    const lines = visible
+      .sort(
+        (a, b) =>
+          Number(b.endsWith("Estado.md")) - Number(a.endsWith("Estado.md")),
+      )
+      .map((n) => [
+        n,
+        "accessories-text-editor",
+        () => {
+          modal(n);
+          dlg.append(
+            item("Vincular carpeta de esta nota al proyecto", "folder", () => {
+              const normalized = n.replaceAll("\\", "/");
+              project.notesFolder = normalized.slice(
+                0,
+                normalized.lastIndexOf("/") + 1,
+              );
+              save();
+              vault();
+            }),
+            item("Leer en Llamp", "document-open", () =>
+              app.previewNote(folder, n),
+            ),
+            item("Abrir en Obsidian", "accessories-text-editor", () =>
+              query("obsidian", { path: folder + "/" + n }),
+            ),
+          );
+        },
+      ]);
     palette("Obsidian", (q) => [
+      ...(scoped.length
+        ? [
+            [
+              all === true ? "Solo el proyecto actual" : "Toda la bóveda",
+              "folder",
+              () => vault(all !== true),
+            ],
+          ]
+        : []),
+      ...(project.notesFolder
+        ? [
+            [
+              "Desvincular carpeta del proyecto",
+              "folder",
+              () => {
+                delete project.notesFolder;
+                save();
+                vault(true);
+              },
+            ],
+          ]
+        : []),
       [
         "Desconectar bóveda",
         "window-close",
@@ -178,5 +285,5 @@ export function connections(app) {
         .slice(0, 100),
     ]);
   }
-  return { connect, vault };
+  return { connect, vault, jira };
 }

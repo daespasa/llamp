@@ -56,8 +56,9 @@ def project_dialog(win, project):
         ("name", "Nombre"),
         ("group", "Grupo"),
         ("subtitle", "Descripción opcional"),
+        ("notesFolder", "Obsidian · carpeta relativa en la bóveda"),
     ]:
-        col = add(top, box(True, 4), True) if key != "subtitle" else body
+        col = add(top, box(True, 4), True) if key in ("name", "group") else body
         add(col, label(title, "muted"))
         field = entries[key] = add(
             col, Gtk.Entry(text=draft.get(key, ""), activates_default=True)
@@ -199,6 +200,8 @@ def device_editor(parent, item=None):
     if item and device_key(item).startswith("alias:"):
         fields["target"].set_editable(False)
     line(("group", "Grupo"), ("type", "Tipo de dispositivo"))
+    pin = add(body, Gtk.CheckButton(label="Fijar dispositivo"))
+    pin.set_active(draft.get("pin", False))
     line(("os", "Sistema operativo"), ("version", "Versión"))
     line(("specs", "Características"), ("tags", "Etiquetas"))
     fields["specs"].set_placeholder_text("4 CPU · 8 GB RAM")
@@ -223,6 +226,7 @@ def device_editor(parent, item=None):
             fields[k].grab_focus()
             error.set_text("Usa una fecha válida con formato AAAA-MM-DD.")
             continue
+        draft["pin"] = pin.get_active()
         draft["name"] = draft["name"] or draft["target"]
         draft["id"] = device_key(item) if item else str(uuid4())
         dialog.destroy()
@@ -288,6 +292,16 @@ def devices_dialog(win):
                     )
                 )
             refresh()
+
+    def hide(alias):
+        win.data.setdefault("hidden_hosts", []).append(alias)
+        win.save()
+        refresh()
+
+    def reveal():
+        win.data["hidden_hosts"] = []
+        win.save()
+        refresh()
 
     def link(item):
         if item not in saved:
@@ -391,6 +405,17 @@ def devices_dialog(win):
                         "small",
                     ),
                 )
+                if items is imported:
+                    add(
+                        row,
+                        button(
+                            None,
+                            lambda h=d["target"]: hide(h),
+                            "window-close",
+                            "Ocultar alias",
+                            "small",
+                        ),
+                    )
                 if items is saved:
                     reset = device_key(d).startswith("alias:")
                     add(
@@ -403,6 +428,8 @@ def devices_dialog(win):
                             "small",
                         ),
                     )
+        if win.data.get("hidden_hosts"):
+            add(rows, button("Mostrar alias ocultos", reveal, "view-refresh"))
         if not rows.get_children():
             add(
                 rows,

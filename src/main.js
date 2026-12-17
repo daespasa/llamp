@@ -115,7 +115,8 @@ function preferences(first = false) {
     links,
   );
 }
-const { connect, vault } = connections({
+const { connect, vault, jira } = connections({
+  project,
   previewNote: (root, n) =>
     explorer.view.show({ root, parts: n.split(/[\\/]/), path: root + "/" + n }),
   servers: fleet.manager,
@@ -135,6 +136,7 @@ const events = {
   alerts: () => cfg.alerts,
 };
 const explorer = files({
+  attach: (path) => image(path),
   query,
   project,
   open,
@@ -772,10 +774,64 @@ function states() {
     e.classList.toggle("live", live);
   }
 }
-async function image() {
-  const path = await open({
-    filters: [{ name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp"] }],
+async function clipboardImage() {
+  const target = account;
+  modal("Imagen del portapapeles");
+  const hint = el("p", "dim", "Pega una imagen PNG con Ctrl+V o ⌘V.");
+  dlg.append(hint);
+
+  let loaded = false;
+  async function show(file) {
+    if (loaded || !file || !hint.isConnected || !dlg.open) return;
+    if (file.size > 9 * 1024 * 1024) return fail("La captura supera 9 MiB.");
+    loaded = true;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (!hint.isConnected || !dlg.open) return;
+      const preview = el("img", "clipboard-preview");
+      preview.src = reader.result;
+      hint.replaceWith(preview);
+      actions("Adjuntar a " + target, async () => {
+        const path = await query("clip_png", {
+          data: reader.result.split(",")[1],
+        });
+        dlg.close();
+        runCodex({ account: target, image: path });
+      });
+    };
+    reader.readAsDataURL(file);
+  }
+  const paste = (e) => {
+    const file = Array.from(e.clipboardData?.files || []).find(
+      (f) => f.type === "image/png",
+    );
+    if (file) {
+      e.preventDefault();
+      show(file);
+    }
+  };
+  dlg.addEventListener("paste", paste);
+  dlg.addEventListener("close", () => dlg.removeEventListener("paste", paste), {
+    once: true,
   });
+  try {
+    const item = (await navigator.clipboard.read()).find((i) =>
+      i.types.includes("image/png"),
+    );
+    if (item) await show(await item.getType("image/png"));
+  } catch {
+    /* The focused dialog also supports direct paste. */
+  }
+}
+async function image(selected) {
+  const path =
+    typeof selected === "string"
+      ? selected
+      : await open({
+          filters: [
+            { name: "Imagen", extensions: ["png", "jpg", "jpeg", "webp"] },
+          ],
+        });
   if (path && (await ask("¿Adjuntar " + path + " a " + account + "?")))
     runCodex({ image: path });
 }
@@ -912,6 +968,14 @@ async function commands() {
   const entries = [
     ["Archivos del proyecto", "tree", showFiles, "Ctrl ⇧ L"],
     ["Abrir archivo", "document-open", explorer.pick, "Ctrl ⇧ O"],
+    [
+      "Imagen del portapapeles",
+      "image-x-generic",
+      clipboardImage,
+      "Ctrl Alt V",
+    ],
+    ["Renombrar sesión", "document-edit", () => rename(active), "F2"],
+    ["Editar proyecto y agentes", "document-edit", () => editProject()],
     ["Nueva terminal", "utilities-terminal", () => launch(), "Ctrl ⇧ T"],
     [
       "Worktrees de Git",
@@ -943,6 +1007,7 @@ async function commands() {
       },
     ],
     ["Notas de Obsidian", "accessories-text-editor", vault],
+    ["Buscar en Jira", "issue", jira],
     ["Conexiones · GitHub, GitLab, Jira y Obsidian", "settings", connect],
     ["Perfil y preferencias", "profile", () => preferences()],
     ["Añadir proyecto", "folder-new", addProject],
@@ -1015,6 +1080,8 @@ function shortcut(e) {
   let fn;
   if (ctrl && (e.shiftKey || e.metaKey)) {
     fn = {
+      j: jira,
+      n: vault,
       l: showFiles,
       o: explorer.pick,
       t: () => launch(),
@@ -1028,6 +1095,18 @@ function shortcut(e) {
       v: async () => active.t.paste(await navigator.clipboard.readText()),
     }[k];
   }
+  if (k === "f2") fn = () => rename(active);
+  if (ctrl && e.altKey && k === "v") fn = clipboardImage;
+  if (ctrl && ["pageup", "pagedown"].includes(k))
+    fn = () =>
+      focus(
+        sessions[
+          (sessions.indexOf(active) +
+            (k === "pageup" ? -1 : 1) +
+            sessions.length) %
+            sessions.length
+        ],
+      );
   if (ctrl && k === ",") fn = () => preferences();
   if (ctrl && active.prompt && !fn)
     fn = {

@@ -30,7 +30,7 @@ def detected_profiles():
         and not found["codex-work"].exists()
     ):
         found["codex-work"] = HOME / ".codex"
-    if found.get("codex-work") == found.get("codex"):
+    if any(v == found.get("codex") for k, v in found.items() if k != "codex"):
         found.pop("codex", None)
     return dict(
         sorted(found.items(), key=lambda item: (item[0] != "codex-work", item[0]))

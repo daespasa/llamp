@@ -587,6 +587,7 @@ class Window(Gtk.ApplicationWindow):
                 ),
                 self.close_extra,
                 later,
+                self.project.get("notesFolder",""),
             )
         )
         self.extra.entry.grab_focus()

@@ -1,8 +1,8 @@
 import { $, el, btn, tool, fail, dlg, line, icon } from "./ui";
 import { viewer, glyph } from "./preview";
 
-export function files({ query, project, windows, open, panes, fit }) {
-  const view = viewer($("#preview"), fit);
+export function files({ query, project, windows, open, panes, fit, attach }) {
+  const view = viewer($("#preview"), fit, attach);
   let root = "",
     hidden = false,
     cache = new Map(),

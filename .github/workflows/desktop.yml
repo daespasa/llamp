@@ -18,12 +18,11 @@ jobs:
             kind: deb
           - os: windows-latest
             kind: nsis
-          - os: macos-26
+          - os: macos-15
             kind: dmg
-          - os: macos-26
+          - os: macos-15-intel
             kind: dmg
-            target: x86_64-apple-darwin
-    name: ${{ matrix.target || matrix.os }} (${{ matrix.kind }})
+    name: ${{ matrix.os }} (${{ matrix.kind }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -41,26 +40,15 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libgtk-4-dev libvte-2.91-gtk4-dev python3-gi-cairo python3-pil python3-pygments gir1.2-vte-2.91 gir1.2-webkit2-4.1 poppler-utils xvfb xauth xdotool
       - run: rustup update stable --no-self-update
       - run: rustup default stable
-      - if: matrix.target
-        run: rustup target add ${{ matrix.target }}
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             src-tauri/target/release
-            src-tauri/target/x86_64-apple-darwin/release
-          key: ${{ matrix.target || matrix.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: ${{ matrix.target || matrix.os }}-rust-
+          key: ${{ matrix.os }}-rust-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: ${{ matrix.os }}-rust-
       - run: npm ci
-      - if: matrix.target == null
-        run: cargo test --locked --release --lib --manifest-path src-tauri/Cargo.toml
-      - if: matrix.target
-        run: cargo test --locked --release --lib --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }} --no-run
-      - name: Native WebView and PTY smoke test
-        if: "inputs.bundle == false && runner.os != 'Linux' && matrix.target == null"
-        run: node tests/native-smoke.mjs
-      - if: inputs.bundle && matrix.target
-        run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.kind }} --ci
+      - run: cargo test --locked --release --lib --manifest-path src-tauri/Cargo.toml
       - name: Native Linux desktop
         if: runner.os == 'Linux'
         working-directory: linux
@@ -71,15 +59,17 @@ jobs:
           bash test.sh
       - if: inputs.bundle && runner.os == 'Linux'
         run: bash linux/package.sh
-      - if: inputs.bundle && matrix.target == null && runner.os != 'Linux'
+      - if: inputs.bundle && runner.os != 'Linux'
         run: npm run tauri build -- --bundles ${{ matrix.kind }} --ci
+      - name: Native WebView and PTY smoke test
+        if: runner.os != 'Linux'
+        run: node tests/native-smoke.mjs
       - if: inputs.bundle
         uses: actions/upload-artifact@v4
         with:
-          name: llamp-${{ matrix.target || matrix.os }}
+          name: llamp-${{ matrix.os }}
           if-no-files-found: error
           path: |
             linux/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/dmg/*.dmg
-            src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg

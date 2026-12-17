@@ -35,7 +35,7 @@ export function glyph(name) {
       ? "code"
       : "file";
 }
-export function viewer(panel, refit) {
+export function viewer(panel, refit, attach) {
   let current,
     dispose = () => {};
   function close() {
@@ -92,6 +92,10 @@ export function viewer(panel, refit) {
           new Blob([bytes], { type: "image/" + images[ext] }),
         );
         dispose = () => URL.revokeObjectURL(img.src);
+        actions.append(
+          tool("Adjuntar a Codex", "codex", () => attach(file.path)),
+        );
+        img.onclick = () => img.classList.toggle("actual-size");
         body.replaceChildren(img);
         return;
       }

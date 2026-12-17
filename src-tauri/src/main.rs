@@ -16,6 +16,44 @@ use tauri::{
     Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
+#[derive(Default)]
+struct Clips(Mutex<Vec<PathBuf>>);
+impl Clips {
+    fn save(&self, base: &Path, data: &str) -> Result<PathBuf, String> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        if data.len() > 12 * 1024 * 1024 {
+            return Err("Imagen demasiado grande".into());
+        }
+        let image = STANDARD.decode(data).map_err(|_| "Imagen no válida")?;
+        if !image.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err("Se necesita una imagen PNG".into());
+        }
+        let mut files = self.0.lock().unwrap();
+        let file = base.join(format!(
+            "clip-{}-{}.png",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut writer = opts
+            .open(&file)
+            .map_err(|_| "No se pudo guardar la imagen")?;
+        files.push(file.clone());
+        writer
+            .write_all(&image)
+            .map_err(|_| "Error al guardar la imagen")?;
+        Ok(file)
+    }
+}
 struct Session {
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
@@ -343,6 +381,27 @@ async fn query(window: WebviewWindow, params: Value) -> Result<Value, String> {
                     .filter(|dir| Path::new(dir).is_dir())
                     .collect::<Vec<_>>()));
             }
+            "clip_png" => {
+                let base = window
+                    .path()
+                    .app_data_dir()
+                    .map_err(|_| "Carpeta no disponible")?;
+                return Ok(json!(window.state::<Clips>().save(
+                    &base,
+                    params["data"].as_str().ok_or("Imagen no válida")?
+                )?));
+            }
+            "jira_search" => return llamp::issues::search(&params),
+            "branch" => {
+                let root = Path::new(params["path"].as_str().ok_or("Proyecto no válido")?);
+                let git = program("git").ok_or("Git no disponible")?;
+                let out = std::process::Command::new(git)
+                    .current_dir(root)
+                    .args(["branch", "--show-current"])
+                    .output()
+                    .map_err(|_| "No se pudo ejecutar Git")?;
+                return Ok(json!(String::from_utf8_lossy(&out.stdout).trim()));
+            }
             "notes" => {
                 let root = PathBuf::from(params["folder"].as_str().unwrap_or(""));
                 let mut result = Vec::new();
@@ -442,6 +501,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(Sessions::default())
+        .manage(Clips::default())
         .manage(discovery::Search::default())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -460,6 +520,9 @@ fn main() {
         .on_window_event(|w, e| {
             if w.label() == "main" && matches!(e, tauri::WindowEvent::Destroyed) {
                 w.state::<Sessions>().0.lock().unwrap().clear();
+                for path in w.state::<Clips>().0.lock().unwrap().drain(..) {
+                    let _ = fs::remove_file(path);
+                }
                 w.app_handle().exit(0)
             }
         })

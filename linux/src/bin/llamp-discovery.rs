@@ -12,6 +12,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("clients") => {
             json!({"info":profiles::scan(),"clients":tools::detect(serde_json::from_value(v["manual"].clone())?)})
         }
+        Some("jira_search") => {
+            termy_quota::issues::search(&v).unwrap_or_else(|error| json!({"error":error}))
+        }
         Some("profiles") => json!(profiles::profiles()),
         _ => return Err("unknown request".into()),
     };

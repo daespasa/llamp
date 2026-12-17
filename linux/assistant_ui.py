@@ -364,7 +364,6 @@ class Palette:
                 ),
                 ("Bloques de terminal", "Ctrl ⇧ E", "blocks", self.blocks),
                 ("Nuevo flujo de trabajo", "Proyecto", "workflow", self.flow),
-                ("Perfil y preferencias", "Ctrl ,", "settings", w.preferences),
                 (
                     "Acerca de Llamp · Versión, créditos y legal",
                     "",

@@ -34,6 +34,10 @@ const { chromium } = require("playwright"),
                 ssh: ["stage"],
               },
               notes: ["Test.md"],
+              branch: "feat/demo-42",
+              jira_search: [
+                { key: "DEMO-42", title: "Test issue", status: "Open" },
+              ],
               quota: {},
             }[a.params.op] || []
           );
@@ -89,9 +93,7 @@ const { chromium } = require("playwright"),
     assert.equal(await field("Color de acento").inputValue(), "Cielo");
     await field("Nombre o apodo").fill("Sin guardar");
     await click("Créditos y legal");
-    await dialog
-      .getByText("v" + require("../package.json").version)
-      .waitFor();
+    await dialog.getByText("v" + require("../package.json").version).waitFor();
     await shot("about");
     for (const summary of await dialog.locator("summary").all()) {
       await summary.click();
@@ -264,6 +266,7 @@ const { chromium } = require("playwright"),
     await click("Menta");
     await click("Añadir agente");
     await field("Nombre del agente").last().fill("Revisión");
+    await field("Razonamiento").last().selectOption("high");
     await field("Instrucciones del proyecto").last().fill("Revisar cambios");
     await shot("project-editor");
     await click("Guardar");
@@ -276,6 +279,12 @@ const { chromium } = require("playwright"),
     assert.equal(edited.icon, "server");
     assert.equal(edited.color, "Menta");
     assert.equal(edited.agents.at(-1).instruction, "Revisar cambios");
+    assert.equal(edited.agents.at(-1).effort, "high");
+    await click("Fijar proyecto");
+    await click("★ Favoritos");
+    assert((await config()).collapsed.includes("★ Favoritos"));
+    await click("★ Favoritos");
+    await click("Quitar de favoritos");
     await click("Codex · Clic derecho para elegir cuenta");
     await p.waitForFunction(() =>
       starts.some((s) => s.account === "codex-demo" && s.cwd === "/mock/repo"),
@@ -288,6 +297,40 @@ const { chromium } = require("playwright"),
     await click("Conexiones · GitHub, GitLab, Jira y Obsidian");
     for (const x of ["sample", "example", "acli disponible"])
       await p.locator("dialog").getByText(x, { exact: false }).waitFor();
+    await esc();
+    await click("Paleta de comandos");
+    await click("Buscar en Jira");
+    await p.waitForFunction(
+      () => document.querySelector("dialog input")?.value === "DEMO-42",
+    );
+    await click("Buscar");
+    await dialog.getByText("Test issue").waitFor();
+    await esc();
+    await p.keyboard.press("Control+Alt+v");
+    await dialog.getByText("Imagen del portapapeles").waitFor();
+    await p.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(
+        new File(
+          [
+            Uint8Array.from(
+              atob(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+              ),
+              (c) => c.charCodeAt(0),
+            ),
+          ],
+          "demo.png",
+          { type: "image/png" },
+        ),
+      );
+      document
+        .querySelector("dialog")
+        .dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }),
+        );
+    });
+    await dialog.locator(".clipboard-preview").waitFor({ state: "attached" });
     await esc();
     const previous = await config();
     delete previous.devices;
