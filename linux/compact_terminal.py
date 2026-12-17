@@ -536,12 +536,7 @@ class Terminal(Session, Gtk.DrawingArea):
         self.dragging = True
         self.selection = ((row, col), (row, col))
         if e.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
-            import re
-
-            for m in re.finditer(r"\S+", self.canvas.lines(row, 1)[0]):
-                if m.start() <= col < m.end():
-                    self.selection = ((row, m.start()), (row, m.end()))
-                    break
+            self.selection = self.canvas.word(row, col)
         if e.type == Gdk.EventType.TRIPLE_BUTTON_PRESS:
             self.selection = ((row, 0), (row, self.cols))
         self.queue_draw()

@@ -116,6 +116,9 @@ impl Canvas {
     fn lines(&self, start: usize, count: usize) -> Vec<String> {
         self.screen.text(start, count)
     }
+    fn word(&self, row: usize, col: usize) -> selection::Range {
+        self.screen.word((row, col), false)
+    }
     fn selected_text(&self, bounds: selection::Range) -> String {
         self.screen.copy_range(bounds)
     }

@@ -61,11 +61,11 @@ impl TerminalMouse {
         let row = at.0 + s.history_len().saturating_sub(s.offset);
         let col = at.1;
         if m.ctrl {
-            if let Some(link) = s.visual(row).link(col).or_else(|| {
-                let text = s.text(row, 1).pop()?;
-                let (a, b) = word(&text, col, true);
-                Some(text.chars().skip(a).take(b - a).collect())
-            }) {
+            if let Some(link) = s
+                .visual(row)
+                .link(col)
+                .or_else(|| Some(s.copy_range(s.word((row, col), true))))
+            {
                 d.link(link);
             }
             self.button = 0;
@@ -80,12 +80,12 @@ impl TerminalMouse {
         self.time = e.time;
         self.last = Some(at);
         self.start = (row, col);
-        let (lo, hi) = match self.clicks {
-            2 => word(&s.text(row, 1).pop().unwrap_or_default(), col, false),
-            3 => (0, tab.size.cols as usize),
-            _ => (col, col),
+        let bounds = match self.clicks {
+            2 => s.word((row, col), false),
+            3 => ((row, 0), (row, tab.size.cols as usize)),
+            _ => ((row, col), (row, col)),
         };
-        tab.selection.set(((row, lo), (row, hi)), s.discarded);
+        tab.selection.set(bounds, s.discarded);
         A::None
     }
     pub fn motion(&mut self, lab: &mut Lab, d: &Desk, e: &MotionNotifyEvent) -> bool {
@@ -147,24 +147,4 @@ impl TerminalMouse {
         }
         (button == 1).then(|| tab.selected_text())
     }
-}
-fn word(text: &str, x: usize, link: bool) -> (usize, usize) {
-    let chars: Vec<_> = text.chars().collect();
-    let valid = |c: char| {
-        !c.is_whitespace()
-            && if link {
-                !matches!(c, '"' | '\'' | '<' | '>')
-            } else {
-                c.is_alphanumeric() || "_-./~".contains(c)
-            }
-    };
-    let mut lo = x.min(chars.len());
-    let mut hi = lo;
-    while lo > 0 && valid(chars[lo - 1]) {
-        lo -= 1;
-    }
-    while hi < chars.len() && valid(chars[hi]) {
-        hi += 1;
-    }
-    (lo, hi)
 }

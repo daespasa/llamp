@@ -1898,6 +1898,33 @@ def confirm_close(d):
     assert not running(first[0])
 
 
+def unicode_selection(d):
+    d.launch()
+    _, cols, _ = d.probe()
+    text = "A漢e\u0301_token"
+    phrase = "WRAPPED_ENTRY"
+    data = text + "\n" + " " * (cols - 4) + phrase + "  end\n"
+    (d.home / "Atlas" / "unicode.txt").write_text(data)
+    d.key("ctrl+l")
+    d.run("cat unicode.txt")
+    d.click(282, 81, 1, 2)
+    d.key("ctrl+shift+c")
+    assert d.get() == text
+    d.screenshot("unicode-selection")
+    d.run("seq 1 800")
+    time.sleep(0.35)
+    d.key("ctrl+shift+f")
+    d.type(phrase.lower())
+    d.key("Return", "ctrl+shift+c")
+    assert d.get() == phrase
+    d.screenshot("wrapped-search")
+    d.key("Escape", "ctrl+shift+a", "ctrl+shift+c")
+    copied = d.get()
+    assert data in copied and "\0" not in copied and "\x01" not in copied
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=4) == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1932,6 +1959,7 @@ SCENARIOS = [
     slow_reader,
     history_growth,
     confirm_close,
+    unicode_selection,
 ]
 if __name__ == "__main__":
     if (

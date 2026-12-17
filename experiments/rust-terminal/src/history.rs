@@ -1,6 +1,8 @@
 //! Text and sparse style changes are compressed separately so search never decodes styles.
 //! Keep the live grid and a small reflow window in Alacritty. Older physical
 //! rows retain the text they displayed at their original width.
+#[path = "history/text.rs"]
+pub(crate) mod text;
 use crate::codec;
 use alacritty_terminal::{
     Term,
@@ -34,12 +36,7 @@ impl Archive {
     }
     fn append(&mut self, term: &Term<impl EventListener>, y: Line) {
         let row = &term.grid()[y];
-        for cell in &row[..row.line_length()] {
-            self.tail.push(cell.c);
-            if let Some(extra) = cell.zerowidth() {
-                self.tail.extend(extra);
-            }
-        }
+        text::append(&mut self.tail, &row[..row.line_length()]);
         self.finish_line();
     }
     fn finish_line(&mut self) {
@@ -245,7 +242,8 @@ impl<E: EventListener> Screen<E> {
         let mut taken = 0;
         // Read newest first. A row from an older, wider viewport can span
         // several lines here. Do not lose its suffix or split a wide glyph.
-        for (text, style) in text.into_iter().zip(style).rev() {
+        for (mut text, style) in text.into_iter().zip(style).rev() {
+            text::physical(&mut text);
             let cells = Self::decode_cells(&text, &style, width.max(text.chars().count()));
             let first = rows.len();
             let mut rest = cells.as_slice();
@@ -327,6 +325,13 @@ impl<E: EventListener> Screen<E> {
 
     /// The public row numbers used by the desktop start at the oldest saved row.
     pub fn text(&self, start: usize, count: usize) -> Vec<String> {
+        let mut lines = self.encoded_rows(start, count);
+        for row in &mut lines {
+            text::physical(row);
+        }
+        lines
+    }
+    pub(crate) fn encoded_rows(&self, start: usize, count: usize) -> Vec<String> {
         let grid = self.term.grid();
         let history = self.history_len();
         let end = start
@@ -343,12 +348,7 @@ impl<E: EventListener> Screen<E> {
         for n in start.max(archived)..end {
             let row = &grid[Line(n as i32 - history as i32)];
             let mut s = String::new();
-            for cell in &row[..row.line_length()] {
-                s.push(cell.c);
-                if let Some(extra) = cell.zerowidth() {
-                    s.extend(extra);
-                }
-            }
+            text::append(&mut s, &row[..row.line_length()]);
             lines.push(s);
         }
         lines
