@@ -1,5 +1,6 @@
 """Verifica preferencias locales con el perfil temporal de Xvfb."""
 
+from measure import sample
 import os
 import subprocess
 import tempfile
@@ -59,6 +60,7 @@ def test(root):
         key("ctrl+comma")
         spin(lambda: len(checked) == 1)
         assert win.user_label.get_text() == "Alex"
+        sample("profile")
         assert win.profile == "codex-personal"
         assert load(config)["font"] == 16 and not load(config)["notifications"]
         GLib.timeout_add(450, respond)
@@ -66,6 +68,7 @@ def test(root):
         assert len(checked) == 2
         assert load(config)["nickname"] == "Alex"
         assert revision()
+        sample("about")
         for path in LICENSES.values():
             assert (ROOT / "assets" / path).stat().st_size > 100
         print("Perfil, guardado, cancelación, créditos y licencias OK")

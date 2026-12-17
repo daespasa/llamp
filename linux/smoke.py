@@ -1,5 +1,6 @@
 """Prueba de escritorio. Usa una carpeta temporal y un servidor solo en loopback."""
 
+from measure import sample
 import http.server
 import sys
 import tempfile
@@ -202,6 +203,7 @@ def test(folder):
         ]
         assert all(left < right for left, right in pairwise(positions))
         print("Shell y cabecera OK", flush=True)
+        sample("shell")
         if len(sys.argv) > 1:
             capture(win, Path(sys.argv[1]) / "desktop.png")
         win.divide()
@@ -210,6 +212,7 @@ def test(folder):
         assert second != term
         second.feed_child(b"printf test > other.txt\n")
         spin(lambda: (folder / "other.txt").exists())
+        sample("split")
         if len(sys.argv) > 1:
             capture(win, Path(sys.argv[1]) / "columns.png")
         win.select(1)
@@ -227,11 +230,13 @@ def test(folder):
         with patch("termy.form", return_value=["Sesión de prueba"]):
             win.rename()
         assert win.active().get_parent().title == "Sesión de prueba"
+        sample("tabs")
         with patch(
             "connections.issues", return_value=[{"key": "DEMO-1", "title": "Prueba"}]
         ):
             win.library("Jira")
             spin(lambda: len(win.extra.rows.get_children()) == 1)
+            sample("jira")
         with (
             patch("connections.notes", return_value=(["demo.md"], True)),
             patch("connections.read_note", return_value="Texto"),
@@ -242,12 +247,14 @@ def test(folder):
             win.extra.rows.get_children()[0].clicked()
             spin(lambda: len(win.extra.rows.get_children()) == 2)
             assert win.extra.rows.get_children()[-1].get_buffer().get_char_count() == 5
+            sample("obsidian")
         win.close_extra()
         win.find()
         entry = win.find_pop.get_child().get_children()[0]
         entry.set_text("printf")
         entry.emit("activate")
         assert term.query == "printf"
+        sample("search")
         win.find_pop.popdown()
         with patch("termy.form", return_value=["Demo", "", "medium", "Prueba"]) as fake:
             win.edit_agent()
@@ -255,6 +262,7 @@ def test(folder):
             fake.return_value = ["Modificado", "", "high", "Prueba"]
             win.edit_agent(win.project["agents"][-1])
             assert win.project["agents"][-1]["effort"] == "high"
+            sample("agent-editor")
         win.agent_menu()
         win.pop.popdown()
         win.agent_menu()
@@ -276,6 +284,7 @@ def test(folder):
         spin(win.get_visible)
         assert win.active() == term and term.pid == pid and not term.done
         print("Segundo plano OK", flush=True)
+        sample("background")
         win.filter_sessions("Activas")
         spin(lambda: win.selector.tick is None and win.selector.position == 2)
         settings = win.get_settings()
@@ -292,6 +301,7 @@ def test(folder):
         assert win.first is not None
         assert win.new_button.get_visible()
         assert win.tabs.get_children()
+        sample("projects")
         assert not win.book.get_show_tabs()
         win.search.set_text("")
         win.resize(1050, 680)
@@ -307,6 +317,7 @@ def test(folder):
         spin(lambda: win.extra.pix is not None)
         assert win.extra.path.is_file()
         print("Imagen y pestañas OK", flush=True)
+        sample("clipboard-image")
         mock = folder / "codex-work"
         mock.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > args.txt\n')
         mock.chmod(0o700)
@@ -340,6 +351,7 @@ def test(folder):
             assert win.profile == "codex-work"
             assert (folder / "args.txt").read_text().strip() == "resume"
         print("Agente OK", flush=True)
+        sample("codex")
         check_editors(win)
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -348,6 +360,7 @@ def test(folder):
             spin(lambda: win.extra.web.get_title() == "Llamp OK", 12)
             server.shutdown()
         print("Navegador OK", flush=True)
+        sample("browser")
     finally:
         with patch.object(Gtk.Dialog, "run", return_value=Gtk.ResponseType.REJECT):
             assert not win.request_close()

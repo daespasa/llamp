@@ -1,5 +1,6 @@
 """Prueba las teclas reales en una pantalla Xvfb aislada con xdotool."""
 
+from measure import sample
 import os
 import sqlite3
 import subprocess
@@ -79,16 +80,19 @@ def test(folder):
             key("Return")
             spin(lambda: len(p.blocks) == 2)
             assert p.blocks[0][1] == 1 and p.blocks[0][2] >= 150
+            sample("blocks")
             key("ctrl+r")
             spin(lambda: w.pop and w.pop.get_visible())
             type_text("prtf")
             key("Return")
             spin(lambda: p.line() == "printf termy-test; echo")
+            sample("history")
             key("ctrl+u")
             type_text("docker compose logs -f a")
             spin(lambda: p.ghost.get_visible())
             key("Right")
             assert p.line() == "docker compose logs -f api", p.line()
+            sample("completion")
             key("ctrl+u")
             type_text("npm run ")
             key("Tab")
@@ -96,11 +100,13 @@ def test(folder):
             key("Down")
             key("Return")
             assert p.line() == "npm run dev", p.line()
+            sample("scripts")
             key("ctrl+u")
             key("ctrl+p")
             type_text("npm run build")
             key("Return")
             spin(lambda: p.line() == "npm run build")
+            sample("palette")
             key("ctrl+u")
             key("ctrl+shift+e")
             assert w.palette.mode == "blocks" and w.pop.get_visible()
@@ -130,6 +136,7 @@ def test(folder):
                 w.palette.flow(*flow)
             spin(lambda: w.active().done)
             assert (project / "log").read_text() == "unodos"
+            sample("workflow")
             with (
                 patch.object(w, "launch") as start,
                 patch("assistant_ui.form", side_effect=[None, ["failure"]]),
@@ -138,6 +145,7 @@ def test(folder):
                 start.assert_not_called()
                 w.palette.explain("test")
                 assert start.call_args.kwargs["prompt"].endswith("failure")
+                sample("explain")
             fake = folder / "codex-work"
             fake.write_text("#!/bin/sh\nprintf 'Press enter to confirm\\n'\nsleep 1\n")
             fake.chmod(0o700)
@@ -147,8 +155,10 @@ def test(folder):
                 calls = [c.args[1] for c in notify.call_args_list]
                 assert any("atención" in msg for msg in calls), calls
                 assert any("terminado" in msg for msg in calls)
+                sample("alerts")
             drag_device(w)
             print("Arrastre SSH OK", flush=True)
+            sample("ssh")
             print("Avisos simulados OK", flush=True)
             print("Flujos y revisión antes de enviar OK", flush=True)
         finally:

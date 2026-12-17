@@ -1,5 +1,6 @@
 """Fresh Linux installation, Git preview, integrations and local project restore."""
 
+from measure import sample
 from pathlib import Path
 from unittest.mock import patch
 from widgets import Gtk, GLib
@@ -61,9 +62,11 @@ def test(root):
             and win.projects[1]["name"] == "alpha"
         )
         assert win.choose_vault()
+        sample("git-vault")
         GLib.timeout_add(60, respond)
         win.integrations()
         assert seen[-1] == "tools"
+        sample("providers")
     win.select(1)
     data["restore"] = True
     spin(lambda: win.count(1) == 1)
@@ -73,6 +76,11 @@ def test(root):
     assert len(saved["open_projects"]) == 2 and saved["vault"] == str(root)
     other = Window(None, saved, lambda _: None)
     assert other.index == 1 and other.count(0) == other.count(1) == 1
+    other.present()
+    tabs = [other.pages[i].get_nth_page(0).term for i in range(2)]
+    spin(lambda: all(t.pid and t.prompt.line() == "" for t in tabs))
+    assert tabs[0].pid != tabs[1].pid
+    sample("restore")
     other.shutdown()
     other.destroy()
     print("Perfil nuevo, Git selectivo, cuentas, bóveda y restauración OK")

@@ -118,10 +118,11 @@ def run(kind, args, home):
         result["full_mib"] = sample(p.pid)[0]
         if args.images:
             ImageGrab.grab(xdisplay=env["DISPLAY"]).save(args.images / (kind+"-full.png"))
-        if args.tabs == 5 and kind in ("gpui", "cpu"):
+        if args.tabs == 5 and (kind in ("gpui", "cpu") or (kind == "gtk" and args.fill_all)):
+            next_tab = "ctrl+Page_Down" if kind == "gtk" else "ctrl+Tab"
             if args.fill_all:
                 for expected in shells[:-1]:
-                    x("key", "ctrl+Tab")
+                    x("key", next_tab)
                     time.sleep(.15)
                     x("type", "--delay", "8", "stress")
                     x("key", "Return")
@@ -131,8 +132,10 @@ def run(kind, args, home):
                     check.unlink()
                 time.sleep(1)
                 result["all_full_mib"] = sample(p.pid)[0]
-                x("key", "ctrl+Tab")
+                x("key", next_tab)
                 time.sleep(.2)
+            if kind == "gtk":
+                return result
             if args.check_scroll:
                 # The last tab was in the background while all the others filled.
                 def viewport():
@@ -183,8 +186,10 @@ def main():
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "gtk", "gtk4"])
     args = parser.parse_args()
-    if (args.fill_all or args.check_scroll) and (args.tabs != 5 or set(args.kinds) - {"cpu", "gpui"}):
-        parser.error("--fill-all and --check-scroll require five tabs in the Rust lab")
+    if args.fill_all and args.tabs != 5:
+        parser.error("--fill-all requires five tabs")
+    if args.check_scroll and (args.tabs != 5 or set(args.kinds) - {"cpu", "gpui"}):
+        parser.error("--check-scroll requires five tabs in the Rust lab")
     if "gtk4" in args.kinds and args.tabs != 1:
         parser.error("The optional GTK4 shell only supports --tabs 1")
     args.native = args.native.absolute()

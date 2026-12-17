@@ -37,7 +37,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libgtk-4-dev libvte-2.91-gtk4-dev python3-gi-cairo python3-pil python3-pygments gir1.2-vte-2.91 gir1.2-webkit2-4.1 poppler-utils xvfb xauth xdotool
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libgtk-4-dev libzstd-dev libvte-2.91-gtk4-dev python3-gi-cairo python3-pil python3-pygments gir1.2-vte-2.91 gir1.2-webkit2-4.1 poppler-utils xvfb xauth xdotool
       - run: rustup update stable --no-self-update
       - run: rustup default stable
       - uses: actions/cache@v4
@@ -57,6 +57,9 @@ jobs:
           cargo test --locked --release --lib
           cargo build --locked --release --features native --bins
           bash test.sh
+          bash build-compact.sh
+          cargo test --locked --release --manifest-path ../experiments/rust-terminal/desktop/Cargo.toml
+          LLAMP_RENDERER=compact bash test.sh
       - if: inputs.bundle && runner.os == 'Linux'
         run: bash linux/package.sh
       - if: inputs.bundle && runner.os != 'Linux'

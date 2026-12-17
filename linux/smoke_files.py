@@ -1,5 +1,6 @@
 """Ejecutar en Xvfb y HOME temporal, como smoke_commands.py."""
 
+from measure import sample
 import os, shlex, subprocess, tempfile
 from pathlib import Path
 import cairo
@@ -37,6 +38,7 @@ def test(root):
         e = w.extra
         assert isinstance(e, Explorer)
         spin(lambda: len(e.model) == 8)
+        sample("tree")
         e.tree.expand_row(e.model[0].path, False)
         spin(lambda: e.model[0, 0][1] == "ok.txt")
         e.tree.collapse_row(e.model[0].path)
@@ -44,11 +46,13 @@ def test(root):
             e.tree.row_activated(e.model[i].path, e.tree.get_column(0))
             spin(lambda: e.title.get_text() == e.model[i][1])
             assert e.view.get_child().get_buffer().get_char_count() == 4
+            sample("file-" + Path(e.title.get_text()).suffix[1:])
         e.open(project / "sample.pdf")
         spin(lambda: e.next.get_sensitive())
         e.next.clicked()
         spin(lambda: e.prev.get_sensitive())
         print("PDF 2 páginas y 6 formatos OK", flush=True)
+        sample("pdf")
 
         def mouse(*args):
             subprocess.run(["xdotool", *map(str, args)], check=True)
@@ -69,6 +73,7 @@ def test(root):
         print("Entrada", repr(t.prompt.line()), flush=True)
         assert t.prompt.line() == shlex.quote(str(first))
         assert not t.prompt.blocks
+        sample("drop")
         page = t.get_parent()
         page.account = "codex-work"
         w.shell()
@@ -77,6 +82,7 @@ def test(root):
         assert page.notice
         w.go_session(w.index, page.get_parent(), page)
         assert not page.notice
+        sample("notice")
         print("Arrastre y avisos OK")
     finally:
         w.shutdown()

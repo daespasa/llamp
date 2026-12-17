@@ -28,6 +28,8 @@ bash linux/package.sh
 
 The GTK 3 and VTE desktop uses system Python and shares Rust commands, quotas, discovery and Jira modules with macOS and Windows. WebKitGTK loads when opening the browser. The GTK 4 helper is optional at runtime.
 
+See [CPU terminal tests](linux/COMPACT.md) to compare the Rust renderer with VTE on the same desktop. The experimental Debian package is opt-in.
+
 ## Where to make changes
 
 | Area | Entry points |
