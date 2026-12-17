@@ -1674,6 +1674,37 @@ def multiline(d):
     assert d.probe()[2] == "Atlas"
 
 
+def lazy_resize(d):
+    import fcntl, struct, termios
+
+    def geometry(pid):
+        with open(os.readlink(f"/proc/{pid}/fd/0"), "rb", buffering=0) as tty:
+            return struct.unpack(
+                "HHHH", fcntl.ioctl(tty, termios.TIOCGWINSZ, b"\0" * 8)
+            )[:2]
+
+    d.launch()
+    a, aw, _ = d.probe()
+    d.key("ctrl+shift+t")
+    b, bw, _ = d.probe()
+    assert a != b and aw == bw == geometry(a)[1]
+    x("windowsize", "--sync", d.win, 930, 640)
+    d.wait(lambda: geometry(b)[1] < bw)
+    assert geometry(a)[1] == aw
+    d.key("ctrl+Tab")
+    d.wait(lambda: geometry(a) == geometry(b))
+    assert d.probe() == (a, geometry(b)[1], "Atlas")
+    d.key("ctrl+shift+b", "Escape")
+    x("windowsize", "--sync", d.win, 1600, 970)
+    d.wait(lambda: geometry(a)[1] > aw)
+    assert geometry(b)[1] < bw
+    d.key("ctrl+shift+w")
+    d.wait(lambda: geometry(b)[1] > bw)
+    assert d.probe() == (b, geometry(b)[1], "Atlas")
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1702,6 +1733,7 @@ SCENARIOS = [
     external_browser,
     compact_menus,
     multiline,
+    lazy_resize,
 ]
 if __name__ == "__main__":
     if (

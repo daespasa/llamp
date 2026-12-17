@@ -86,6 +86,7 @@ impl Program {
     }
 }
 struct Tab {
+    size: PtySize,
     gallery: Arc<Mutex<inline::Gallery>>,
     attachment: Option<tempfile::NamedTempFile>,
     device: Option<(Box<desk::devices::Device>, bool)>,
@@ -235,6 +236,7 @@ impl Lab {
         self.next_id += 1;
         let gallery = Arc::new(Mutex::new(inline::Gallery::default()));
         self.tabs.push(Tab {
+            size,
             gallery: gallery.clone(),
             attachment: None,
             device: None,
@@ -386,7 +388,7 @@ impl Lab {
         if let Some(pair) = self.split {
             self.tabs.iter().position(|t| t.id == pair[side])
         } else {
-            (side == 0).then_some(self.active)
+            (side == 0 && self.active < self.tabs.len()).then_some(self.active)
         }
     }
     fn pane_width(&self) -> usize {
@@ -397,20 +399,28 @@ impl Lab {
         let (cw, ch) = self.cell();
         let cols = (self.pane_width().saturating_sub(24) / cw).clamp(2, 1024) as u16;
         let rows = (h.saturating_sub(56) / ch).clamp(2, 400) as u16;
-        if (self.size.cols, self.size.rows) == (cols, rows) {
-            return;
-        }
         self.size.cols = cols;
         self.size.rows = rows;
-        for t in &mut self.tabs {
+        self.fit_panes();
+    }
+    // Hidden PTYs retain their own last viewport. Reflow once, when a tab
+    // becomes visible, instead of reflowing every hidden grid on drag.
+    fn fit_panes(&mut self) {
+        for side in 0..=usize::from(self.split.is_some()) {
+            let Some(i) = self.pane(side) else { continue };
+            let t = &mut self.tabs[i];
+            let size = self.size;
+            if (t.size.cols, t.size.rows) == (size.cols, size.rows) {
+                continue;
+            }
             t.selection.range = None;
             t.screen
                 .lock()
                 .unwrap()
-                .resize(TermSize::new(cols as _, rows as _));
-            // Defer freeing spare rows until the user finishes dragging.
+                .resize(TermSize::new(size.cols as _, size.rows as _));
             let _ = t.idle.try_send(());
-            let _ = t.master.resize(self.size);
+            let _ = t.master.resize(size);
+            t.size = size;
         }
     }
     fn reap(&mut self) -> bool {
@@ -545,6 +555,13 @@ mod tests {
         index::{Column, Line},
         term::Config,
     };
+    #[test]
+    fn size_hint_before_the_first_pty() {
+        let mut lab = Lab::empty(async_channel::bounded(1).0);
+        lab.resize(500, 400);
+        assert!(lab.pane(0).is_none());
+        assert_eq!(lab.size.cols, 47);
+    }
     #[test]
     fn interprets_split_utf8_and_control_sequences() {
         let mut term = Term::new(Config::default(), &TermSize::new(30, 5), VoidListener);

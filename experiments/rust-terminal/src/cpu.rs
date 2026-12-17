@@ -708,6 +708,9 @@ pub fn run(native: bool) -> Result<()> {
         } else if reset {
             lab.resize(width as usize, height as usize);
         }
+        if !reset {
+            lab.fit_panes();
+        }
         if reset {
             viewport.rows.clear();
             second.rows.clear();
