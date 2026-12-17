@@ -1256,23 +1256,17 @@ async function boot() {
   win.onDragDropEvent(explorer.drop).catch(fail);
   win.onResized(sync);
   sync();
-  let stopping = false;
   win.onCloseRequested(async (e) => {
-    if (stopping || !sessions.some((s) => !s.done)) return;
+    if (!sessions.some((s) => !s.done)) return;
     e.preventDefault();
     modal("¿Mantener los proyectos abiertos?");
     dlg.append(
       item("Mantener en segundo plano", "caption-minimize", () =>
         win.minimize(),
       ),
-      item("Salir y detener todo", "window-close", async () => {
-        stopping = true;
-        try {
-          await win.close();
-        } finally {
-          stopping = false;
-        }
-      }),
+      // The user already confirmed. Another close request would re-enter
+      // this listener before or after its promise resolves, depending on OS.
+      item("Salir y detener todo", "window-close", () => win.destroy()),
       item("Cancelar", null, () => {}),
     );
   });

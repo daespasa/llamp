@@ -132,7 +132,21 @@ async function exerciseDesktop() {
   preferences();
   if (!dlg.open || sessions.length !== 2) throw Error("Desktop");
   await report(stage);
-  await query("ci_result", { ok: true });
+  dlg.close();
+  stage = "close confirmation";
+  await win.close();
+  const exitButton = () =>
+    dlg.querySelector('button[title="Salir y detener todo"]');
+  await wait(() => dlg.open && exitButton());
+  dlg.querySelector('button[title="Cancelar"]').click();
+  await wait(() => !dlg.open);
+  if (!sessions.every((s) => !s.done)) throw Error("Cancelled close");
+  await win.close();
+  await wait(() => dlg.open && exitButton());
+  await report("closing both sessions");
+  exitButton().click();
+  await new Promise((resolve) => setTimeout(resolve, 8000));
+  throw Error("The confirmed close did not destroy the window");
 }
 exerciseDesktop().catch(async () => {
   const buf = active?.t?.buffer?.active;
@@ -155,5 +169,5 @@ exerciseDesktop().catch(async () => {
       ps: lines.some((l) => l.includes("PS ")),
     }),
   );
-  await query("ci_result", { ok: false });
+  await query("ci_failure");
 });

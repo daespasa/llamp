@@ -73,6 +73,11 @@ fn main() {
     "let kill = child.clone_killer();",
     'ci_trace("PTY ready"); let kill = child.clone_killer();',
   );
+  testCode = inject(
+    testCode,
+    "w.app_handle().exit(0)",
+    'ci_trace("passed"); w.app_handle().exit(0)',
+  );
   writeFileSync(
     backend,
     inject(
@@ -81,10 +86,9 @@ fn main() {
       `match op {
       "ci_root" => return Ok(json!(std::env::var("LLAMP_CI_FIXTURE").unwrap())),
       "ci_progress"=>{ ci_trace(params["step"].as_str().unwrap_or("unknown"));return Ok(Value::Null) }
-      "ci_result" => {
-        let passed = params["ok"] == true;
-        ci_trace(if passed { "passed" } else { "failed" });
-        window.app_handle().exit(if passed {0} else {1});
+      "ci_failure" => {
+        ci_trace("failed");
+        window.app_handle().exit(1);
         return Ok(Value::Null)
       }`,
     ),
@@ -109,7 +113,12 @@ fn main() {
     const stages = readFileSync(trace, "utf8").trim().split(/\r?\n/);
     console.log("Trial", trial + 1, stages.join(" -> "));
     if (result.error) throw result.error;
-    if (result.status !== 0 || stages.at(-1) !== "passed")
+    if (
+      result.status !== 0 ||
+      !stages.includes("closing both sessions") ||
+      stages.includes("failed") ||
+      stages.at(-1) !== "passed"
+    )
       throw Error(
         "Native desktop check failed or exited before final assertion",
       );
@@ -117,5 +126,11 @@ fn main() {
 } finally {
   writeFileSync(ui, js);
   writeFileSync(backend, rust);
-  rmSync(work, { force: true, recursive: true });
+  // Windows can briefly retain directory handles while ConPTY shuts down.
+  rmSync(work, {
+    force: true,
+    recursive: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  });
 }
