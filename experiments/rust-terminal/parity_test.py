@@ -1780,6 +1780,55 @@ def split_remote(d):
     d.app.wait(timeout=4)
 
 
+def slow_reader(d):
+    import hashlib
+
+    payload = "put" * (512 * 1024)
+    d.launch()
+    a = d.probe()
+    (d.home / "slow.py").write_text("""
+import sys, tty, termios, time, os, hashlib
+from pathlib import Path
+fd=0
+old=termios.tcgetattr(fd)
+tty.setraw(fd)
+try:
+    (Path.home()/"ready").touch()
+    start=time.monotonic()
+    while not (Path.home()/"release").exists():
+        assert time.monotonic()-start<9
+        time.sleep(0.01)
+    count=int(sys.argv[1])
+    h=hashlib.sha256()
+    while count:
+        data=os.read(fd,min(count,65536))
+        assert data
+        count-=len(data)
+        h.update(data)
+    (Path.home()/"hash").write_text(h.hexdigest())
+finally:
+    termios.tcsetattr(fd,termios.TCSANOW,old)
+""")
+    d.run(f'python3 "$HOME/slow.py" {len(payload)+1}')
+    d.wait((d.home / "ready").exists)
+    d.put(payload)
+    d.key("ctrl+shift+v")
+    time.sleep(0.25)
+    d.key("x")
+    start = time.monotonic()
+    d.key("ctrl+shift+t")
+    b = d.probe()
+    elapsed = time.monotonic() - start
+    assert b[0] != a[0] and elapsed < 3 and not (d.home / "hash").exists()
+    (d.home / "release").touch()
+    assert d.read("hash") == hashlib.sha256((payload + "x").encode()).hexdigest()
+    d.key("ctrl+Tab")
+    assert a == d.probe()
+    print("Blocked PTY, second shell probe", round(elapsed, 2), "s")
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1811,6 +1860,7 @@ SCENARIOS = [
     lazy_resize,
     split_projects,
     split_remote,
+    slow_reader,
 ]
 if __name__ == "__main__":
     if (

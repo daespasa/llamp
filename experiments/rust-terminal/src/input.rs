@@ -97,16 +97,28 @@ pub fn sequence(key: &str, m: Modifiers, mode: TermMode) -> Vec<u8> {
 
 /// Never allow a clipboard payload to close its own bracketed paste.
 pub fn paste_text(value: &str, bracketed: bool) -> String {
-    let clean: String = value
-        .chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t' | '\r'))
-        .collect();
-    let clean = clean.replace("\r\n", "\n").replace('\r', "\n");
-    if bracketed && !clean.is_empty() {
-        format!("\x1b[200~{clean}\x1b[201~")
-    } else {
-        clean
+    let mut out = String::with_capacity(value.len() + 12);
+    if bracketed {
+        out.push_str("\x1b[200~");
     }
+    let start = out.len();
+    let mut cr = false;
+    for c in value.chars() {
+        match c {
+            '\n' if cr => (),
+            '\r' => out.push('\n'),
+            '\n' | '\t' => out.push(c),
+            _ if !c.is_control() => out.push(c),
+            _ => (),
+        }
+        cr = c == '\r';
+    }
+    if out.len() == start {
+        out.clear();
+    } else if bracketed {
+        out.push_str("\x1b[201~");
+    }
+    out
 }
 
 pub fn mouse_seq(
@@ -201,11 +213,15 @@ impl Tab {
     pub fn send(&self, bytes: &[u8]) {
         if !bytes.is_empty() && self.status.get().is_none() {
             // The child may have exited after the event was queued.
-            let _ = self.writer.lock().unwrap().write_all(bytes);
+            self.writer.send(bytes);
         }
     }
     pub fn paste(&self, value: &str) {
-        self.send(paste_text(value, self.mode().contains(TermMode::BRACKETED_PASTE)).as_bytes())
+        if self.status.get().is_none() {
+            self.writer.paste(
+                paste_text(value, self.mode().contains(TermMode::BRACKETED_PASTE)).into_bytes(),
+            )
+        }
     }
     pub fn select_all(&mut self) {
         let s = self.screen.lock().unwrap();

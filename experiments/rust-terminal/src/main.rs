@@ -9,6 +9,7 @@ mod history;
 mod inline;
 mod input;
 mod layout;
+mod outbox;
 mod preview;
 mod raster;
 mod rings;
@@ -41,7 +42,7 @@ fn reclaim() {
         libc::malloc_trim(0);
     }
 }
-type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
+use outbox::Writer;
 struct Reply(Writer, Signals, Option<shell::Shell>);
 impl EventListener for Reply {
     fn send_event(&self, e: Event) {
@@ -54,7 +55,7 @@ impl EventListener for Reply {
             self.1.bell();
         }
         if let Event::PtyWrite(s) = e {
-            let _ = self.0.lock().unwrap().write_all(s.as_bytes());
+            self.0.send(s.as_bytes());
         }
     }
 }
@@ -107,7 +108,6 @@ struct Tab {
     screen: Arc<Mutex<Screen<Reply>>>,
     writer: Writer,
     master: Box<dyn MasterPty + Send>,
-    idle: std::sync::mpsc::SyncSender<()>,
     pid: Option<u32>,
     status: Arc<OnceLock<u32>>,
     child: Arc<Mutex<Box<dyn portable_pty::Child + Send + Sync>>>,
@@ -219,7 +219,8 @@ impl Lab {
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "Llamp");
         let mut reader = pair.master.try_clone_reader()?;
-        let writer = Arc::new(Mutex::new(pair.master.take_writer()?));
+        let target = pair.master.take_writer()?;
+        let (writer, updates) = outbox::channel();
         let child = pair.slave.spawn_command(cmd)?;
         let pid = child.process_id();
         let child = Arc::new(Mutex::new(child));
@@ -235,7 +236,7 @@ impl Lab {
             Reply(writer.clone(), signals.clone(), shell.clone()),
         )));
         let wake = self.wake.clone();
-        let (idle, updates) = std::sync::mpsc::sync_channel(1);
+        let idle = writer.clone();
         let id = self.next_id;
         self.next_id += 1;
         let gallery = Arc::new(Mutex::new(inline::Gallery::default()));
@@ -254,7 +255,6 @@ impl Lab {
             retain: program.as_ref().is_some_and(|p| p.retain),
             id,
             selection: input::Selection::default(),
-            idle: idle.clone(),
             project,
             title,
             path,
@@ -272,15 +272,7 @@ impl Lab {
         let inspect = signals.clone();
         let inspected = wake.clone();
         thread::spawn(move || {
-            use std::{sync::mpsc::RecvTimeoutError, time::Duration};
-            while updates.recv().is_ok() {
-                loop {
-                    match updates.recv_timeout(Duration::from_millis(350)) {
-                        Ok(()) => continue,
-                        Err(RecvTimeoutError::Disconnected) => return,
-                        Err(RecvTimeoutError::Timeout) => break,
-                    }
-                }
+            updates.run(target, || {
                 let Some(tab) = weak.upgrade() else { return };
                 if agent {
                     inspect.inspect();
@@ -292,7 +284,7 @@ impl Lab {
                     // pages as well as truncating the unused rows.
                     reclaim();
                 }
-            }
+            });
         });
         thread::spawn(move || {
             let mut parser = Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new();
@@ -339,7 +331,7 @@ impl Lab {
                 if changed {
                     signals.output();
                     if trim {
-                        let _ = idle.try_send(());
+                        idle.trim_later();
                     }
                     let _ = wake.try_send(());
                 }
@@ -419,17 +411,14 @@ impl Lab {
             "right" => "\x1b[C",
             "left" => "\x1b[D",
             k if ctrl && k.len() == 1 => {
-                t.writer
-                    .lock()
-                    .unwrap()
-                    .write_all(&[k.as_bytes()[0] & 31])?;
+                t.send(&[k.as_bytes()[0] & 31]);
                 return Ok(false);
             }
             k if k.chars().count() == 1 => k,
             _ => return Ok(false),
         };
         t.screen.lock().unwrap().scroll_display(Scroll::Bottom);
-        t.writer.lock().unwrap().write_all(s.as_bytes())?;
+        t.send(s.as_bytes());
         Ok(false)
     }
     fn lines(&self) -> Vec<String> {

@@ -120,7 +120,7 @@ impl Lab {
                 .lock()
                 .unwrap()
                 .resize(TermSize::new(size.cols as _, size.rows as _));
-            let _ = t.idle.try_send(());
+            t.writer.trim_later();
             let _ = t.master.resize(size);
             t.size = size;
         }

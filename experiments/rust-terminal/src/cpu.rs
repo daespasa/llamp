@@ -708,6 +708,9 @@ pub fn run(native: bool) -> Result<()> {
                 }
                 _ => {}
             }
+            if lab.tabs[lab.active].writer.overflow() {
+                d.error("Terminal ocupada. Se descartó la entrada.")
+            }
             d.sync_files(&lab);
             d.clear_notice(&mut lab);
             reset |= old_left != d.left()
