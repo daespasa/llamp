@@ -70,12 +70,7 @@ fn text(p: &Path) -> String {
 fn hosts(src: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for line in src.lines() {
-        let mut parts = line
-            .split('#')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .split_whitespace();
+        let mut parts = line.split('#').next().unwrap_or("").split_whitespace();
         if parts.next().is_some_and(|s| s.eq_ignore_ascii_case("host")) {
             out.extend(parts.filter(|s| alias(s)).map(String::from))
         }
