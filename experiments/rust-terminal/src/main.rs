@@ -5,6 +5,7 @@ mod codec;
 mod connect;
 mod cpu;
 mod desk;
+mod glyphs;
 mod history;
 mod inline;
 mod input;

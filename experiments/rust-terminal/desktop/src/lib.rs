@@ -163,7 +163,7 @@ impl Canvas {
         let mut fallback = vec![];
         let width = visual.used(selection.1) * w;
         let pixels = PyByteArray::new_with(py, width * h * 4, |bytes| {
-            visual.paint(bytes, (w, h), selection, cursor, &mut fallback);
+            visual.paint::<false>(bytes, (w, h), selection, cursor, &mut fallback);
             Ok(())
         })?;
         Ok((pixels, fallback))

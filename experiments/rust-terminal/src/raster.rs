@@ -49,11 +49,15 @@ thread_local! {
     });
 }
 #[allow(dead_code)]
-pub fn mono_glyph(ch: char, h: u16, mut put: impl FnMut(i32, i32, u8)) {
+pub fn mono_glyph(ch: char, h: u16, mut put: impl FnMut(i32, i32, u8)) -> bool {
     PAINTER.with_borrow_mut(|painter| {
+        if painter.font.glyph_id(ch).0 == 0 {
+            return false;
+        }
         for &(x, y, a) in painter.glyph(ch, h) {
             put(i32::from(x), i32::from(y), a)
         }
+        true
     })
 }
 impl Painter {
@@ -175,7 +179,16 @@ impl Row<'_> {
 
         used.max(selection_end).min(self.cols)
     }
-    pub fn paint(
+    #[allow(dead_code)]
+    pub(crate) fn cluster(&self, col: usize) -> (String, usize) {
+        let c = &self.cells[col];
+        let mut text = c.c.to_string();
+        if let Some(extra) = c.zerowidth() {
+            text.extend(extra.iter().take(20));
+        }
+        (text, 1 + usize::from(c.flags.contains(Flags::WIDE_CHAR)))
+    }
+    pub fn paint<const CLUSTERS: bool>(
         &self,
         bytes: &mut [u8],
         size: (usize, usize),
@@ -225,7 +238,9 @@ impl Row<'_> {
                 if c == ' ' || f.contains(Flags::HIDDEN) {
                     continue;
                 }
-                if painter.font.glyph_id(c).0 == 0 {
+                if (CLUSTERS && cells.get(i).and_then(|cell| cell.zerowidth()).is_some())
+                    || painter.font.glyph_id(c).0 == 0
+                {
                     fallback.push((i, c, fg));
                     continue;
                 }
@@ -274,7 +289,7 @@ mod tests {
         for _ in 0..2 {
             let row = screen.visual(0);
             assert_eq!(row.used(0), 2);
-            row.paint(&mut bytes, (10, 20), (0, 0), 0, &mut Vec::new());
+            row.paint::<false>(&mut bytes, (10, 20), (0, 0), 0, &mut Vec::new());
             for line in bytes.as_chunks::<80>().0 {
                 assert!(line[..40].iter().all(|&b| b == 0));
                 assert!(

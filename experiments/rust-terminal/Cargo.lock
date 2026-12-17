@@ -3080,6 +3080,7 @@ dependencies = [
  "tempfile",
  "termy-quota",
  "time",
+ "unicode-width",
  "url",
  "x11rb",
  "xkeysym",

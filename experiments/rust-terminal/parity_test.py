@@ -1925,6 +1925,40 @@ def unicode_selection(d):
     assert d.app.wait(timeout=4) == 0
 
 
+def font_fallback(d):
+    d.launch()
+    d.key("ctrl+l")
+    data = "漢語 e\u0301 🚀 🌎 😀 ⚡  —  València\n"
+    (d.home / "Atlas" / "glyphs").write_text(data)
+    d.run("cat glyphs")
+
+    def painted():
+        row = d.screenshot().crop((260, 70, 455, 90))
+        first = row.crop((0, 0, 20, 20))
+        second = row.crop((20, 0, 40, 20))
+        return (
+            len(first.getcolors(4096)) > 5
+            and len(second.getcolors(4096)) > 5
+            and first.tobytes() != second.tobytes()
+            and any(max(p) - min(p) > 50 for p in row.getdata())
+        )
+
+    d.wait(painted)
+    d.screenshot("fallback-fonts")
+    d.key("ctrl+shift+a", "ctrl+shift+c")
+    assert data in d.get()
+    d.key("ctrl+equal")
+    time.sleep(0.35)
+    d.key("ctrl+0")
+    d.wait(painted)
+    d.run("seq 1 800")
+    d.key("shift+Home")
+    d.wait(painted)
+    d.screenshot("fallback-history")
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=4) == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1960,6 +1994,7 @@ SCENARIOS = [
     history_growth,
     confirm_close,
     unicode_selection,
+    font_fallback,
 ]
 if __name__ == "__main__":
     if (

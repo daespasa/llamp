@@ -17,6 +17,7 @@ base64 = "0.22"
 sha2 = "0.10"
 time = { version = "0.3", features = ["parsing"] }
 xkeysym = "0.2"
+unicode-width = "0.2"
 url = "2.5"
 gpui = { optional = true, version = "=0.2.2", default-features = false, features = ["x11", "font-kit"] }
 alacritty_terminal = "=0.25.1"

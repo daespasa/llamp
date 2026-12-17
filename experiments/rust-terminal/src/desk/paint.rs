@@ -105,6 +105,8 @@ impl Paint {
         let font = self.font.as_scaled(size);
         if ch == '\t' {
             4. * font.h_advance(font.glyph_id(' '))
+        } else if font.glyph_id(ch).0 == 0 {
+            size
         } else {
             font.h_advance(font.glyph_id(ch))
         }
@@ -116,7 +118,11 @@ impl Paint {
         let mut chars = text.chars().peekable();
         while let Some(mut ch) = chars.next() {
             let mut id = scaled.glyph_id(ch);
-            let mut step = scaled.h_advance(id);
+            let mut step = if id.0 == 0 {
+                size
+            } else {
+                scaled.h_advance(id)
+            };
             let clipped =
                 left + step + (if chars.peek().is_some() { 5. } else { 0. }) > (x + max) as f32;
             if clipped {
@@ -127,7 +133,17 @@ impl Paint {
             if left + step > (x + max) as f32 {
                 break;
             }
-            if let Some(o) = scaled.outline_glyph(
+            if id.0 == 0 {
+                let h = size.round() as usize;
+                crate::glyphs::paint(ch.to_string(), h, h, color, |x, y, fg, a| {
+                    self.pixel(
+                        left as i32 + x as i32,
+                        baseline - h as i32 * 4 / 5 + y as i32,
+                        fg,
+                        a,
+                    )
+                })
+            } else if let Some(o) = scaled.outline_glyph(
                 id.with_scale_and_position(size, ab_glyph::point(left, baseline as f32)),
             ) {
                 let top = o.px_bounds().min;

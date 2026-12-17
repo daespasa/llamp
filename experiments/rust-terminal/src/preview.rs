@@ -101,7 +101,7 @@ fn from_frame(mut frame: Vec<u8>) -> Result<RgbaImage> {
     frame.truncate(n);
     RgbaImage::from_raw(w, h, frame).context("Imagen no válida")
 }
-fn convert(mut cmd: Command, input: &[u8], cap: u64, format: &str) -> Result<Vec<u8>> {
+pub(crate) fn convert(mut cmd: Command, input: &[u8], cap: u64, format: &str) -> Result<Vec<u8>> {
     use std::os::unix::process::CommandExt;
     // Anonymous files avoid blocking pipe writers, and paths never become options.
     let mut data = tempfile::tempfile()?;

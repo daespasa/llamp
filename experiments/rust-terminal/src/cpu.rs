@@ -157,9 +157,25 @@ impl Viewport {
                 }
             } else {
                 fallback.clear();
-                row.paint(&mut self.pixels, (cw, ch), *span, lab.cursor, &mut fallback);
+                row.paint::<true>(&mut self.pixels, (cw, ch), *span, lab.cursor, &mut fallback);
                 for &(col, c, fg) in &fallback {
-                    if c == '❯' {
+                    if c != '❯' {
+                        let (text, cols) = row.cluster(col);
+                        let offset = col * cw;
+                        crate::glyphs::paint(text, cw * cols, ch, fg, |x, y, color, alpha| {
+                            if offset + x >= width as usize {
+                                return;
+                            }
+                            let at = (y * width as usize + offset + x) * 4;
+                            for (dst, src) in
+                                self.pixels[at..at + 3].iter_mut().zip(color.to_le_bytes())
+                            {
+                                *dst = ((*dst as u16 * (255 - alpha) as u16
+                                    + src as u16 * alpha as u16)
+                                    / 255) as u8;
+                            }
+                        });
+                    } else {
                         let mid = ch / 2;
                         for y in mid / 2..=mid + mid / 2 {
                             let x = col * cw + (cw * 2 / 3).saturating_sub(y.abs_diff(mid));
@@ -750,6 +766,10 @@ pub fn run(native: bool) -> Result<()> {
             p.paint(&*c, win, gc, width, &lab)?;
         } else {
             let d = desk.as_mut().unwrap();
+            if crate::glyphs::begin_frame() {
+                viewport.rows.clear();
+                second.rows.clear();
+            }
             if !d.reading() {
                 let left = d.left() as i16;
                 viewport.paint(&*c, win, gc, &lab, left, lab.pane(0).unwrap())?;
@@ -767,6 +787,7 @@ pub fn run(native: bool) -> Result<()> {
         if let Some(d) = desk.as_mut() {
             d.draw(&*c, win, gc, &lab)?;
             c.flush()?;
+            d.request_glyphs();
         }
     }
     if let Some(d) = desk.as_mut()

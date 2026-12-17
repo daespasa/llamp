@@ -31,6 +31,19 @@ impl Jobs {
     }
 }
 impl Desk {
+    pub fn request_glyphs(&self) {
+        if let Some(keys) = crate::glyphs::batch() {
+            let sender = self.jobs.sender.clone();
+            thread::spawn(move || {
+                let result = crate::glyphs::render(&keys);
+                crate::reclaim();
+                sender.post(move |d, _| {
+                    crate::glyphs::accept(keys, result);
+                    d.dirty = true;
+                });
+            });
+        }
+    }
     pub fn poll(&mut self, lab: &mut Lab) {
         while let Ok(update) = self.jobs.rx.try_recv() {
             update(self, lab);

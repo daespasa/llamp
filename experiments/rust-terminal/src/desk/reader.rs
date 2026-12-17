@@ -689,12 +689,21 @@ fn paint_line(
             (s.chars().next().unwrap().len_utf8(), tint)
         };
         for ch in s[..n].chars() {
-            if ch != ' ' {
-                crate::raster::mono_glyph(ch, font, |dx, dy, a| {
+            let width = cw * unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1) as i32;
+            if ch != ' '
+                && !crate::raster::mono_glyph(ch, font, |dx, dy, a| {
                     p.pixel(x + dx, h * 76 / 100 + dy, fg, a)
                 })
+            {
+                crate::glyphs::paint(
+                    ch.to_string(),
+                    width.max(cw) as usize,
+                    h as usize,
+                    fg,
+                    |i, j, color, a| p.pixel(x + i as i32, j as i32, color, a),
+                )
             }
-            x += cw;
+            x += width;
         }
         s = &s[n..];
     }
