@@ -125,6 +125,17 @@ impl Desk {
         );
     }
     pub fn receive(&mut self, lab: &mut Lab, item: Received) -> bool {
+        if item.kind == Kind::Image {
+            if !self.sheets.is_empty() || self.edit.is_some() {
+                return false;
+            }
+            if item.data.is_empty() {
+                self.error("El portapapeles no contiene una imagen PNG");
+                return false;
+            }
+            self.clip_image(lab, item.data);
+            return true;
+        }
         let Ok(value) = String::from_utf8(item.data) else {
             return false;
         };

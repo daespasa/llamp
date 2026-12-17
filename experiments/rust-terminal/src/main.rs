@@ -80,6 +80,7 @@ impl Program {
     }
 }
 struct Tab {
+    attachment: Option<tempfile::NamedTempFile>,
     device: Option<(Box<desk::devices::Device>, bool)>,
     suggestion: Option<(String, String)>,
     shell: Option<shell::Shell>,
@@ -223,6 +224,7 @@ impl Lab {
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
+            attachment: None,
             device: None,
             suggestion: None,
             shell: shell.clone(),

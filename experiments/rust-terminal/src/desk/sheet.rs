@@ -13,6 +13,8 @@ const EDGE: u32 = 0x34363c;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Image(u64, usize),
+    SendingImage(u64),
     PickFile(u64),
     Devices,
     Device,

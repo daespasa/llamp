@@ -11,6 +11,7 @@ const LILAC: u32 = 0xc19bf0;
 const BLUE: u32 = 0x8dbaf9;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
+    Attach,
     Close,
     Copy,
     Path,
@@ -24,10 +25,11 @@ pub enum Op {
 }
 pub struct Reader {
     pub id: u64,
-    request: u64,
+    pub request: u64,
     source: Source,
+    clipboard: Option<Vec<u8>>,
     page: u32,
-    result: Option<Result<Content>>,
+    pub result: Option<Result<Content>>,
     y: usize,
     x: usize,
     zoom: i32,
@@ -112,6 +114,16 @@ impl Desk {
         }
     }
     pub fn preview_file(&mut self, lab: &Lab, source: Source, page: u32) {
+        self.make_preview(lab, source, page, None)
+    }
+    pub fn clip_image(&mut self, lab: &Lab, data: Vec<u8>) {
+        let source = Source {
+            root: Default::default(),
+            parts: vec!["Captura del portapapeles".into()],
+        };
+        self.make_preview(lab, source, 1, Some(data))
+    }
+    fn make_preview(&mut self, lab: &Lab, source: Source, page: u32, clipboard: Option<Vec<u8>>) {
         self.focus_terminal();
         self.edit = None;
         self.generation += 1;
@@ -119,6 +131,7 @@ impl Desk {
             id: lab.tabs[lab.active].id,
             request: self.generation,
             source,
+            clipboard,
             page,
             result: None,
             x: 0,
@@ -134,15 +147,26 @@ impl Desk {
     }
     // A burst of next/previous or clicks must not spawn parallel decoders.
     fn load_preview(&mut self) {
-        let Some(reader) = &self.reader else { return };
+        let Some(reader) = &mut self.reader else {
+            return;
+        };
         if self.loading || reader.result.is_some() {
             return;
         }
         self.loading = true;
+        let clipboard = reader.clipboard.take();
         let (source, page, request) = (reader.source.clone(), reader.page, reader.request);
         let jobs = self.jobs.sender.clone();
         thread::spawn(move || {
-            let result = preview::open(&source, page);
+            let result = if let Some(data) = clipboard {
+                preview::decode(&data, 2048).map(|image| Content::Picture {
+                    image: image.into(),
+                    page: 1,
+                    pages: 0,
+                })
+            } else {
+                preview::open(&source, page)
+            };
             reclaim();
             jobs.post(move |d, _| {
                 d.loading = false;
@@ -179,6 +203,7 @@ impl Desk {
             return None;
         }
         let op = match k.to_ascii_lowercase().as_str() {
+            "enter" if ctrl => Op::Attach,
             "escape" if r.find.is_some() => Op::Search,
             "escape" => Op::Close,
             "w" if ctrl => Op::Close,
@@ -235,7 +260,9 @@ impl Desk {
         };
         let step = if r.text().is_some() { 1 } else { 25 };
         match op {
+            Op::Attach => self.review_image(lab),
             Op::Close => self.close_reader(),
+            Op::Copy | Op::Path if r.source.root.as_os_str().is_empty() => return A::None,
             Op::Copy | Op::Path => {
                 self.clipboard = if op == Op::Copy {
                     r.text().map(|t| t.raw.clone())
@@ -314,7 +341,12 @@ impl Desk {
                 (Op::Page(-1), ico!("go-previous")),
             ])
         }
-        buttons.push((Op::Path, ico!("copy-path")));
+        if matches!(r.result, Some(Ok(Content::Picture { .. }))) {
+            buttons.insert(1, (Op::Attach, ico!("mail-attachment")));
+        }
+        if r.source.root.is_absolute() {
+            buttons.push((Op::Path, ico!("copy-path")));
+        }
         let header = if r.find.is_some() { 82 } else { 44 };
         p.begin(width, header, PANE);
         p.rect(0, header - 1, width, 1, 0, RULE);

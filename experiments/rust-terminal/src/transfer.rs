@@ -14,6 +14,7 @@ const CHUNK: usize = 120 * 1024;
 pub enum Kind {
     Text,
     Primary,
+    Image,
     Files,
     Preview,
 }
@@ -24,6 +25,15 @@ struct Pending {
     kind: Kind,
     at: Instant,
     chunks: Option<Vec<u8>>,
+}
+impl Pending {
+    fn failed(&self) -> Option<Received> {
+        Some(Received {
+            id: self.id,
+            kind: self.kind,
+            data: vec![],
+        })
+    }
 }
 pub struct Received {
     pub id: u64,
@@ -64,6 +74,7 @@ pub struct Clipboard {
     pending: Option<Pending>,
     stream: Option<Stream>,
     uri: Atom,
+    image: Atom,
     enter: Atom,
     leave: Atom,
     position: Atom,
@@ -99,6 +110,7 @@ impl Clipboard {
             pending: None,
             stream: None,
             uri: atom("text/uri-list")?,
+            image: atom("image/png")?,
             enter: atom("XdndEnter")?,
             leave: atom("XdndLeave")?,
             position: atom("XdndPosition")?,
@@ -145,6 +157,7 @@ impl Clipboard {
         }
         let (sel, format) = match kind {
             Kind::Text => (self.clip, self.utf8),
+            Kind::Image => (self.clip, self.image),
             Kind::Primary => (AtomEnum::PRIMARY.into(), self.utf8),
             Kind::Files | Kind::Preview => (self.xdnd, self.uri),
         };
@@ -223,7 +236,7 @@ impl Clipboard {
             return Ok(None);
         };
         if pending.at.elapsed() > Duration::from_secs(10) {
-            return Ok(None);
+            return Ok(pending.failed());
         }
         let reply = c
             .get_property(
@@ -237,7 +250,7 @@ impl Clipboard {
             .reply()?;
         if reply.bytes_after > 0 {
             c.delete_property(self.win, self.prop)?;
-            return Ok(None);
+            return Ok(pending.failed());
         }
         if reply.type_ == self.incr && pending.chunks.is_none() {
             pending.chunks = Some(vec![]);
@@ -245,7 +258,7 @@ impl Clipboard {
             return Ok(None);
         }
         if reply.type_ != pending.format || reply.format != 8 {
-            return Ok(None);
+            return Ok(pending.failed());
         }
         if let Some(chunk) = &mut pending.chunks
             && !reply.value.is_empty()
@@ -253,6 +266,8 @@ impl Clipboard {
             if chunk.len() + reply.value.len() <= CAP {
                 chunk.extend_from_slice(&reply.value);
                 self.pending = Some(pending);
+            } else {
+                return Ok(pending.failed());
             }
             return Ok(None);
         }
@@ -298,23 +313,16 @@ impl Clipboard {
             Event::SelectionRequest(e) if e.owner == self.win => self.serve(c, e)?,
             Event::SelectionNotify(e)
                 if e.requestor == self.win
-                    && self
-                        .pending
-                        .as_ref()
-                        .is_some_and(|p| p.sel == e.selection && p.format == e.target) =>
+                    && self.pending.as_ref().is_some_and(|p| {
+                        p.sel == e.selection
+                            && (p.format == e.target || e.property == 0 || e.target == 0)
+                    }) =>
             {
                 if e.property == self.prop {
                     return self.receive(c);
                 }
                 if let Some(p) = self.pending.take() {
-                    if matches!(p.kind, Kind::Files | Kind::Preview) {
-                        self.finish_drop(c, false)?
-                    }
-                    return Ok(Some(Received {
-                        id: p.id,
-                        kind: p.kind,
-                        data: vec![],
-                    }));
+                    return Ok(p.failed());
                 }
             }
             Event::PropertyNotify(e) if e.state == Property::DELETE => {

@@ -29,6 +29,7 @@ class Desktop:
         self.app = None
         self.env = dict(
             HOME=str(home),
+            TMPDIR=str(home),
             PATH=str(home / ".local/bin") + ":/usr/bin:/bin",
             LANG="C.UTF-8",
             DISPLAY=os.environ["DISPLAY"],
@@ -1157,6 +1158,70 @@ def file_drop(d):
     d.screenshot("files-drag")
 
 
+def image_attach(d):
+    from PIL import Image
+    from io import BytesIO
+
+    saved = BytesIO()
+    original = Image.new("RGB", (367, 203), (41, 172, 198))
+    original.save(saved, format="PNG")
+    for name in ("codex-work", "codex-personal"):
+        fixture(
+            d,
+            name,
+            r"""
+        printf '%s\n' "$(basename "$0")" "$PWD" "$@" > "$HOME/attachment"
+        read -r stop
+        """,
+        )
+    d.projects[0]["agents"] = [
+        dict(name="Diseño", model="vision", effort="low", prompt="Revisa las capturas")
+    ]
+    d.launch()
+    start = d.probe()
+    d.put(saved.getvalue(), "image/png")
+    d.key("ctrl+alt+v")
+    d.screenshot("image-preview")
+    call = d.home / "attachment"
+    d.key("ctrl+Return")
+    d.screenshot("image-review")
+    d.key("Escape")
+    assert not call.exists()
+    d.click(1245, 65)
+    d.key("Down", "Right", "ctrl+s")
+    args = d.read("attachment").splitlines()
+    assert args[:4] == ["codex-work", str(d.home / "Atlas"), "--model", "vision"], args
+    assert args[-2] == "--image"
+    path = Path(args[-1])
+    assert path.is_file() and path.stat().st_mode & 0o077 == 0
+    assert Image.open(path).convert("RGB").tobytes() == original.tobytes()
+    d.key("Return")
+    d.wait(lambda: not path.exists())
+    d.key("ctrl+shift+w")
+    assert d.probe() == start
+    call.unlink()
+    src = d.home / "Atlas" / "local.png"
+    src.write_bytes(saved.getvalue())
+    pick(d, "local.png")
+    # Replace the source while the user is viewing the original pixels.
+    src.write_bytes(b"lost file")
+    d.key("ctrl+Return", "Right", "ctrl+s")
+    args = d.read("attachment").splitlines()
+    assert args[:3] == ["codex-personal", str(d.home / "Atlas"), "--image"]
+    path = Path(args[-1])
+    assert Image.open(path).convert("RGB").tobytes() == original.tobytes()
+    d.key("ctrl+shift+w")
+    d.wait(lambda: not path.exists())
+    assert src.read_bytes() == b"lost file"
+    assert d.probe() == start
+    call.unlink()
+    d.put("this is not an image")
+    d.key("ctrl+alt+v")
+    d.screenshot("image-no-data")
+    d.key("Escape")
+    assert d.probe() == start and not call.exists()
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1176,6 +1241,7 @@ SCENARIOS = [
     file_view,
     file_graphics,
     file_drop,
+    image_attach,
 ]
 if __name__ == "__main__":
     if (

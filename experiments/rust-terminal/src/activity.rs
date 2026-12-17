@@ -110,6 +110,10 @@ impl Tab {
             self.activity.emitted = true;
             self.activity.last = Instant::now();
         }
+        // The text may remain open for review after the CLI has exited.
+        if self.attachment.is_some() && self.status.get().is_some() {
+            self.attachment.take();
+        }
         if self.retain && self.status.get().is_some() && !self.activity.done {
             self.activity.done = true;
             *dirty = true;

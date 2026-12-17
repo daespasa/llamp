@@ -34,7 +34,7 @@ impl Source {
 pub enum Content {
     Text(Text),
     Picture {
-        image: RgbaImage,
+        image: std::sync::Arc<RgbaImage>,
         page: u32,
         pages: u32,
     },
@@ -160,7 +160,7 @@ pub fn open(source: &Source, page: u32) -> Result<Content> {
         .to_ascii_lowercase();
     match ext.as_str() {
         "png" | "gif" | "webp" | "jpeg" | "jpg" | "bmp" => Ok(Content::Picture {
-            image: decode(&bytes, 2048)?,
+            image: decode(&bytes, 2048)?.into(),
             page: 1,
             pages: 0,
         }),
@@ -188,7 +188,7 @@ pub fn open(source: &Source, page: u32) -> Result<Content> {
                 IMAGE_BYTES as u64,
             )?;
             Ok(Content::Picture {
-                image: decode(&png, 1280)?,
+                image: decode(&png, 1280)?.into(),
                 page,
                 pages,
             })

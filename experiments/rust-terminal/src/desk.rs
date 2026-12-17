@@ -16,6 +16,7 @@ const HEADER: i32 = 44;
 const MENU: i32 = 244;
 
 mod agents;
+mod attachment;
 mod blocks;
 mod complete;
 pub(crate) mod devices;
@@ -1189,6 +1190,9 @@ impl Desk {
             return Some(A::None);
         }
         if self.edit.is_none() {
+            if ctrl && alt && key.eq_ignore_ascii_case("v") {
+                return Some(A::Paste(crate::transfer::Kind::Image));
+            }
             if ctrl && shift && key.eq_ignore_ascii_case("l") {
                 return Some(A::Files);
             }
@@ -1307,7 +1311,10 @@ impl Desk {
             .sheets
             .last()
             .is_some_and(|s| matches!(s.page, Page::Palette(..)))
-            && !matches!(a, A::None | A::Back | A::Paste(_) | A::Copy | A::Insert(_))
+            && !matches!(
+                a,
+                A::None | A::Back | A::Paste(crate::transfer::Kind::Text) | A::Copy | A::Insert(_)
+            )
         {
             self.dismiss();
         }

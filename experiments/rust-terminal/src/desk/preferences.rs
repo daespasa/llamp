@@ -241,6 +241,7 @@ impl Desk {
             return;
         };
         match sheet.page {
+            Page::Image(n, p) => self.attach_image(lab, n, p),
             Page::PickFile(_) => self.picked_path(lab),
             Page::Flow(p, i) => self.run_flow(lab, p, i),
             Page::EditFlow(p, index) => self.save_flow(p, index, false),
