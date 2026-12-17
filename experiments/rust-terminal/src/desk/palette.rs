@@ -43,6 +43,7 @@ impl Desk {
                 ico!("workflow"),
                 A::EditFlow(p, None),
             ),
+            Field::action("Dispositivos SSH y SFTP", ico!("server"), A::Devices).hint("Ctrl ⇧ S"),
             Field::action("Añadir proyecto", ico!("folder-new"), A::EditProject(None)),
             Field::action("Importar proyectos Git", ico!("git"), A::Import),
             Field::action("Ramas y worktrees", ico!("branch"), A::Trees(p)),

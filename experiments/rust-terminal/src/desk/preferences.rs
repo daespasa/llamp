@@ -188,6 +188,7 @@ impl Desk {
                 "Bloques de terminal · Agentes del proyecto",
                 "Ctrl ⇧ E   ·   Alt 1–3",
             ),
+            ("Dispositivos SSH y SFTP", "Ctrl ⇧ S"),
             ("Dividir o reunir los paneles", "Ctrl ⇧ D"),
             (
                 "Buscar en la terminal · Siguiente o anterior",
@@ -234,6 +235,17 @@ impl Desk {
             Page::Flow(p, i) => self.run_flow(lab, p, i),
             Page::EditFlow(p, index) => self.save_flow(p, index, false),
             Page::DeleteFlow(p, i) => self.save_flow(p, Some(i), true),
+            Page::EditDevice(idx) => {
+                if let Err(e) = self.store_device(lab, idx) {
+                    self.error(e)
+                }
+            }
+            Page::RemoveDevice(i) => {
+                if let Some(at) = self.devices[i].saved {
+                    self.workspace.devices.remove(at);
+                }
+                self.reload_devices(lab);
+            }
             Page::ClearHistory(p) => self.forget(p),
             Page::Explain(p) => {
                 if let Err(e) = self.send_error(lab, p) {

@@ -18,6 +18,7 @@ const MENU: i32 = 244;
 mod agents;
 mod blocks;
 mod complete;
+pub(crate) mod devices;
 mod engine;
 mod flows;
 mod jobs;
@@ -56,6 +57,15 @@ pub enum Action {
     Flow(usize, usize),
     EditFlow(usize, Option<usize>),
     DeleteFlow(usize, usize),
+    Devices,
+    Device(usize),
+    EditDevice(Option<usize>),
+    LinkDevice(usize),
+    PinDevice(usize),
+    RemoveDevice(usize),
+    HideHost(usize),
+    RevealHosts,
+    Connect(usize, bool),
     ProjectMenu,
     EditProject(Option<usize>),
     EditAgent(Option<usize>),
@@ -132,6 +142,7 @@ enum Edit {
 pub struct Desk {
     workspace: Workspace,
     jobs: jobs::Jobs,
+    devices: Vec<devices::Device>,
     flows: Vec<flows::Flow>,
     generation: u64,
     engine: engine::Engine,
@@ -168,6 +179,7 @@ impl Desk {
         let mut desk = Self {
             workspace,
             jobs: jobs::Jobs::new(lab),
+            devices: vec![],
             flows: vec![],
             generation: 0,
             engine: engine::Engine::default(),
@@ -259,7 +271,11 @@ impl Desk {
                 .projects
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| lab.tabs.iter().any(|t| t.project == *i))
+                .filter(|(i, _)| {
+                    lab.tabs
+                        .iter()
+                        .any(|t| t.project == *i && t.device.is_none())
+                })
                 .map(|(_, p)| p.path.clone())
                 .collect()
         } else {
@@ -296,6 +312,22 @@ impl Desk {
         };
         let mut rows = Vec::new();
         if sessions {
+            let mut independent = false;
+            for (i, t) in lab
+                .tabs
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.project == devices::INDEPENDENT && t.matches_filter(filter))
+            {
+                if !matches("Dispositivos SSH", &t.title) {
+                    continue;
+                }
+                if !independent {
+                    rows.push((A::None, "Dispositivos SSH"));
+                    independent = true;
+                }
+                rows.push((A::Select(i), t.title.as_str()));
+            }
             for (p, project) in projects.iter().enumerate() {
                 let mut header = false;
                 for (i, t) in lab.tabs.iter().enumerate().filter(|(_, t)| t.project == p) {
@@ -570,7 +602,8 @@ impl Desk {
             } else if *a == A::None {
                 self.paint.text(18, 23, SIDE - 32, text, MUTED, 14.);
             } else {
-                let active = *a == A::Project(p) || *a == A::Select(lab.active);
+                let active =
+                    *a == A::Project(lab.tabs[lab.active].project) || *a == A::Select(lab.active);
                 if active || self.hover == *a {
                     self.paint
                         .rect(9, 1, 229, 30, 6, if active { ACTIVE } else { HOVER });
@@ -672,11 +705,17 @@ impl Desk {
         } else {
             format!("Sesiones  {}", lab.tabs.len())
         };
-        self.paint.text(41, 33, 111, &name, TEXT, 15.);
+        self.paint.text(41, 33, 81, &name, TEXT, 14.6);
+        if self.hover == A::Devices {
+            self.paint.rect(115, 11, 54, 34, 8, ACTIVE);
+        }
+        self.paint.icon(119, 20, ico!("server"), MUTED);
+        self.paint.text(139, 33, 30, "SSH", TEXT, 14.);
         self.paint
-            .text(153, 33, 63, &self.workspace.username(), MUTED, 14.);
-        self.hit(0, self.height - 56, 145, 56, A::Switch);
-        self.hit(145, self.height - 56, SIDE - 145, 56, A::Preferences);
+            .text(175, 33, 41, &self.workspace.username(), MUTED, 14.);
+        self.hit(0, self.height - 56, 115, 56, A::Switch);
+        self.hit(115, self.height - 56, 56, 56, A::Devices);
+        self.hit(171, self.height - 56, SIDE - 171, 56, A::Preferences);
         self.paint.icon(SIDE - 29, 20, ico!("settings"), MUTED);
         self.paint.show(c, win, gc, 0, self.height - 56)
     }
@@ -788,7 +827,14 @@ impl Desk {
         };
         let p = match target {
             A::Project(i) => i,
-            _ => lab.tabs[index.unwrap()].project,
+            _ => {
+                let p = lab.tabs[index.unwrap()].project;
+                if p == devices::INDEPENDENT {
+                    self.workspace.selected
+                } else {
+                    p
+                }
+            }
         };
         let mut items = vec![Entry(ico!("list-add"), "Nueva terminal".into(), A::New(p))];
         for (i, path) in self.workspace.profiles.iter().enumerate() {
@@ -1057,6 +1103,7 @@ impl Desk {
             "d" if ctrl && shift => Some(A::Divide),
             "f" if ctrl && shift => Some(A::Find),
             "e" if ctrl && shift => Some(A::Blocks),
+            "s" if ctrl && shift => Some(A::Devices),
             "a" if ctrl && shift => Some(A::SelectAll),
             "insert" if shift => Some(A::Paste(crate::transfer::Kind::Primary)),
             "+" | "=" if ctrl => Some(A::Zoom(1)),
@@ -1118,6 +1165,30 @@ impl Desk {
             A::Flow(p, i) => self.flow(p, i),
             A::EditFlow(p, i) => self.edit_flow(p, i),
             A::DeleteFlow(p, i) => self.remove_flow(p, i),
+            A::Devices => {
+                self.dismiss();
+                self.devices(lab);
+            }
+            A::Device(i) => self.device(lab, i),
+            A::EditDevice(i) => self.edit_device(i),
+            A::RemoveDevice(i) => self.confirm_device(i),
+            A::HideHost(i) => {
+                self.workspace
+                    .hidden_hosts
+                    .push(self.devices[i].target.clone());
+                self.reload_devices(lab);
+            }
+            A::RevealHosts => {
+                self.workspace.hidden_hosts.clear();
+                self.reload_devices(lab);
+            }
+            A::Connect(i, sftp) => {
+                if let Err(e) = self.connect_device(lab, i, sftp) {
+                    self.error(e)
+                }
+            }
+            A::PinDevice(i) => self.update_device(lab, i, true),
+            A::LinkDevice(i) => self.update_device(lab, i, false),
             A::Palette => self.palette(lab, false),
             A::History => self.palette(lab, true),
             A::Insert(id) => self.insert(lab, id),
@@ -1216,8 +1287,12 @@ impl Desk {
                 self.offset = 0;
             }
             A::Project(i) => {
-                if i != p {
-                    if let Some(idx) = lab.tabs.iter().position(|t| t.project == i) {
+                if i != lab.tabs[lab.active].project || lab.tabs[lab.active].device.is_some() {
+                    if let Some(idx) = lab
+                        .tabs
+                        .iter()
+                        .position(|t| t.project == i && t.device.is_none())
+                    {
                         lab.focus(idx);
                     } else {
                         launch = Some((i, None));

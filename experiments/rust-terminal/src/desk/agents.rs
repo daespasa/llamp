@@ -60,6 +60,12 @@ impl Workspace {
 }
 impl Desk {
     pub fn tab_icon(&self, tab: &Tab, base: u32) -> (Icon, u32) {
+        if let Some((device, _)) = &tab.device {
+            return (
+                projects::icon(&device.icon, ico!("server")),
+                projects::color(&device.color, base),
+            );
+        }
         if let Some(i) = tab.account {
             (ico!("codex"), self.workspace.account_color(i))
         } else {

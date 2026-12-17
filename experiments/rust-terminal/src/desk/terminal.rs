@@ -51,7 +51,7 @@ impl Desk {
                 Entry(
                     ico!("list-add"),
                     "Nueva terminal".into(),
-                    A::New(lab.tabs[lab.active].project),
+                    A::New(self.project(lab)),
                 ),
                 Entry(
                     ico!("view-dual"),

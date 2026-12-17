@@ -71,6 +71,7 @@ impl Program {
     }
 }
 struct Tab {
+    device: Option<(Box<desk::devices::Device>, bool)>,
     suggestion: Option<(String, String)>,
     shell: Option<shell::Shell>,
     activity: Session,
@@ -213,6 +214,7 @@ impl Lab {
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
+            device: None,
             suggestion: None,
             shell: shell.clone(),
             activity,

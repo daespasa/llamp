@@ -752,6 +752,112 @@ def workflows(d):
     d.app.wait(timeout=4)
 
 
+def fake_ssh(d):
+    (d.home / ".ssh").mkdir()
+    (d.home / ".ssh/config").write_text("""
+    Host = "lab" lab2 !skip * ?multi -option
+    Host LAB
+    HostName not-an-alias
+    Match exec "touch ran"
+    """)
+    for cmd in ("ssh", "sftp"):
+        fixture(
+            d,
+            cmd,
+            r"""
+name=$(basename "$0")
+printf '%s\n' "$@" >> "$HOME/$name.args"
+printf "%s\n" "$$" >> "$HOME/$name.starts"
+printf 'Demo session\n'
+while read -r line; do
+    if test "$line" = exit; then exit 0; fi
+    echo "$$ $line" > "$HOME/reply"
+done""",
+        )
+
+
+def devices(d):
+    fake_ssh(d)
+    d.config["restore"] = True
+    d.launch()
+    first = d.probe()
+    d.click(142, 776)
+    d.screenshot("device-list")
+    d.key("Down", "Return", "Down", "Down", "Return")
+    d.key("ctrl+a")
+    d.type("Test host")
+    d.key("Tab")
+    d.type("QA cluster")
+    d.key("Tab", "Right", "Tab", "Right", "Tab", "Tab")
+    d.type("2222")
+    d.key("Tab")
+    d.type("Infra")
+    d.key("Tab")
+    d.type("Server")
+    d.key("Tab", "space", "Tab")
+    d.type("Linux")
+    d.key("Tab")
+    d.type("24.04")
+    d.key("Tab")
+    d.type("8GB")
+    d.key("Tab")
+    d.type("staging")
+    d.key("Tab")
+    d.type("2024-02-29")
+    d.key("Tab")
+    d.type("2027-02-29")
+    d.key("ctrl+s")
+    d.screenshot("device-validation")
+    d.key("ctrl+a")
+    d.type("2028-02-29")
+    d.key("ctrl+s")
+    time.sleep(0.15)
+    item = native(d)["devices"][0]
+    assert item["id"] == "alias:lab" and item["os"] == "Linux", item
+    assert item["pin"] and item["name"] == "Test host" and item["port"] == "2222"
+    assert (
+        item["review"] == "2028-02-29"
+        and item["specs"] == "8GB"
+        and item["tags"] == "staging"
+    )
+    d.type("staging")
+    d.key("Return", "Down", "Down", "Down", "Return")
+    assert native(d)["devices"][0]["projects"] == [str(d.home / "Atlas")]
+    d.key("Down", "Return")
+    d.screenshot("device")
+    d.key("Return")
+    assert d.read("ssh.args").splitlines() == ["-p", "2222", "--", "lab"]
+    d.screenshot("device-independent")
+    d.run("hello")
+    assert d.read("reply") == d.read("ssh.starts") + " hello"
+    assert not (d.home / "ran").exists()
+    d.key("ctrl+shift+s", "Down", "Return", "Down", "Return")
+    assert d.read("sftp.args").splitlines() == ["-P", "2222", "--", "lab"]
+    d.key("ctrl+shift+w", "ctrl+shift+w")
+    assert first == d.probe()
+    d.key("ctrl+shift+s", "Return")
+    d.type("IPv6")
+    d.key("Tab", "Tab", "Tab", "Tab")
+    d.type("user@::1")
+    d.key("ctrl+s")
+    assert len(native(d)["devices"]) == 2
+    d.type("IPv6")
+    d.key("Return", "Down", "Return")
+    d.wait(lambda: len(d.read("sftp.args").splitlines()) == 6)
+    assert d.read("sftp.args").splitlines()[-2:] == ["--", "user@[::1]"]
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+    d.launch(existing=True)
+    time.sleep(0.4)
+    assert (
+        len(d.read("ssh.starts").splitlines()) == 1
+        and len(d.read("sftp.starts").splitlines()) == 2
+    )
+    assert d.probe()[2] == "Atlas"
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -765,6 +871,7 @@ SCENARIOS = [
     commands,
     completion,
     workflows,
+    devices,
 ]
 if __name__ == "__main__":
     if (

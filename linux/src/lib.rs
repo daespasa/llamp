@@ -11,3 +11,6 @@ pub mod tools;
 pub use commands::{discover,handle,init,rank};
 #[path = "../../src-tauri/src/issues.rs"]
 pub mod issues;
+
+#[path = "../../src-tauri/src/remote.rs"]
+pub mod remote;
