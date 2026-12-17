@@ -362,7 +362,10 @@ impl Lab {
         Ok(())
     }
     fn cell(&self) -> (usize, usize) {
-        let size = self.font as usize;
+        Self::font_cell(self.font)
+    }
+    fn font_cell(size: u16) -> (usize, usize) {
+        let size = size as usize;
         ((size * 5 + 3) / 6, (size * 5 + 1) / 3)
     }
     fn reap(&mut self) -> bool {

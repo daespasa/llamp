@@ -2470,6 +2470,54 @@ def forget_project(d):
     assert d.app.wait(timeout=5) == 0
 
 
+def profile_preview(d):
+    # The sample should have the same cell dimensions as the terminal.
+    # Editing or cancelling it must not resize a running shell.
+    d.launch()
+    active = d.probe()
+    d.key("ctrl+comma", "ctrl+a")
+    d.type("Nova")
+    d.key("Tab", "Tab", *["Right"] * 6, "Tab", "Right")
+    picture = d.screenshot("preview-prompt")
+    # The preview cursor is the only full height sky blue column in the form.
+    # 18pt => 30px, 2 columns. Allow identically coloured text antialiasing.
+    area = picture.crop((355, 80, 935, 218))
+    sky = (135, 189, 255)
+    assert sum(rgb[:3] == sky for rgb in area.getdata()) >= 60
+    assert not d.settings.exists()
+    d.key("Escape")
+    assert d.probe() == active
+    d.key("ctrl+comma", "ctrl+s")
+    d.saved(
+        lambda w: w["font"] == 12 and w["accent"] == "Menta" and w["nickname"] == "Alex"
+    )
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+
+
+def welcome_import(d):
+    base = d.home / "repos"
+    (base / "origen" / ".git").mkdir(parents=True)
+    d.launch(existing=True)
+    d.type("Nina")
+    d.key("shift+Tab", "Return")
+    d.type(str(base))
+    d.key("ctrl+s")
+    time.sleep(0.7)
+    d.key("space", "ctrl+s")
+    d.saved(lambda w: len(w["projects"]) == 2)
+    assert native(d)["welcome"]
+    d.key("ctrl+s")
+    d.saved(lambda w: not w["welcome"] and w["nickname"] == "Nina")
+    assert native(d)["projects"][1]["name"] == "origen"
+    d.key("ctrl+k")
+    d.type("origen")
+    d.key("Return")
+    assert d.probe()[2] == "origen"
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2517,6 +2565,8 @@ SCENARIOS = [
     git_worktrees,
     project_commands,
     forget_project,
+    profile_preview,
+    welcome_import,
 ]
 if __name__ == "__main__":
     if (

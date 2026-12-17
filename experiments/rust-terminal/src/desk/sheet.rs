@@ -6,6 +6,7 @@ use std::ops::Range;
 
 const ROW: i32 = 44;
 const HEAD: i32 = 62;
+const SAMPLE: i32 = 58;
 const FOOT: i32 = 56;
 const SEARCH: i32 = 44;
 const SURFACE: u32 = 0x18191d;
@@ -595,6 +596,43 @@ impl Sheet {
         }
         A::None
     }
+    // Use the same cell geometry, font and cursor as a real terminal without
+    // changing the PTYs or saving any of the unconfirmed form values.
+    fn prompt_sample(&self, p: &mut Paint, w: i32) {
+        p.begin(w, SAMPLE, SURFACE);
+        p.rect(14, 2, w - 28, SAMPLE - 6, 8, crate::raster::BG);
+        let font = self.field("font").parse::<u16>().unwrap_or(12).clamp(8, 26);
+        let (cw, h) = Lab::font_cell(font);
+        let top = (SAMPLE - 2 - h as i32) / 2;
+        let mut x = 28;
+        let name = self.field("nickname").trim();
+        let name = if name.is_empty() { "llamp" } else { name };
+        let accent = Workspace::cursor_color(self.field("accent"));
+        for (text, color) in [(name, TEXT), (" ~ ", MUTED), ("❯ ", accent)] {
+            let end = if color == TEXT {
+                w - 30 - 5 * cw as i32
+            } else {
+                w - 30
+            };
+            for ch in text.chars().take(36) {
+                let step = cw * unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1);
+                if x + step as i32 > end {
+                    break;
+                }
+                if ch != ' '
+                    && !crate::raster::mono_glyph(ch, h as u16, |i, j, a| {
+                        p.pixel(x + i, top + (h * 78 / 100) as i32 + j, color, a)
+                    })
+                {
+                    crate::glyphs::paint(ch.to_string(), step.max(cw), h, color, |i, j, fg, a| {
+                        p.pixel(x + i as i32, top + j as i32, fg, a)
+                    });
+                }
+                x += step as i32;
+            }
+        }
+        p.rect(x, top, 2, h as i32, 0, accent);
+    }
     pub fn draw(
         &mut self,
         p: &mut Paint,
@@ -603,7 +641,15 @@ impl Sheet {
         gc: u32,
         (width, height): (i32, i32),
     ) -> Result<()> {
-        let head = HEAD + if self.search.is_some() { SEARCH } else { 0 };
+        let sample = matches!(self.page, Page::Preferences | Page::Welcome) && height >= 360;
+        let head = HEAD
+            + if self.search.is_some() {
+                SEARCH
+            } else if sample {
+                SAMPLE
+            } else {
+                0
+            };
         let space = height - 44 - head - FOOT;
         let multi = self
             .rows
@@ -651,6 +697,11 @@ impl Sheet {
         p.icon(w - 35, 21, ico!("window-close"), MUTED);
         p.show(c, win, gc, x, y)?;
         y += HEAD;
+        if sample {
+            self.prompt_sample(p, w);
+            p.show(c, win, gc, x, y)?;
+            y += SAMPLE;
+        }
         if let Some(filter) = &self.search {
             p.begin(w, SEARCH, SURFACE);
             p.rect(12, 2, w - 24, 35, 7, 0x0d0e11);

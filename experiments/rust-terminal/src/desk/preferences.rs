@@ -154,6 +154,12 @@ impl Desk {
                     .map_or_else(|| "Elegir bóveda".into(), |v| v.display().to_string()),
             ),
         );
+        if first {
+            rows.push(
+                Field::action("Importar proyectos Git…", ico!("git"), A::Import)
+                    .hint("Elige las carpetas en las que quieres buscar"),
+            );
+        }
         let mut sheet = Sheet::new(
             if first {
                 Page::Welcome
