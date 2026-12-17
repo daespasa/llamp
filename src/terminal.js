@@ -246,8 +246,18 @@ export function create(params, events) {
   }
   t.onBell(attention);
   let recent = "";
+  // ConPTY can request the initial cursor position before start() resolves.
+  // Wait for the writer before parsing output so xterm's reply reaches the PTY.
+  const pendingOutput = [];
   const channel = new Channel();
   channel.onmessage = (payload) => {
+    if (!s.ready) {
+      pendingOutput.push(payload);
+      return;
+    }
+    receive(payload);
+  };
+  function receive(payload) {
     if (s.closed) return;
     const bytes = new Uint8Array(payload);
     if (!bytes.length) {
@@ -271,7 +281,7 @@ export function create(params, events) {
         recent = "";
       }
     }
-  };
+  }
   s.mount = async () => {
     if (s.open) return;
     s.open = true;
@@ -293,6 +303,8 @@ export function create(params, events) {
         output: channel,
       });
       s.ready = true;
+      for (const payload of pendingOutput) receive(payload);
+      pendingOutput.length = 0;
       if (s.closed) await invoke("io", { id });
     } catch (err) {
       s.done = true;

@@ -35,10 +35,15 @@ try {
     ["node_modules/@tauri-apps/cli/tauri.js", "build", "--no-bundle", "--ci"],
     { stdio: "inherit" },
   );
-  execFileSync("src-tauri/target/release/llamp" + (windows ? ".exe" : ""), [], {
-    timeout: 90000,
-    stdio: "inherit",
-  });
+  for (let trial = 0; trial < (windows ? 3 : 1); trial++)
+    execFileSync(
+      "src-tauri/target/release/llamp" + (windows ? ".exe" : ""),
+      [],
+      {
+        timeout: 90000,
+        stdio: "inherit",
+      },
+    );
 } finally {
   writeFileSync(ui, js);
   writeFileSync(backend, rust);
