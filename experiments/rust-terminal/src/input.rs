@@ -199,7 +199,7 @@ impl Tab {
         *self.screen.lock().unwrap().term.mode()
     }
     pub fn send(&self, bytes: &[u8]) {
-        if !bytes.is_empty() {
+        if !bytes.is_empty() && self.status.get().is_none() {
             // The child may have exited after the event was queued.
             let _ = self.writer.lock().unwrap().write_all(bytes);
         }

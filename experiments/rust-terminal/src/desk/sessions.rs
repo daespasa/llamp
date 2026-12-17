@@ -1,0 +1,107 @@
+use super::*;
+use std::time::{Duration, Instant};
+impl Desk {
+    pub fn activity(&mut self, lab: &mut Lab) {
+        let mut redraw = false;
+        for (i, t) in lab.tabs.iter_mut().enumerate() {
+            let visible = self.focused && lab.active == i;
+            if let Some(message) = t.update_activity(visible, &mut redraw)
+                && self.workspace.notifications
+                && let Some(idx) = t.account
+            {
+                let name = self.workspace.profiles[idx].name.clone();
+                thread::spawn(move || {
+                    let _ = std::process::Command::new("notify-send")
+                        .args([
+                            "--app-name=Llamp",
+                            "--icon=llamp",
+                            "--",
+                            &format!("Llamp · {name}"),
+                            message,
+                        ])
+                        .status();
+                });
+            }
+        }
+        if redraw {
+            self.dirty = true;
+        }
+    }
+    pub fn clear_notice(&mut self, lab: &mut Lab) {
+        if self.focused
+            && let Some(t) = lab.tabs.get_mut(lab.active)
+            && std::mem::take(&mut t.activity.notice)
+        {
+            self.dirty = true;
+        }
+    }
+    // A single outstanding timer, and only while a session age is visible.
+    // Avoid periodic redraws of the entire desktop when projects are shown.
+    pub fn schedule_ages(&mut self, lab: &Lab) {
+        if !self.sessions || self.left() == 0 {
+            return;
+        }
+        let now = Instant::now();
+        let delay = lab
+            .tabs
+            .iter()
+            .map(|t| {
+                let age = t.activity.last.elapsed();
+                Duration::from_secs(if age.as_secs() < 5 {
+                    5
+                } else {
+                    (age.as_secs() / 60 + 1) * 60
+                }) - age
+            })
+            .min()
+            .unwrap_or(Duration::from_secs(60));
+        let next = now + delay;
+        if self
+            .age_due
+            .is_some_and(|due| due <= next + Duration::from_millis(100))
+        {
+            return;
+        }
+        self.age_due = Some(next);
+        let sender = self.jobs.sender.clone();
+        thread::spawn(move || {
+            thread::sleep(delay);
+            sender.post(move |d, _| {
+                if d.age_due == Some(next) {
+                    d.age_due = None;
+                    d.dirty |= d.sessions;
+                }
+            });
+        });
+    }
+    pub fn filters(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
+        self.paint.begin(SIDE, 32, PANE);
+        self.paint.rect(10, 1, 228, 28, 8, 0x0a0b0d);
+        self.paint.rect(SIDE - 1, 0, 1, 32, 0, RULE);
+        for (i, (label, filter)) in [
+            ("Todas", Filter::All),
+            ("Espera", Filter::Waiting),
+            ("Activas", Filter::Active),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let n = lab.tabs.iter().filter(|t| t.matches_filter(filter)).count();
+            let x = 11 + i as i32 * 76;
+            let action = A::Filter(filter);
+            if self.filter == filter || self.hover == action {
+                self.paint.rect(x, 2, 74, 26, 7, ACTIVE);
+            }
+            self.paint.text(
+                x + 7,
+                20,
+                65,
+                &format!("{label}  {n}"),
+                if self.filter == filter { TEXT } else { MUTED },
+                14.,
+            );
+            self.hit(x, HEADER + 89, 74, 28, action);
+        }
+        self.paint.show(c, win, gc, 0, HEADER + 88)
+    }
+}

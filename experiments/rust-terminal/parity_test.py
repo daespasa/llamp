@@ -477,7 +477,81 @@ def quotas(d):
     d.app.wait(timeout=4)
 
 
-SCENARIOS = [terminal, preferences, background, projects, discovery, agents, quotas]
+def notices(d):
+    fixture(d, "notify-send", 'echo "$*" >> "$HOME/alerts"')
+    fixture(
+        d,
+        "codex-work",
+        r"""
+printf 'Starting...\n'
+while [ ! -f "$HOME/permission" ]; do sleep .04; done
+printf 'Would you like to run a task?\n'
+while [ ! -f "$HOME/answer" ]; do sleep .04; done
+printf '\007\007Done.\n'
+""",
+    )
+    d.launch()
+    first = d.probe()
+    d.click(28, 726)
+    d.key("ctrl+Tab")
+    assert d.probe() == first
+    d.click(60, 775)
+    (d.home / "permission").touch()
+    d.wait(lambda: (d.home / "alerts").exists())
+    assert "solicita" in d.read("alerts")
+
+    def bell():
+        return (243, 197, 117) in set(
+            d.screenshot().crop((180, 165, 240, 270)).getdata()
+        )
+
+    d.wait(bell)
+    d.screenshot("agent-alert")
+    d.click(118, 146)
+    assert bell()
+    d.click(200, 146)
+    assert not bell()
+    d.click(44, 146)
+    (d.home / "answer").touch()
+    d.wait(lambda: "terminado" in d.read("alerts"))
+    assert len(d.read("alerts").splitlines()) == 2
+    d.screenshot("agent-complete")
+    assert bell()
+    d.key("ctrl+Tab")
+    d.wait(lambda: not bell())
+    d.key("ctrl+shift+w")
+    assert first == d.probe()
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+    d.config["notifications"] = False
+    (d.home / ".config/llamp-lab/workspace.json").unlink()
+    (d.home / "permission").unlink()
+    (d.home / "answer").unlink()
+    (d.home / "alerts").unlink()
+    d.launch()
+    d.click(28, 726)
+    d.key("ctrl+Tab")
+    d.click(60, 775)
+    (d.home / "permission").touch()
+    d.wait(bell)
+    assert not (d.home / "alerts").exists()
+    (d.home / "answer").touch()
+    time.sleep(0.45)
+    assert not (d.home / "alerts").exists() and bell()
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
+SCENARIOS = [
+    terminal,
+    preferences,
+    background,
+    projects,
+    discovery,
+    agents,
+    quotas,
+    notices,
+]
 if __name__ == "__main__":
     if (
         not os.environ.get("DISPLAY")

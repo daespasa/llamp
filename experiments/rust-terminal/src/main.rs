@@ -1,3 +1,5 @@
+mod activity;
+use activity::{Filter, Session, Signals};
 mod codec;
 mod cpu;
 mod desk;
@@ -26,9 +28,12 @@ use std::{
 };
 
 type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
-struct Reply(Writer);
+struct Reply(Writer, Signals);
 impl EventListener for Reply {
     fn send_event(&self, e: Event) {
+        if matches!(e, Event::Bell) {
+            self.1.bell();
+        }
         if let Event::PtyWrite(s) = e {
             let _ = self.0.lock().unwrap().write_all(s.as_bytes());
         }
@@ -58,6 +63,7 @@ impl Program {
     }
 }
 struct Tab {
+    activity: Session,
     account: Option<usize>,
     local: bool,
     id: u64,
@@ -178,15 +184,19 @@ impl Lab {
         let child = Arc::new(Mutex::new(child));
         let weak_child = Arc::downgrade(&child);
         let status = Arc::new(OnceLock::new());
+        let activity = Session::default();
+        let signals = activity.signals.clone();
+        let agent = program.as_ref().is_some_and(|p| p.account.is_some());
         let screen = Arc::new(Mutex::new(Screen::new(
             TermSize::new(size.cols as _, size.rows as _),
-            Reply(writer.clone()),
+            Reply(writer.clone(), signals.clone()),
         )));
         let wake = self.wake.clone();
         let (idle, updates) = std::sync::mpsc::sync_channel(1);
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
+            activity,
             local: program.is_none(),
             account: program.as_ref().and_then(|p| p.account),
             id,
@@ -206,6 +216,8 @@ impl Lab {
         // Batch cache reclamation away from keystrokes and continuous output.
         // Weak ownership lets closing a tab release its grid immediately.
         let weak = Arc::downgrade(&screen);
+        let inspect = signals.clone();
+        let inspected = wake.clone();
         thread::spawn(move || {
             use std::{sync::mpsc::RecvTimeoutError, time::Duration};
             while updates.recv().is_ok() {
@@ -217,6 +229,10 @@ impl Lab {
                     }
                 }
                 let Some(tab) = weak.upgrade() else { return };
+                if agent {
+                    inspect.inspect();
+                    let _ = inspected.try_send(());
+                }
                 let freed = tab.lock().unwrap().trim_cache();
                 if freed {
                     // Alacritty reserves 1,000 spare rows. Free glibc arena
@@ -239,7 +255,8 @@ impl Lab {
                 }
                 let mut state = screen.lock().unwrap();
                 state.advance(&mut parser, &buf[..n]);
-                if state.has_spare_rows() {
+                signals.output();
+                if agent || state.has_spare_rows() {
                     let _ = idle.try_send(());
                 }
                 drop(state);
@@ -323,7 +340,7 @@ impl Lab {
     }
     fn reap(&mut self) -> bool {
         for i in (0..self.tabs.len()).rev() {
-            if self.tabs[i].status.get().is_some() {
+            if self.tabs[i].status.get().is_some() && !self.tabs[i].activity.done {
                 self.close(i);
             }
         }

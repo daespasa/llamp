@@ -20,6 +20,7 @@ mod jobs;
 mod preferences;
 mod projects;
 mod quota;
+mod sessions;
 mod sheet;
 mod workspace;
 use sheet::{Field, Page, Sheet};
@@ -27,6 +28,7 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Filter(Filter),
     Quotas(usize),
     RefreshQuotas,
     Session(usize),
@@ -118,6 +120,9 @@ pub struct Desk {
     height: i32,
     hidden: bool,
     sessions: bool,
+    pub focused: bool,
+    filter: Filter,
+    age_due: Option<std::time::Instant>,
     offset: usize,
     hits: Vec<Hit>,
     hover: A,
@@ -145,6 +150,9 @@ impl Desk {
             height: 800,
             hidden: false,
             sessions: false,
+            focused: true,
+            filter: Filter::All,
+            age_due: None,
             offset: 0,
             hits: vec![],
             hover: A::None,
@@ -244,6 +252,7 @@ impl Desk {
     fn rows<'a>(
         workspace: &'a Workspace,
         sessions: bool,
+        filter: Filter,
         query: &str,
         lab: &'a Lab,
     ) -> Vec<(A, &'a str)> {
@@ -257,7 +266,7 @@ impl Desk {
             for (p, project) in projects.iter().enumerate() {
                 let mut header = false;
                 for (i, t) in lab.tabs.iter().enumerate().filter(|(_, t)| t.project == p) {
-                    if !matches(&project.name, &t.title) {
+                    if !t.matches_filter(filter) || !matches(&project.name, &t.title) {
                         continue;
                     }
                     if !header {
@@ -307,7 +316,7 @@ impl Desk {
         rows
     }
     fn visible(&self) -> usize {
-        (self.height - HEADER - 184).max(0) as usize / 32
+        (self.height - HEADER - 184 - if self.sessions { 32 } else { 0 }).max(0) as usize / 32
     }
     fn tab_range(&self, lab: &Lab) -> (usize, usize, i32) {
         let space = (self.width - self.left().max(120) - 118).max(1);
@@ -371,6 +380,9 @@ impl Desk {
             }
             let (glyph, tint) = self.tab_icon(tab, fg);
             self.paint.icon(x + 10, 14, glyph, tint);
+            if tab.activity.notice {
+                self.paint.icon(x + span - 30, 14, ico!("bell"), 0xf3c575);
+            }
             self.paint.text(x + 34, 27, span - 69, &tab.title, fg, 16.);
             self.hit(x, 5, span - 4, 34, A::Select(i));
             if selected || self.hover == A::Select(i) || self.hover == A::Close(i) {
@@ -419,6 +431,10 @@ impl Desk {
     }
     fn sidebar(&mut self, c: &impl Connection, win: u32, gc: u32, lab: &Lab) -> Result<()> {
         let p = self.project(lab);
+        self.schedule_ages(lab);
+        if self.sessions {
+            self.filters(c, win, gc, lab)?;
+        }
         self.paint.begin(SIDE, 88, PANE);
         self.paint.rect(
             10,
@@ -484,10 +500,16 @@ impl Desk {
         }
         self.paint.rect(SIDE - 1, 0, 1, 88, 0, RULE);
         self.paint.show(c, win, gc, 0, HEADER)?;
-        let rows = Self::rows(&self.workspace, self.sessions, &self.query, lab);
+        let rows = Self::rows(
+            &self.workspace,
+            self.sessions,
+            self.filter,
+            &self.query,
+            lab,
+        );
         let visible = self.visible();
         self.offset = self.offset.min(rows.len().saturating_sub(visible));
-        let mut y = HEADER + 88;
+        let mut y = HEADER + 88 + if self.sessions { 32 } else { 0 };
         for (a, text) in rows.iter().skip(self.offset).take(visible) {
             self.paint.begin(SIDE, 32, PANE);
             self.paint.rect(SIDE - 1, 0, 1, 32, 0, RULE);
@@ -536,7 +558,7 @@ impl Desk {
                     )
                 } else if let A::Select(i) = a {
                     let (glyph, tint) = self.tab_icon(&lab.tabs[*i], base);
-                    (glyph, tint, "")
+                    (glyph, tint, lab.tabs[*i].state_label())
                 } else {
                     (ico!("utilities-terminal"), base, "")
                 };
@@ -547,7 +569,22 @@ impl Desk {
                     self.paint.text(45, 14, 163, text, fg, 15.5);
                     self.paint.text(45, 28, 163, detail, MUTED, 13.2);
                 }
+                if let A::Select(i) = a {
+                    let t = &lab.tabs[*i];
+                    if t.activity.notice {
+                        self.paint.icon(209, 8, ico!("bell"), 0xf3c575);
+                    } else {
+                        self.paint.text(193, 21, 40, &t.age(), MUTED, 13.4);
+                    }
+                }
                 if let A::Project(i) = a {
+                    if lab
+                        .tabs
+                        .iter()
+                        .any(|t| t.project == *i && t.activity.notice)
+                    {
+                        self.paint.icon(189, 8, ico!("bell"), 0xf3c575);
+                    }
                     let n = lab.tabs.iter().filter(|t| t.project == *i).count();
                     if n > 0 {
                         self.paint.text(
@@ -951,10 +988,16 @@ impl Desk {
                     }
                     self.edit = None;
                     return Some(
-                        Self::rows(&self.workspace, self.sessions, &self.query, lab)
-                            .into_iter()
-                            .find(|r| matches!(r.0, A::Project(_) | A::Select(_)))
-                            .map_or(A::None, |r| r.0),
+                        Self::rows(
+                            &self.workspace,
+                            self.sessions,
+                            self.filter,
+                            &self.query,
+                            lab,
+                        )
+                        .into_iter()
+                        .find(|r| matches!(r.0, A::Project(_) | A::Select(_)))
+                        .map_or(A::None, |r| r.0),
                     );
                 }
                 "backspace" => {
@@ -1005,6 +1048,10 @@ impl Desk {
         let p = self.project(lab);
         let mut launch = None;
         match a {
+            A::Filter(filter) => {
+                self.filter = filter;
+                self.offset = 0;
+            }
             A::Quotas(i) => self.quota_sheet(i),
             A::RefreshQuotas => self.refresh_quota(),
             A::Session(i) => self.new_session(i),
@@ -1179,7 +1226,7 @@ mod tests {
             projects: projects.to_vec(),
             ..Default::default()
         };
-        let rows = |query| Desk::rows(&workspace, false, query, &lab);
+        let rows = |query| Desk::rows(&workspace, false, Filter::All, query, &lab);
         assert_eq!(
             rows(""),
             [

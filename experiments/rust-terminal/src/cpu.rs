@@ -450,6 +450,8 @@ pub fn run(native: bool) -> Result<()> {
                 continue;
             }
             XEvent::FocusIn(_) | XEvent::FocusOut(_) if native => {
+                let d = desk.as_mut().unwrap();
+                d.focused = matches!(event, XEvent::FocusIn(_));
                 let t = &lab.tabs[lab.active];
                 if t.mode().contains(TermMode::FOCUS_IN_OUT) {
                     t.send(if matches!(event, XEvent::FocusIn(_)) {
@@ -458,7 +460,9 @@ pub fn run(native: bool) -> Result<()> {
                         b"\x1b[O"
                     })
                 }
-                continue;
+                if !d.focused || !t.activity.notice {
+                    continue;
+                }
             }
             XEvent::SelectionNotify(_)
             | XEvent::PropertyNotify(PropertyNotifyEvent {
@@ -573,6 +577,7 @@ pub fn run(native: bool) -> Result<()> {
                 } else {
                     if let Some(d) = desk.as_mut() {
                         d.poll(&mut lab);
+                        d.activity(&mut lab);
                     }
                     let n = lab.tabs.len();
                     if lab.reap() {
@@ -640,6 +645,7 @@ pub fn run(native: bool) -> Result<()> {
                 }
                 _ => {}
             }
+            d.clear_notice(&mut lab);
             reset |=
                 old_left != d.left() || old_layout != (lab.split.is_some(), lab.font, lab.cursor);
             if std::mem::take(&mut d.redraw)
