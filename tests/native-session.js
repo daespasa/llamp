@@ -13,6 +13,10 @@ async function exerciseDesktop() {
   const root = await query("ci_root");
   cfg.projects = [{ name: "Test", path: root, group: "Local", agents: [] }];
   cfg.selected = root;
+  cfg.devices = [];
+  cfg.hiddenHosts = [];
+  cfg.account = "missing-profile";
+  cfg.openProjects = [];
   cfg.alerts = false;
   cfg.collapsed = [];
   cfg.restore = false;
@@ -41,6 +45,125 @@ async function exerciseDesktop() {
       if (buf.getLine(i)?.translateToString(true).trim() === "LLAMP_NATIVE_OK")
         return true;
   });
+  await report(stage);
+  const control = (label) => {
+    const field = dlg.querySelector('[aria-label="' + label + '"]');
+    if (!field) throw Error("Missing UI control");
+    return field;
+  };
+  const press = async (label) => {
+    control(label).click();
+    // Buttons dispatch their handlers in a microtask so UI errors reach fail().
+    await Promise.resolve();
+  };
+  const submit = () => dlg.querySelector("button.ok").click();
+  const marker = async (session, line) => {
+    await wait(() => session.done);
+    await wait(() => {
+      const buf = session.t.buffer.active;
+      for (let i = 0; i < buf.length; i++) {
+        if (buf.getLine(i)?.translateToString(true).includes(line)) return true;
+      }
+    });
+  };
+  stage = "accounts";
+  if (
+    info.codex[0].key !== "codex-work" ||
+    account !== "codex-work" ||
+    !info.codex.some((c) => c.key === "codex-personal") ||
+    !info.github.includes("dev-gh") ||
+    !info.gitlab.includes("dev-gl") ||
+    info.ssh.length !== 1 ||
+    info.ssh[0] !== "dev-box"
+  )
+    throw Error("Account detection");
+  await report(stage);
+  stage = "profile and credits";
+  preferences();
+  if (!dlg.querySelector("h2 small").textContent.startsWith("v"))
+    throw Error("Version");
+  await press("Créditos y legal");
+  if (dlg.querySelector(".about-llamp").hidden) throw Error("Credits");
+  await press("Volver al perfil");
+  control("Nombre o apodo").value = "Nova";
+  control("Texto de terminal").value = "16";
+  control("Color de acento").value = "Cielo";
+  control("Perfil de Codex").value = "codex-personal";
+  control("Nombre o apodo").dispatchEvent(
+    new Event("input", { bubbles: true }),
+  );
+  if (!dlg.querySelector(".sample").textContent.includes("Nova"))
+    throw Error("Profile preview");
+  submit();
+  if (
+    cfg.account !== "codex-personal" ||
+    first.t.options.fontSize !== 16 ||
+    JSON.parse(localStorage.getItem(storageKey)).name !== "Nova"
+  )
+    throw Error("Apply preferences");
+  preferences();
+  control("Perfil de Codex").value = "codex-work";
+  submit();
+  await report(stage);
+  stage = "CLI transport";
+  for (const name of ["codex-work", "codex-personal"]) {
+    const c = launch({
+      kind: "codex",
+      account: name,
+      title: "Codex",
+      model: "local-test",
+      effort: "high",
+      prompt: "Llamp · revisar $HOME",
+    });
+    await marker(c, "LLAMP_TEST_." + name);
+    await close(c);
+  }
+  if (active !== first || cfg.account !== "codex-work")
+    throw Error("Account override");
+  await report(stage);
+  stage = "device editor";
+  fleet.edit();
+  control("Nombre").value = "Sandbox";
+  control("Alias SSH o dirección").value = "dev-box";
+  control("Puerto").value = "70000";
+  control("Usuario SSH").value = "qa";
+  control("Sistema operativo").value = "Linux";
+  control("Versión").value = "24.04";
+  control("Etiquetas").value = "local";
+  control("Alta").value = "2026-02-01";
+  submit();
+  if (!dlg.querySelector(".warning") || cfg.devices.length)
+    throw Error("Invalid port");
+  control("Puerto").value = "2222";
+  submit();
+  if (
+    cfg.devices[0].tags !== "local" ||
+    cfg.devices[0].created !== "2026-02-01"
+  )
+    throw Error("Inventory");
+  await press("Vincular Sandbox a Test");
+  if (!cfg.devices[0].projects.includes(root)) throw Error("Link device");
+  await report(stage);
+  stage = "SSH and SFTP";
+  await press("Sandbox");
+  const ssh = active;
+  if (ssh.owner !== null || ssh.params.cwd !== info.home)
+    throw Error("Independent SSH");
+  await marker(ssh, "LLAMP_TEST_ssh");
+  ssh.move.menu();
+  await press("Local · Test");
+  if (ssh.owner !== root || active !== ssh) throw Error("Attach SSH");
+  ssh.move.menu();
+  await press("Dispositivos SSH");
+  if (ssh.owner !== null) throw Error("Detach SSH");
+  await close(ssh);
+  fleet.manager();
+  await press("SFTP");
+  const sftp = active;
+  await marker(sftp, "LLAMP_TEST_sftp");
+  await close(sftp);
+  if (sessions.length !== 1 || active !== first)
+    throw Error("Session ownership");
   await report(stage);
   stage = "agent";
   const p = project();
@@ -88,6 +211,21 @@ async function exerciseDesktop() {
   if (found.rows.length !== 1) throw Error("Git discovery");
   const items = await query("discover", { cwd: root });
   if (!items.includes("npm run smoke")) throw Error("Script discovery");
+  await report(stage);
+  stage = "local worktrees";
+  const repo = root + "/sample";
+  const branches = await query("worktrees", { path: repo });
+  if (
+    branches.length !== 2 ||
+    !(
+      await Promise.all(branches.map((path) => query("branch", { path })))
+    ).includes("review") ||
+    (await query("branch", { path: repo })) !== "main"
+  )
+    throw Error("Git branch");
+  const notes = await query("notes", { folder: info.home + "/notes" });
+  if (notes.length !== 1 || !notes[0].endsWith("Demo.md"))
+    throw Error("Vault listing");
   await report(stage);
   stage = "history";
   const command = "echo llamp-ci-history";

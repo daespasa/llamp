@@ -1,21 +1,18 @@
 // Run only in a disposable GitHub runner. Build installers before this test.
 // Diagnostic events contain only fixed milestones and synthetic fixture results.
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { prepareNativeFixture } from "./native-fixture.mjs";
 if (process.env.GITHUB_ACTIONS !== "true")
   throw Error("Requires disposable CI workspace");
 const ui = "src/main.js",
-  backend = "src-tauri/src/main.rs";
+  backend = "src-tauri/src/main.rs",
+  profilesPath = "src-tauri/src/profiles.rs";
 const js = readFileSync(ui, "utf8"),
-  rust = readFileSync(backend, "utf8");
+  rust = readFileSync(backend, "utf8"),
+  profiles = readFileSync(profilesPath, "utf8");
 const windows = process.platform === "win32";
 function inject(source, marker, replacement) {
   if (source.split(marker).length !== 2)
@@ -24,12 +21,16 @@ function inject(source, marker, replacement) {
 }
 const work = mkdtempSync(join(tmpdir(), "llamp-check-"));
 try {
-  const root = join(work, "test project");
-  mkdirSync(join(root, "sample", ".git"), { recursive: true });
-  writeFileSync(join(root, "hello.md"), "# Llamp · València\n");
+  const fixtures = prepareNativeFixture(work);
+  // Windows uses known folders instead of HOME. In this disposable build
+  // substitute just the home lookup, leaving the actual detectors unchanged.
   writeFileSync(
-    join(root, "package.json"),
-    JSON.stringify({ scripts: { smoke: "echo demo" } }),
+    profilesPath,
+    inject(
+      profiles,
+      'dirs::home_dir().expect("home directory")',
+      'PathBuf::from(env::var_os("LLAMP_CI_HOME").unwrap())',
+    ),
   );
   writeFileSync(
     ui,
@@ -84,7 +85,18 @@ fn main() {
       testCode,
       "match op {",
       `match op {
-      "ci_root" => return Ok(json!(std::env::var("LLAMP_CI_FIXTURE").unwrap())),
+      "ci_root" => {
+        let home = profiles::home();
+        for name in ["codex", "ssh", "sftp"] {
+            if program(name).and_then(|path| path.parent().map(Path::to_owned)) != Some(home.join("bin")) {
+                return Err("Missing private CLI fixture".into());
+            }
+        }
+        if program("codex-work").is_some() || program("codex-personal").is_some() {
+            return Err("Unexpected profile wrapper".into());
+        }
+        return Ok(json!(std::env::var("LLAMP_CI_FIXTURE").unwrap()));
+      }
       "ci_progress"=>{ ci_trace(params["step"].as_str().unwrap_or("unknown"));return Ok(Value::Null) }
       "ci_failure" => {
         ci_trace("failed");
@@ -98,6 +110,9 @@ fn main() {
     ["node_modules/@tauri-apps/cli/tauri.js", "build", "--no-bundle", "--ci"],
     { stdio: "inherit" },
   );
+  const hostEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toUpperCase() !== "PATH"),
+  );
   for (let trial = 0; trial < (windows ? 3 : 1); trial++) {
     const trace = join(work, "trace-" + trial);
     writeFileSync(trace, "");
@@ -105,7 +120,7 @@ fn main() {
       "src-tauri/target/release/llamp" + (windows ? ".exe" : ""),
       [],
       {
-        env: { ...process.env, LLAMP_CI_TRACE: trace, LLAMP_CI_FIXTURE: root },
+        env: { ...hostEnv, ...fixtures, LLAMP_CI_TRACE: trace },
         timeout: 90000,
         stdio: "inherit",
       },
@@ -126,6 +141,7 @@ fn main() {
 } finally {
   writeFileSync(ui, js);
   writeFileSync(backend, rust);
+  writeFileSync(profilesPath, profiles);
   // Windows can briefly retain directory handles while ConPTY shuts down.
   rmSync(work, {
     force: true,
