@@ -1,11 +1,11 @@
 //! Bounded local reads for the desktop tree, file picker and clipboard.
+pub use crate::pixels::{IMAGE_BYTES, decode};
 use anyhow::{Context, Result, bail, ensure};
-use image::{ImageReader, Limits, RgbaImage};
-use std::io::{Cursor, Read, Seek, Write};
+use image::RgbaImage;
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-pub const IMAGE_BYTES: usize = 12 * 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct Source {
     pub root: PathBuf,
@@ -75,74 +75,31 @@ impl Text {
         matches!(self.ext.as_str(), "md" | "markdown" | "mdx")
     }
 }
-// Multi-resolution ICOs can contain RGB as well as RGBA PNGs. The generic
-// ICO decoder accepts only RGBA PNGs. Prefer the largest valid PNG entry
-// and let the existing decoder handle legacy DIB icons.
-fn icon_png(bytes: &[u8]) -> Option<&[u8]> {
-    if !bytes.starts_with(b"\0\0\x01\0") {
-        return None;
-    }
-    let count = u16::from_le_bytes(bytes.get(4..6)?.try_into().ok()?) as usize;
-    let end = 6 + count * 16;
-    let size = |n: u8| if n == 0 { 256u32 } else { n as u32 };
-    bytes
-        .get(6..end)?
-        .as_chunks::<16>()
-        .0
-        .iter()
-        .filter_map(|entry| {
-            let len = u32::from_le_bytes(entry[8..12].try_into().ok()?) as usize;
-            let begin = u32::from_le_bytes(entry[12..].try_into().ok()?) as usize;
-            if begin < end {
-                return None;
-            }
-            let data = bytes.get(begin..begin.checked_add(len)?)?;
-            let w = size(entry[0]);
-            let h = size(entry[1]);
-            if !data.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
-                || data.get(16..20)? != w.to_be_bytes()
-                || data.get(20..24)? != h.to_be_bytes()
-            {
-                return None;
-            }
-            Some((w * h, data))
-        })
-        .max_by_key(|e| e.0)
-        .map(|p| p.1)
-}
-pub fn decode(bytes: &[u8], side: u32) -> Result<RgbaImage> {
-    ensure!(bytes.len() <= IMAGE_BYTES, "Imagen de más de 12 MiB");
-    let bytes = icon_png(bytes).unwrap_or(bytes);
-    let inspect = || ImageReader::new(Cursor::new(bytes)).with_guessed_format();
-    let (w, h) = inspect()?
-        .into_dimensions()
-        .context("No se reconoce la imagen")?;
-    ensure!(
-        w > 0 && h > 0 && w <= 16384 && h <= 16384 && u64::from(w) * u64::from(h) <= 24_000_000,
-        "Dimensiones no admitidas"
-    );
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(16384);
-    limits.max_image_height = Some(16384);
-    limits.max_alloc = Some(128 * 1024 * 1024);
-    let mut reader = inspect()?;
-    reader.limits(limits);
-    let image = reader.decode().context("No se pudo leer la imagen")?;
-    if w.max(h) > side {
-        Ok(image.thumbnail(side, side).into_rgba8())
-    } else {
-        Ok(image.into_rgba8())
-    }
-}
 fn poppler(name: &str, args: &[&str], input: &[u8], cap: u64) -> Result<Vec<u8>> {
     let mut cmd = Command::new(Path::new("/usr/bin").join(name));
     cmd.args(args).arg("-").env("LC_ALL", "C");
     convert(cmd, input, cap, "PDF (poppler-utils)")
 }
-fn svg(input: &[u8]) -> Result<RgbaImage> {
-    let mut cmd = Command::new(std::env::current_exe()?.with_file_name("llamp-svg"));
-    cmd.env_clear();
-    decode(&convert(cmd, input, IMAGE_BYTES as u64, "SVG")?, 1600)
+fn picture(input: &[u8], ext: &str) -> Result<RgbaImage> {
+    let mut cmd = Command::new(std::env::current_exe()?.with_file_name("llamp-media"));
+    cmd.env_clear().arg(ext);
+    const MAX: u64 = 2048 * 2048 * 4 + 8;
+    from_frame(convert(cmd, input, MAX, ext)?)
+}
+fn from_frame(mut frame: Vec<u8>) -> Result<RgbaImage> {
+    // Dimensions follow the pixels so the same allocation becomes the image.
+    let n = frame
+        .len()
+        .checked_sub(8)
+        .context("Faltan datos de imagen")?;
+    let w = u32::from_le_bytes(frame[n..n + 4].try_into().unwrap());
+    let h = u32::from_le_bytes(frame[n + 4..].try_into().unwrap());
+    ensure!(
+        (1..=2048).contains(&w) && (1..=2048).contains(&h) && (w * h * 4) as usize == n,
+        "Formato de imagen inválido"
+    );
+    frame.truncate(n);
+    RgbaImage::from_raw(w, h, frame).context("Imagen no válida")
 }
 fn convert(mut cmd: Command, input: &[u8], cap: u64, format: &str) -> Result<Vec<u8>> {
     use std::os::unix::process::CommandExt;
@@ -190,8 +147,10 @@ fn convert(mut cmd: Command, input: &[u8], cap: u64, format: &str) -> Result<Vec
         std::thread::sleep(Duration::from_millis(15));
     }
     output.rewind()?;
-    let mut bytes = Vec::new();
-    output.take(cap).read_to_end(&mut bytes)?;
+    let len = output.metadata()?.len();
+    ensure!(len <= cap, "Resultado demasiado grande");
+    let mut bytes = vec![0; len as usize];
+    output.read_exact(&mut bytes)?;
     Ok(bytes)
 }
 pub fn open(source: &Source, page: u32) -> Result<Content> {
@@ -203,18 +162,16 @@ pub fn open(source: &Source, page: u32) -> Result<Content> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match ext.as_str() {
-        "svg" => Ok(Content::Picture {
-            image: svg(&bytes)?.into(),
+        "svg" | "tiff" | "tif" | "ico" => Ok(Content::Picture {
+            image: picture(&bytes, &ext)?.into(),
             page: 1,
             pages: 0,
         }),
-        "png" | "gif" | "webp" | "jpeg" | "jpg" | "bmp" | "tiff" | "tif" | "ico" => {
-            Ok(Content::Picture {
-                image: decode(&bytes, 2048)?.into(),
-                page: 1,
-                pages: 0,
-            })
-        }
+        "png" | "gif" | "webp" | "jpeg" | "jpg" | "bmp" => Ok(Content::Picture {
+            image: decode(&bytes, 2048)?.into(),
+            page: 1,
+            pages: 0,
+        }),
         "pdf" => {
             let info = poppler("pdfinfo", &[], &bytes, 256 * 1024)?;
             let pages = String::from_utf8_lossy(&info)
@@ -272,17 +229,17 @@ mod tests {
         assert_eq!(text.rows(40000).next(), None);
     }
     #[test]
-    fn rejects_bad_icon_offsets_and_dimensions() {
-        let mut bytes=b"\x00\x00\x01\x00\x01\x00\x10\x10\0\0\x01\0\x20\0\x18\0\0\0\x16\0\0\0\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x10".to_vec();
-        assert_eq!(icon_png(&bytes), Some(&bytes[22..]));
-        for i in 0..bytes.len() {
-            assert!(icon_png(&bytes[..i]).is_none());
+    fn rejects_malformed_and_oversized_frames() {
+        for bytes in [
+            vec![0; 3],
+            vec![255; 8],
+            vec![0; 8],
+            vec![1, 0, 0, 0, 1, 0, 0, 0],
+        ] {
+            assert!(from_frame(bytes).is_err());
         }
-        bytes[6] = 0;
-        assert!(icon_png(&bytes).is_none());
-        bytes[6] = 16;
-        bytes[18..22].fill(255);
-        assert!(icon_png(&bytes).is_none());
+        let frame = from_frame(vec![10, 20, 30, 40, 1, 0, 0, 0, 1, 0, 0, 0]).unwrap();
+        assert_eq!(frame.get_pixel(0, 0).0, [10, 20, 30, 40]);
     }
     #[test]
     fn rejects_binary_and_unrecognized_images() {

@@ -10,6 +10,7 @@ mod inline;
 mod input;
 mod layout;
 mod outbox;
+mod pixels;
 mod preview;
 mod raster;
 mod rings;

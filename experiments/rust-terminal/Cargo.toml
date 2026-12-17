@@ -6,13 +6,13 @@ version = "0.1.0"
 publish = false
 
 [dependencies]
-resvg = { version = "=0.45.1", default-features = false, features = ["text"] }
+resvg = { version = "=0.45.1", default-features = false, optional = true, features = ["text"] }
 termy-quota = { path = "../../linux", default-features = false }
 rusqlite = { version = "0.32", features = ["backup"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 shlex = "1.3"
-image = { version = "0.25", default-features = false, features = ["png","jpeg","webp","gif","bmp","tiff","ico"] }
+image = { version = "0.25", default-features = false, features = ["png","jpeg","webp","gif","bmp"] }
 base64 = "0.22"
 sha2 = "0.10"
 time = { version = "0.3", features = ["parsing"] }
@@ -31,6 +31,13 @@ zstd = { version = "0.13", default-features = false, features = ["pkg-config"] }
 
 [features]
 default = ["gpui"]
+# Compile the one-shot decoder separately so the desktop never links
+# the TIFF or SVG stacks. See native.sh for the packaging commands.
+media = ["dep:resvg", "image/ico", "image/tiff"]
+
+[[bin]]
+name = "llamp-media"
+required-features = ["media"]
 
 [profile.release]
 opt-level = 2
