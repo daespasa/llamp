@@ -137,8 +137,7 @@ fn aliases(path: &Path) -> Vec<String> {
     found
 }
 impl Desk {
-    pub fn devices(&mut self, lab: &Lab) {
-        let p = self.project(lab);
+    pub fn inventory(&self, p: usize, include_aliases: bool) -> (Vec<Device>, usize) {
         let mut items = Vec::new();
         let mut invalid = 0;
         for (i, v) in self.workspace.devices.iter().enumerate() {
@@ -155,24 +154,26 @@ impl Desk {
             }
             items.push(device);
         }
-        for name in aliases(&profiles::home().join(".ssh/config")) {
-            let id = format!("alias:{}", name.to_ascii_lowercase());
-            if !self
-                .workspace
-                .hidden_hosts
-                .iter()
-                .any(|a| a.eq_ignore_ascii_case(&name))
-                && !items.iter().any(|a| {
-                    a.id == id || a.target.eq_ignore_ascii_case(&name) && a.port.is_empty()
-                })
-            {
-                items.push(Device {
-                    id,
-                    name: name.clone(),
-                    target: name,
-                    icon: "server".into(),
-                    ..Default::default()
-                });
+        if include_aliases {
+            for name in aliases(&profiles::home().join(".ssh/config")) {
+                let id = format!("alias:{}", name.to_ascii_lowercase());
+                if !self
+                    .workspace
+                    .hidden_hosts
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case(&name))
+                    && !items.iter().any(|a| {
+                        a.id == id || a.target.eq_ignore_ascii_case(&name) && a.port.is_empty()
+                    })
+                {
+                    items.push(Device {
+                        id,
+                        name: name.clone(),
+                        target: name,
+                        icon: "server".into(),
+                        ..Default::default()
+                    });
+                }
             }
         }
         let path = &self.workspace.projects[p].path;
@@ -183,6 +184,12 @@ impl Desk {
                 .then_with(|| a.group.cmp(&b.group))
                 .then_with(|| a.name.cmp(&b.name))
         });
+        (items, invalid)
+    }
+    pub fn devices(&mut self, lab: &Lab) {
+        let p = self.project(lab);
+        let path = &self.workspace.projects[p].path;
+        let (items, invalid) = self.inventory(p, true);
         let mut rows = vec![Field::action(
             "Añadir dispositivo",
             ico!("list-add"),
@@ -297,6 +304,11 @@ impl Desk {
                 rows.push(Field::note(value).hint(key));
             }
         }
+        rows.push(Field::action(
+            "Duplicar dispositivo",
+            ico!("edit-copy"),
+            A::CloneDevice(i),
+        ));
         if d.saved.is_some() {
             rows.push(
                 Field::action(
@@ -329,6 +341,89 @@ impl Desk {
             projects::icon(&d.icon, ico!("server")),
             rows,
         ));
+    }
+    pub fn duplicate_device(&mut self, i: usize) {
+        let mut copy = self.devices[i].clone();
+        copy.id = format!(
+            "device-{}",
+            time::OffsetDateTime::now_utc().unix_timestamp_nanos()
+        );
+        copy.name.push_str(" · Copia");
+        copy.saved = None;
+        copy.pin = false;
+        self.devices.push(copy);
+        self.edit_device(Some(self.devices.len() - 1));
+    }
+    pub fn device_actions(&self, p: usize, linked: bool) -> Vec<Field> {
+        let mut rows = Vec::new();
+        for (i, d) in self.devices.iter().enumerate() {
+            if linked && !d.projects.contains(&self.workspace.projects[p].path) {
+                continue;
+            }
+            for sftp in [false, true] {
+                rows.push(
+                    Field::action(
+                        d.title(sftp),
+                        if sftp {
+                            ico!("folder")
+                        } else {
+                            projects::icon(&d.icon, ico!("server"))
+                        },
+                        A::Connect(i, sftp),
+                    )
+                    .tint(projects::color(&d.color, TEXT))
+                    .hint(format!("{}   ·   Sesión independiente", d.target)),
+                );
+            }
+        }
+        rows
+    }
+    pub fn remote_footer(
+        &mut self,
+        c: &impl Connection,
+        win: u32,
+        gc: u32,
+        lab: &Lab,
+    ) -> Result<()> {
+        let t = &lab.tabs[lab.active];
+        let Some((device, sftp)) = &t.device else {
+            return Ok(());
+        };
+        let w = self.width - self.left();
+        let y = self.height - 30;
+        self.paint.begin(w, 30, PANE);
+        self.paint.rect(0, 0, w, 1, 0, RULE);
+        self.paint.icon(
+            12,
+            7,
+            projects::icon(&device.icon, ico!("server")),
+            projects::color(&device.color, MINT),
+        );
+        let group = self
+            .workspace
+            .projects
+            .get(t.project)
+            .map_or("Independiente", |p| p.name.as_str());
+        let target = if device.port.is_empty() {
+            device.target.clone()
+        } else {
+            format!("{}  ·  {}", device.target, device.port)
+        };
+        self.paint.text(
+            38,
+            20,
+            w - 188,
+            &format!(
+                "{}    {target}    ·    {group}",
+                if *sftp { "SFTP" } else { "SSH" }
+            ),
+            TEXT,
+            14.,
+        );
+        self.paint
+            .text(w - 126, 20, 110, "Mover sesión…", MUTED, 14.);
+        self.hit(self.left() + w - 136, y, 132, 30, A::MoveSession(t.id));
+        self.paint.show(c, win, gc, self.left(), y)
     }
     pub fn edit_device(&mut self, idx: Option<usize>) {
         let d = idx

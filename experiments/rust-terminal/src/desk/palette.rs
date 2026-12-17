@@ -66,6 +66,7 @@ impl Desk {
                 A::ClearHistory,
             ),
         ];
+        rows.extend(self.device_actions(p, false));
         for (i, a) in self.workspace.projects[p].agents.iter().enumerate() {
             rows.push(
                 Field::action(&a.name, ico!("profile"), A::StartAgent(p, Some(i), false))
@@ -104,6 +105,7 @@ impl Desk {
         let rows = if history {
             vec![]
         } else {
+            self.devices = self.inventory(p, true).0;
             self.actions(lab, p)
         };
         self.show(

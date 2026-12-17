@@ -73,6 +73,7 @@ impl Desk {
         }
     }
     pub fn new_session(&mut self, p: usize) {
+        self.devices = self.inventory(p, false).0;
         let w = &self.workspace;
         let project = &w.projects[p];
         let accounts = w
@@ -92,6 +93,7 @@ impl Desk {
                 A::StartAgent(p, None, true),
             ),
         ];
+        rows.extend(self.device_actions(p, true));
         for (i, a) in project.agents.iter().enumerate() {
             let model = if a.model.is_empty() {
                 "Predeterminado"

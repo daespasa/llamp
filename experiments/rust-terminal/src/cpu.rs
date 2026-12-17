@@ -426,7 +426,12 @@ pub fn run(native: bool) -> Result<()> {
         let overlay = desk.as_ref().is_some_and(Desk::overlay);
         let mut reset = false;
         let event = c.wait_for_event()?;
-        let old_layout = (lab.split.is_some(), lab.font, lab.cursor);
+        let old_layout = (
+            lab.split.is_some(),
+            lab.font,
+            lab.cursor,
+            lab.tabs[lab.active].device.is_some(),
+        );
         if let Some(clip) = &mut clipboard {
             let active = &lab.tabs[lab.active];
             let desk = desk.as_mut().unwrap();
@@ -661,8 +666,14 @@ pub fn run(native: bool) -> Result<()> {
                 _ => {}
             }
             d.clear_notice(&mut lab);
-            reset |=
-                old_left != d.left() || old_layout != (lab.split.is_some(), lab.font, lab.cursor);
+            reset |= old_left != d.left()
+                || old_layout
+                    != (
+                        lab.split.is_some(),
+                        lab.font,
+                        lab.cursor,
+                        lab.tabs[lab.active].device.is_some(),
+                    );
             if std::mem::take(&mut d.redraw)
                 || overlay && (!d.overlay() || matches!(action, Action::Rename(_) | Action::Quit))
             {

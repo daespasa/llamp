@@ -59,6 +59,8 @@ pub enum Action {
     EditFlow(usize, Option<usize>),
     DeleteFlow(usize, usize),
     Devices,
+    Pinned(usize),
+    CloneDevice(usize),
     Device(usize),
     EditDevice(Option<usize>),
     LinkDevice(usize),
@@ -161,6 +163,7 @@ pub struct Desk {
     width: i32,
     height: i32,
     hidden: bool,
+    remote_bar: bool,
     sessions: bool,
     pub focused: bool,
     filter: Filter,
@@ -199,6 +202,7 @@ impl Desk {
             width: 1300,
             height: 800,
             hidden: false,
+            remote_bar: false,
             sessions: false,
             focused: true,
             filter: Filter::All,
@@ -299,7 +303,11 @@ impl Desk {
         self.width = w.into();
         self.height = h.into();
         self.menu = None;
-        lab.resize((self.width - self.left()) as usize, self.height as usize);
+        self.remote_bar = lab.tabs.get(lab.active).is_some_and(|t| t.device.is_some());
+        lab.resize(
+            (self.width - self.left()) as usize,
+            (self.height as usize).saturating_sub(if self.remote_bar { 30 } else { 0 }),
+        );
         self.dirty = true;
     }
     // Borrow labels so moving over the sidebar never clones the workspace.
@@ -347,12 +355,23 @@ impl Desk {
                 }
             }
         } else {
-            if query.is_empty() && !workspace.favorites.is_empty() {
+            if query.is_empty()
+                && (!workspace.favorites.is_empty()
+                    || workspace.devices.iter().any(|d| d["pin"] == true))
+            {
                 rows.push((A::Fold(None), "Favoritos"));
                 if !workspace.collapsed.iter().any(|g| g == "Favoritos") {
                     rows.extend(workspace.favorites.iter().filter_map(|&i| {
                         projects.get(i).map(|p| (A::Project(i), p.name.as_str()))
                     }));
+                    rows.extend(
+                        workspace
+                            .devices
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, d)| d["pin"] == true)
+                            .filter_map(|(i, d)| Some((A::Pinned(i), d["name"].as_str()?))),
+                    );
                 }
             }
             // Preserve first-seen group order and the original project IDs.
@@ -630,6 +649,13 @@ impl Desk {
                         projects::color(&project.color, base),
                         project.subtitle.as_str(),
                     )
+                } else if let A::Pinned(i) = a {
+                    let d = &self.workspace.devices[*i];
+                    (
+                        projects::icon(d["icon"].as_str().unwrap_or(""), ico!("server")),
+                        projects::color(d["color"].as_str().unwrap_or(""), base),
+                        "SSH",
+                    )
                 } else if let A::Select(i) = a {
                     let (glyph, tint) = self.tab_icon(&lab.tabs[*i], base);
                     (glyph, tint, lab.tabs[*i].state_label())
@@ -741,6 +767,9 @@ impl Desk {
             self.paint.show(c, win, gc, 0, 0)?;
             if self.left() > 0 {
                 self.sidebar(c, win, gc, lab)?;
+            }
+            if self.remote_bar {
+                self.remote_footer(c, win, gc, lab)?;
             }
             self.dirty = false;
         }
@@ -1041,6 +1070,9 @@ impl Desk {
         {
             return A::Accounts(p);
         }
+        if button == 3 && matches!(a, A::Pinned(_)) {
+            return a;
+        }
         if button == 3 {
             self.options(lab, x, y, a);
             return A::None;
@@ -1220,6 +1252,13 @@ impl Desk {
                 self.dismiss();
                 self.devices(lab);
             }
+            A::Pinned(idx) => {
+                self.devices = self.inventory(p, false).0;
+                if let Some(i) = self.devices.iter().position(|d| d.saved == Some(idx)) {
+                    self.device(lab, i);
+                }
+            }
+            A::CloneDevice(i) => self.duplicate_device(i),
             A::Device(i) => self.device(lab, i),
             A::EditDevice(i) => self.edit_device(i),
             A::RemoveDevice(i) => self.confirm_device(i),

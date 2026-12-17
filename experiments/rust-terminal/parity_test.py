@@ -909,6 +909,46 @@ def move_device(d):
     d.app.wait(timeout=4)
 
 
+def device_shortcuts(d):
+    fake_ssh(d)
+    d.config["devices"] = [
+        dict(
+            name="Primary",
+            target="lab",
+            id="alias:lab",
+            pin=True,
+            projects=[str(d.home / "Atlas")],
+        )
+    ]
+    d.launch()
+    d.click(64, 177)
+    d.key("Up", "Up", "Return", "ctrl+s")
+    time.sleep(0.2)
+    assert (
+        len(native(d)["devices"]) == 2 and native(d)["devices"][1]["id"] != "alias:lab"
+    )
+    d.type("Copia")
+    d.key("Return", "Up", "Return", "ctrl+s")
+    assert len(native(d)["devices"]) == 1
+    d.key("Escape", "alt+n")
+    d.screenshot("linked-devices")
+    d.key("Down", "Down", "Down", "Down", "Return")
+    assert d.read("ssh.args").splitlines() == ["--", "lab"]
+    d.screenshot("remote-footer")
+    d.key("ctrl+shift+w")
+    palette(d, "SFTP Primary")
+    assert d.read("sftp.args").splitlines() == ["--", "lab"]
+    d.key("ctrl+shift+w", "ctrl+shift+s")
+    d.type("lab2")
+    d.key("Return", "Up", "Return")
+    assert native(d)["hidden_hosts"] == ["lab2"]
+    d.type("alias ocultos")
+    d.key("Return")
+    assert native(d)["hidden_hosts"] == []
+    d.key("Escape", "ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -924,6 +964,7 @@ SCENARIOS = [
     workflows,
     devices,
     move_device,
+    device_shortcuts,
 ]
 if __name__ == "__main__":
     if (
