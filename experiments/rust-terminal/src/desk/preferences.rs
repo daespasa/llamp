@@ -186,7 +186,11 @@ impl Desk {
         self.show(Sheet::new(
             Page::About,
             "Llamp",
-            format!("Versión {VERSION} · Linux · Edición experimental"),
+            if cfg!(feature = "packaged") {
+                format!("Versión {VERSION} · Linux · Rust")
+            } else {
+                format!("Versión {VERSION} · Linux · Edición experimental")
+            },
             ico!("profile"),
             rows,
         ));

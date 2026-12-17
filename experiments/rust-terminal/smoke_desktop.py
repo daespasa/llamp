@@ -70,7 +70,7 @@ probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
         app = subprocess.Popen([binary, "desktop"], env=env, cwd=home)
         wait_for(app, lambda: (home / "start").exists())
         time.sleep(0.4)
-        win = x("search", "--onlyvisible", "--name", "Llamp Rust").splitlines()[0]
+        win = x("search", "--onlyvisible", "--name", "^Llamp( Rust)?$").splitlines()[0]
         x("windowactivate", "--sync", win)
 
         def geometry():

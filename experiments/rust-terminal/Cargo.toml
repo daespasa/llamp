@@ -32,6 +32,7 @@ zstd = { version = "0.13", default-features = false, features = ["pkg-config"] }
 
 [features]
 default = ["gpui"]
+packaged = []
 # Compile the one-shot decoder separately so the desktop never links
 # the TIFF or SVG stacks. See native.sh for the packaging commands.
 media = ["dep:resvg", "image/ico", "image/tiff"]

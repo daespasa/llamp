@@ -358,9 +358,9 @@ impl Gallery {
             .cloned()
     }
 }
-pub fn print_image() -> Result<()> {
+pub fn print_image(skip: usize) -> Result<()> {
     use std::path::PathBuf;
-    let mut args = std::env::args_os().skip(2);
+    let mut args = std::env::args_os().skip(skip);
     let mut width = 96u32;
     let mut file = None;
     while let Some(arg) = args.next() {

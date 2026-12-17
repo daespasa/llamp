@@ -295,7 +295,12 @@ pub fn run(native: bool) -> Result<()> {
         let mut profile = DefaultHasher::new();
         std::env::var_os("HOME").hash(&mut profile);
         std::env::var_os("XDG_CONFIG_HOME").hash(&mut profile);
-        let owner = atom(format!("_LLAMP_LAB_{:x}", profile.finish()).as_bytes())?;
+        let namespace = if cfg!(feature = "packaged") {
+            "_LLAMP_DESKTOP"
+        } else {
+            "_LLAMP_LAB"
+        };
+        let owner = atom(format!("{namespace}_{:x}", profile.finish()).as_bytes())?;
         let previous = c.get_selection_owner(owner)?.reply()?.owner;
         if previous != 0 {
             c.map_window(previous)?;
@@ -335,7 +340,9 @@ pub fn run(native: bool) -> Result<()> {
         win,
         AtomEnum::WM_NAME,
         AtomEnum::STRING,
-        if native {
+        if native && cfg!(feature = "packaged") {
+            b"Llamp"
+        } else if native {
             b"Llamp Rust"
         } else {
             b"Llamp Lab CPU"
@@ -363,8 +370,35 @@ pub fn run(native: bool) -> Result<()> {
             win,
             AtomEnum::WM_CLASS,
             AtomEnum::STRING,
-            b"llamp-rust\0LlampRust\0",
+            if cfg!(feature = "packaged") {
+                b"llamp\0Llamp\0"
+            } else {
+                b"llamp-rust\0LlampRust\0"
+            },
         )?;
+        #[cfg(feature = "packaged")]
+        {
+            let words = include_bytes!(concat!(env!("OUT_DIR"), "/application-icon.argb"))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|v| u32::from_le_bytes(*v))
+                .collect::<Vec<_>>();
+            c.change_property32(
+                PropMode::REPLACE,
+                win,
+                atom(b"_NET_WM_ICON")?,
+                AtomEnum::CARDINAL,
+                &words,
+            )?;
+            c.change_property8(
+                PropMode::REPLACE,
+                win,
+                atom(b"_NET_WM_NAME")?,
+                atom(b"UTF8_STRING")?,
+                b"Llamp",
+            )?;
+        }
     }
     let wm = |name: u32, values: [u32; 5]| -> Result<()> {
         c.send_event(

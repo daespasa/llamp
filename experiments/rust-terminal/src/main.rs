@@ -439,9 +439,36 @@ impl Lab {
     }
 }
 fn main() -> Result<()> {
-    match std::env::args().nth(1).as_deref() {
-        Some("img") => inline::print_image(),
-        Some("cpu") => cpu::run(false),
+    let own = std::env::args_os().next().unwrap_or_default();
+    if matches!(
+        std::path::Path::new(&own)
+            .file_name()
+            .and_then(|s| s.to_str()),
+        Some("llamp-img" | "termy-img")
+    ) {
+        return inline::print_image(1);
+    }
+    let arg = std::env::args_os().nth(1);
+    let mode = arg.as_deref().map(|s| s.to_str().unwrap_or(""));
+    let mode = if cfg!(feature = "packaged") {
+        mode.or(Some("desktop"))
+    } else {
+        mode
+    };
+    match mode {
+        Some("--version" | "-V") => {
+            println!("Llamp {}", env!("LLAMP_VERSION"));
+            Ok(())
+        }
+        Some("--help" | "-h") if cfg!(feature = "packaged") => {
+            println!(
+                "Llamp {}\n  llamp\n  llamp-img [-w columnas] imagen",
+                env!("LLAMP_VERSION")
+            );
+            Ok(())
+        }
+        Some("img") => inline::print_image(2),
+        Some("cpu") if !cfg!(feature = "packaged") => cpu::run(false),
         Some("desktop") => {
             // Keep multi-MiB previews in independently releasable mappings.
             // glibc's dynamic threshold otherwise grows after the first page
@@ -460,6 +487,7 @@ fn main() -> Result<()> {
             gpu::run();
             Ok(())
         }
+        _ if cfg!(feature = "packaged") => anyhow::bail!("Uso: llamp [--help | --version]"),
         _ => anyhow::bail!("usage: llamp-lab cpu | desktop | gpui"),
     }
 }

@@ -46,6 +46,8 @@ class Desktop:
         for file in [".hushlogin", ".sudo_as_admin_successful"]:
             (home / file).touch()
         self.workspace = home / ".config/termy/workspace.json"
+        self.profile = "llamp" if binary.name == "llamp" else "llamp-lab"
+        self.settings = home / ".config" / self.profile / "workspace.json"
         self.workspace.parent.mkdir(parents=True)
         self.projects = []
         for name in ("Atlas", "Llamp", "Notas"):
@@ -66,12 +68,14 @@ class Desktop:
             self.workspace.write_text(json.dumps(self.config))
             self.original = self.workspace.read_bytes()
         self.app = subprocess.Popen(
-            [self.binary, "desktop"], cwd=self.home, env=self.env
+            [self.binary] if self.profile == "llamp" else [self.binary, "desktop"],
+            cwd=self.home,
+            env=self.env,
         )
 
         def window():
             r = subprocess.run(
-                ["xdotool", "search", "--onlyvisible", "--name", "Llamp Rust"],
+                ["xdotool", "search", "--onlyvisible", "--name", "^Llamp( Rust)?$"],
                 text=True,
                 stdout=subprocess.PIPE,
             )
@@ -220,7 +224,7 @@ def preferences(d):
     d.screenshot("welcome")
     d.key("Escape")
     assert d.probe()[2] == "Atlas"
-    native = d.home / ".config/llamp-lab/workspace.json"
+    native = d.settings
     d.wait(native.is_file)
     assert not json.loads(native.read_text())["welcome"]
     d.key("ctrl+comma", "ctrl+a")
@@ -265,7 +269,7 @@ def background(d):
     def visible():
         return (
             subprocess.run(
-                ["xdotool", "search", "--onlyvisible", "--name", "Llamp Rust"],
+                ["xdotool", "search", "--onlyvisible", "--name", "^Llamp( Rust)?$"],
                 stdout=subprocess.DEVNULL,
             ).returncode
             == 0
@@ -283,7 +287,7 @@ def background(d):
 
 
 def native(d):
-    return json.loads((d.home / ".config/llamp-lab/workspace.json").read_text())
+    return json.loads(d.settings.read_text())
 
 
 def projects(d):
@@ -350,7 +354,7 @@ def discovery(d):
     d.type(str(repos))
     d.screenshot("git-consent")
     d.key("Escape")
-    assert not (d.home / ".config/llamp-lab/workspace.json").exists()
+    assert not d.settings.exists()
     d.click(222, 66)
     d.key("Down", "Return")
     d.type(str(repos))
@@ -528,7 +532,7 @@ printf '\007\007Done.\n'
     d.key("ctrl+shift+q", "Home", "Down", "Return")
     d.app.wait(timeout=4)
     d.config["notifications"] = False
-    (d.home / ".config/llamp-lab/workspace.json").unlink()
+    d.settings.unlink()
     (d.home / "permission").unlink()
     (d.home / "answer").unlink()
     (d.home / "alerts").unlink()
@@ -591,7 +595,7 @@ def inspect_line(d):
 
 
 def history_db(d):
-    return d.home / ".local/share/llamp-lab/commands.sqlite3"
+    return d.home / ".local/share" / d.profile / "commands.sqlite3"
 
 
 def commands(d):
@@ -1630,7 +1634,7 @@ def compact_menus(d):
     d.key("ctrl+c")
     assert d.get() == "Read only", "secondary clicks must never submit a form"
     d.key("Escape")
-    assert not (d.home / ".config/llamp-lab/workspace.json").exists()
+    assert not d.settings.exists()
     d.click(91, 22)
     d.click(128, 130, 5, 8)
     d.click(180, 337)
@@ -1959,6 +1963,52 @@ def font_fallback(d):
     assert d.app.wait(timeout=4) == 0
 
 
+def identity(d):
+    from Xlib import display, Xatom
+
+    version = subprocess.check_output(
+        [d.binary, "--version"], env=d.env, text=True
+    ).strip()
+    assert version.startswith("Llamp ")
+    d.config["nickname"] = "Luz"
+    d.config["unknown"] = {"value": "keep"}
+    d.launch()
+    disp = display.Display()
+    try:
+        win = disp.create_resource_object("window", int(d.win))
+        if d.profile == "llamp":
+            assert win.get_wm_name() == "Llamp" and win.get_wm_class() == (
+                "llamp",
+                "Llamp",
+            )
+            icon = win.get_full_property(
+                disp.intern_atom("_NET_WM_ICON"), Xatom.CARDINAL
+            ).value
+            assert list(icon[:2]) == [32, 32] and list(icon[1026:1028]) == [64, 64]
+            assert len(icon) == 5124 and len(set(icon)) > 35
+        else:
+            assert win.get_wm_name() == "Llamp Rust"
+    finally:
+        disp.close()
+    d.key("ctrl+comma", "ctrl+a")
+    d.type("Iris")
+    d.key("ctrl+s")
+    d.wait(d.settings.is_file)
+    assert native(d)["nickname"] == "Iris"
+    assert native(d)["unknown"] == {"value": "keep"}
+    assert d.settings.stat().st_mode & 0o077 == 0
+    assert d.settings.parent.stat().st_mode & 0o077 == 0
+    assert d.workspace.read_bytes() == d.original
+    d.screenshot("desktop-identity")
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=4) == 0
+    d.launch(existing=True)
+    assert native(d)["nickname"] == "Iris"
+    assert d.workspace.read_bytes() == d.original
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.app.wait(timeout=4) == 0
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1995,6 +2045,7 @@ SCENARIOS = [
     confirm_close,
     unicode_selection,
     font_fallback,
+    identity,
 ]
 if __name__ == "__main__":
     if (

@@ -1,4 +1,4 @@
-//! The preview imports Linux settings once, and never modifies a stable profile.
+//! Import the previous Linux profile once. Leave the old files intact for rollback.
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -11,6 +11,12 @@ use std::{
     path::{Path, PathBuf},
 };
 use termy_quota::profiles;
+
+const PROFILE: &str = if cfg!(feature = "packaged") {
+    "llamp"
+} else {
+    "llamp-lab"
+};
 
 type Extra = BTreeMap<String, Value>;
 
@@ -154,7 +160,7 @@ pub fn data_root() -> PathBuf {
     directory("XDG_DATA_HOME", ".local/share")
 }
 pub fn data_dir() -> PathBuf {
-    data_root().join("llamp-lab")
+    data_root().join(PROFILE)
 }
 pub fn private_dir(path: &Path) -> Result<()> {
     fs::DirBuilder::new()
@@ -312,7 +318,7 @@ impl Workspace {
     }
     pub fn load() -> Self {
         let config = directory("XDG_CONFIG_HOME", ".config");
-        let path = config.join("llamp-lab/workspace.json");
+        let path = config.join(PROFILE).join("workspace.json");
         let stable = config.join("termy/workspace.json");
         let webkit = data_root()
             .join("io.github.daespasa.termy/localstorage/tauri_localhost_0.localstorage");
