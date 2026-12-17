@@ -217,6 +217,11 @@ fn key_name(sym: u32) -> Option<String> {
             0xffff | 0xff9f => "delete",
             0xff63 | 0xff9e => "insert",
             0xff8d => "enter",
+            0xff80 => " ",
+            0xff89 => "tab",
+            0xff91..=0xff94 => return Some(format!("f{}", sym - 0xff90)),
+            0xffac => ",",
+            0xffbd => "=",
             0xffb0..=0xffb9 => return Some((sym - 0xffb0).to_string()),
             0xffae => ".",
             0xffab => "+",
@@ -227,14 +232,14 @@ fn key_name(sym: u32) -> Option<String> {
             0xff08 => "backspace",
             0xff09 | 0xfe20 => "tab",
             0xff1b => "escape",
-            0xff50 => "home",
-            0xff57 => "end",
-            0xff51 => "left",
-            0xff52 => "up",
-            0xff53 => "right",
-            0xff54 => "down",
-            0xff55 => "pageup",
-            0xff56 => "pagedown",
+            0xff50 | 0xff95 => "home",
+            0xff57 | 0xff9c => "end",
+            0xff51 | 0xff96 => "left",
+            0xff52 | 0xff97 => "up",
+            0xff53 | 0xff98 => "right",
+            0xff54 | 0xff99 => "down",
+            0xff55 | 0xff9a => "pageup",
+            0xff56 | 0xff9b => "pagedown",
             32..=255 => return char::from_u32(sym).map(|c| c.to_string()),
             _ => {
                 return xkeysym::Keysym::from(sym)
@@ -410,10 +415,8 @@ pub fn run(native: bool) -> Result<()> {
         c.flush()?;
         Ok(())
     };
-    let first = c.setup().min_keycode;
-    let mut mapping = c
-        .get_keyboard_mapping(first, c.setup().max_keycode - first + 1)?
-        .reply()?;
+    let mut mapping = keyboard::Map::new(&*c)?;
+    let mut remap = false;
     c.map_window(win)?;
     c.flush()?;
     let mut paint = if native {
@@ -516,15 +519,21 @@ pub fn run(native: bool) -> Result<()> {
             }
         }
         match event {
-            XEvent::MappingNotify(_) => {
-                mapping = c
-                    .get_keyboard_mapping(first, c.setup().max_keycode - first + 1)?
-                    .reply()?;
+            XEvent::MappingNotify(_)
+            | XEvent::XkbNewKeyboardNotify(_)
+            | XEvent::XkbMapNotify(_) => {
+                // A layout switch can generate several events. Re-read once,
+                // immediately before translating the next physical key.
+                remap = true;
+                compose = None;
                 continue;
             }
             XEvent::FocusIn(_) | XEvent::FocusOut(_) if native => {
                 let d = desk.as_mut().unwrap();
                 d.focused = matches!(event, XEvent::FocusIn(_));
+                if !d.focused {
+                    compose = None;
+                }
                 let t = &lab.tabs[lab.active];
                 if t.mode().contains(TermMode::FOCUS_IN_OUT) {
                     t.send(if matches!(event, XEvent::FocusIn(_)) {
@@ -546,33 +555,14 @@ pub fn run(native: bool) -> Result<()> {
             XEvent::KeyPress(e) => {
                 let shift = e.state.contains(KeyButMask::SHIFT);
                 let ctrl = e.state.contains(KeyButMask::CONTROL);
-                let base = (e.detail.saturating_sub(first)) as usize
-                    * mapping.keysyms_per_keycode as usize;
-                let Some(&plain) = mapping.keysyms.get(base) else {
+                let m = Modifiers::from_x11(e.state);
+                if remap {
+                    mapping = keyboard::Map::new(&*c)?;
+                    remap = false;
+                }
+                let Some(sym) = mapping.symbol(e.detail, e.state) else {
                     continue;
                 };
-                let m = Modifiers::from_x11(e.state);
-                let mut level = usize::from(shift);
-                if e.state.contains(KeyButMask::LOCK)
-                    && key_name(plain).is_some_and(|s| {
-                        s.chars().count() == 1 && s.chars().next().unwrap().is_alphabetic()
-                    })
-                {
-                    level ^= 1;
-                }
-                if e.state.contains(KeyButMask::MOD5) {
-                    level += if mapping.keysyms_per_keycode > 4 {
-                        4
-                    } else {
-                        2
-                    };
-                }
-                let sym = mapping
-                    .keysyms
-                    .get(base + level)
-                    .copied()
-                    .filter(|v| *v != 0)
-                    .unwrap_or(plain);
                 if let Some(key) = composed_key(sym, &mut compose) {
                     if let Some(d) = desk.as_mut() {
                         if let Some(a) = d.key(&lab, &key, ctrl, shift, m.alt) {

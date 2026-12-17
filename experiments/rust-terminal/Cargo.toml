@@ -26,7 +26,7 @@ portable-pty = "0.9"
 anyhow = "1"
 libc = "0.2"
 async-channel = "2"
-x11rb = "0.13"
+x11rb = { version = "0.13", features = ["xkb"] }
 ab_glyph = "0.2"
 zstd = { version = "0.13", default-features = false, features = ["pkg-config"] }
 
@@ -34,7 +34,7 @@ zstd = { version = "0.13", default-features = false, features = ["pkg-config"] }
 default = ["gpui"]
 packaged = []
 # Compile the one-shot decoder separately so the desktop never links
-# the TIFF or SVG stacks. See native.sh for the packaging commands.
+# the TIFF or SVG stacks. See ../../linux/build-rust.sh for the packaging commands.
 media = ["dep:resvg", "image/ico", "image/tiff"]
 
 [[bin]]

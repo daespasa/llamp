@@ -2057,6 +2057,63 @@ def first_skip(d):
     assert d.app.wait(timeout=5) == 0
 
 
+def keyboard_layout(d):
+    # Physical keycodes on an isolated X server. No clipboard or synthetic Unicode keysyms.
+    from Xlib import X, display
+    from Xlib.ext import xtest
+
+    server = display.Display()
+
+    def press(*keys):
+        for code in keys:
+            codes = (code,) if isinstance(code, int) else code
+            for key in codes:
+                xtest.fake_input(server, X.KeyPress, key)
+            for key in reversed(codes):
+                xtest.fake_input(server, X.KeyRelease, key)
+        server.sync()
+        time.sleep(0.06)
+
+    def line(expected):
+        path = d.home / "input"
+        path.unlink(missing_ok=True)
+        press((37, 42))  # Ctrl G, read the current Bash editing buffer
+        got = d.read("input")
+        assert got == "line=" + expected, (got, expected)
+        press((37, 26), (37, 30))  # Ctrl E, Ctrl U (cursor may be mid-line)
+
+    def layout(*args):
+        subprocess.run(["setxkbmap", "-option", "", *args], check=True)
+        time.sleep(0.18)
+
+    try:
+        d.launch()
+        layout("-layout", "es,us", "-option", "grp:menu_toggle")
+        press(47, 51, 48, 38, 34, 26, (50, 48), 30, (108, 11), (108, 34), (108, 51))
+        line("ñçáèü@[}")
+        press(66, 47, 51, (50, 47), 66)
+        line("ÑÇñ")
+        if not server.screen().root.query_pointer().mask & X.Mod2Mask:
+            press(77)
+        press(90, 87, 88, 89, 83, 84, 85, 79, 80, 81, 91, 106, 63, 86, 82)
+        line("0123456789./*+-")
+        press(77, 38, 56, 83, 54)
+        line("acb")
+        press(135, 47, 34, (50, 11))
+        line(";[@")
+        press(135, 47)
+        line("ñ")
+        layout("-layout", "us")
+        press(47, 34, (50, 11))
+        line(";[@")
+        d.screenshot("keyboard-layouts")
+        d.key("ctrl+shift+q", "Down", "Return")
+        assert d.app.wait(timeout=5) == 0
+    finally:
+        layout("-layout", "us")
+        server.close()
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2096,6 +2153,7 @@ SCENARIOS = [
     identity,
     first_run,
     first_skip,
+    keyboard_layout,
 ]
 if __name__ == "__main__":
     if (
