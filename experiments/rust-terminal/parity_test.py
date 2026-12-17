@@ -13,6 +13,9 @@ from bench import x, wait_for, sample
 SHOTS = Path("target/parity/screens")
 SHELL = r"""
 PS1='\W ❯ '
+probe_input() { printf 'line=%s' "$READLINE_LINE" > "$HOME/input"; }
+bind -x '"\C-g":probe_input'
+
 echo "$$" >> "$HOME/start"
 probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
 marker() { printf 'HISTORY_NEEDLE\n'; }
@@ -580,6 +583,68 @@ def blocks(d):
     d.app.wait(timeout=4)
 
 
+def inspect_line(d):
+    (d.home / "input").unlink(missing_ok=True)
+    d.key("ctrl+g")
+    return d.read("input").removeprefix("line=")
+
+
+def history_db(d):
+    return d.home / ".local/share/llamp-lab/commands.sqlite3"
+
+
+def commands(d):
+    import sqlite3
+
+    with (d.home / "Atlas/package.json").open("w") as manifest:
+        json.dump(
+            {"scripts": {"build": "touch SHOULD_NOT_RUN", "dev": "echo demo"}}, manifest
+        )
+    d.launch()
+    d.run("echo HIDDEN_TOKEN")
+    d.run(" echo ignored")
+    d.run("printf localA")
+    d.wait(lambda: history_db(d).exists())
+    with sqlite3.connect(history_db(d)) as db:
+
+        def rows():
+            return db.execute("SELECT project,cmd FROM history ORDER BY cmd").fetchall()
+
+        d.wait(lambda: len(rows()) > 0)
+        assert rows() == [(str(d.home / "Atlas"), "printf localA")], rows()
+        d.key("ctrl+r")
+        d.type("prtf")
+        d.screenshot("command-history")
+        d.key("Return")
+        assert inspect_line(d) == "printf localA"
+        d.key("ctrl+u", "ctrl+p")
+        d.type("npm run build")
+        d.screenshot("palette-scripts")
+        d.key("Return")
+        assert inspect_line(d) == "npm run build"
+        assert not (d.home / "Atlas/SHOULD_NOT_RUN").exists()
+        d.key("ctrl+u", "ctrl+p")
+        d.type("Notas")
+        d.key("Return")
+        time.sleep(0.25)
+        d.run("echo localB")
+        d.wait(lambda: len(rows()) == 2)
+        assert (str(d.home / "Notas"), "echo localB") in rows(), rows()
+        d.key("ctrl+r", "Return")
+        assert inspect_line(d) == "echo localB"
+        d.key("ctrl+u", "ctrl+p")
+        d.type("borrar historial")
+        d.key("Return", "Escape")
+        assert len(rows()) == 2
+        d.key("ctrl+p")
+        d.type("borrar historial")
+        d.key("Return", "ctrl+s")
+        d.wait(lambda: len(rows()) == 1)
+        assert rows()[0][1] == "printf localA"
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -590,6 +655,7 @@ SCENARIOS = [
     quotas,
     notices,
     blocks,
+    commands,
 ]
 if __name__ == "__main__":
     if (

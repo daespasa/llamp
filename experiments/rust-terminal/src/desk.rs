@@ -17,7 +17,9 @@ const MENU: i32 = 244;
 
 mod agents;
 mod blocks;
+mod engine;
 mod jobs;
+mod palette;
 mod preferences;
 mod projects;
 mod quota;
@@ -40,6 +42,12 @@ pub enum Action {
     Block(usize),
     CopyBlock(usize, bool),
     Explain(Option<usize>),
+    Palette,
+    History,
+    Insert(u64),
+    ClearHistory,
+    Alerts,
+    FocusSession(u64),
     ProjectMenu,
     EditProject(Option<usize>),
     EditAgent(Option<usize>),
@@ -116,6 +124,8 @@ enum Edit {
 pub struct Desk {
     workspace: Workspace,
     jobs: jobs::Jobs,
+    generation: u64,
+    engine: engine::Engine,
     clipboard: Option<String>,
     blocks: blocks::Blocks,
     quotas: quota::Quotas,
@@ -148,6 +158,8 @@ impl Desk {
         let mut desk = Self {
             workspace,
             jobs: jobs::Jobs::new(lab),
+            generation: 0,
+            engine: engine::Engine::default(),
             clipboard: None,
             blocks: blocks::Blocks::default(),
             quotas: quota::Quotas::default(),
@@ -783,6 +795,10 @@ impl Desk {
             ));
         }
         if target == A::More {
+            items.insert(
+                1,
+                Entry(ico!("command"), "Paleta de comandos".into(), A::Palette),
+            );
             items.push(Entry(
                 ico!("sidebar-show"),
                 "Alternar barra lateral".into(),
@@ -1027,7 +1043,9 @@ impl Desk {
             "+" | "=" if ctrl => Some(A::Zoom(1)),
             "-" if ctrl => Some(A::Zoom(-1)),
             "0" if ctrl => Some(A::Zoom(0)),
-            "k" if ctrl => Some(A::FindProject),
+            "p" if ctrl && (shift || lab.tabs[lab.active].foreground()) => Some(A::Palette),
+            "r" if ctrl && lab.tabs[lab.active].foreground() => Some(A::History),
+            "k" if ctrl && lab.tabs[lab.active].foreground() => Some(A::FindProject),
             "b" if ctrl => Some(A::Toggle),
             "n" if alt => Some(A::Session(self.project(lab))),
             "1" | "2" | "3" if alt && !ctrl => {
@@ -1057,7 +1075,28 @@ impl Desk {
     pub fn act(&mut self, lab: &mut Lab, a: A) -> A {
         let p = self.project(lab);
         let mut launch = None;
+        if self
+            .sheets
+            .last()
+            .is_some_and(|s| matches!(s.page, Page::Palette(..)))
+            && !matches!(a, A::None | A::Back | A::Paste(_) | A::Copy | A::Insert(_))
+        {
+            self.dismiss();
+        }
         match a {
+            A::Palette => self.palette(lab, false),
+            A::History => self.palette(lab, true),
+            A::Insert(id) => self.insert(lab, id),
+            A::ClearHistory => self.clear_history(p),
+            A::Alerts => {
+                self.workspace.notifications = !self.workspace.notifications;
+                self.persist();
+            }
+            A::FocusSession(id) => {
+                if let Some(idx) = lab.tabs.iter().position(|t| t.id == id) {
+                    lab.focus(idx)
+                }
+            }
             A::Filter(filter) => {
                 self.filter = filter;
                 self.offset = 0;

@@ -13,6 +13,8 @@ const EDGE: u32 = 0x34363c;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Palette(u64, u64),
+    ClearHistory(usize),
     Blocks,
     Explain(usize),
     Session,

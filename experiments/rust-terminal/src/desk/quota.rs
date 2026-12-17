@@ -295,11 +295,7 @@ impl Desk {
                 A::Agent(p, a),
                 self.workspace.account_color(a),
             ),
-            (
-                ico!("document-open-recent"),
-                A::StartAgent(p, None, true),
-                MUTED,
-            ),
+            (ico!("document-open-recent"), A::History, MUTED),
         ]
         .into_iter()
         .enumerate()

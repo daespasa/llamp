@@ -195,10 +195,9 @@ fn legacy(path: &Path) -> Result<Option<Workspace>> {
         .optional()?;
     let Some(raw) = raw else { return Ok(None) };
     let bytes = if raw.get(1) == Some(&0) {
-        let wide: Vec<_> = raw
-            .chunks_exact(2)
-            .map(|p| u16::from_le_bytes([p[0], p[1]]))
-            .collect();
+        let (pairs, remainder) = raw.as_chunks::<2>();
+        anyhow::ensure!(remainder.is_empty(), "Perfil UTF-16 incompleto");
+        let wide: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
         String::from_utf16(&wide)?.into_bytes()
     } else {
         raw

@@ -225,17 +225,16 @@ impl Desk {
             }
         }
         self.sheets.pop();
-        if let Some(parent) = self.sheets.last_mut() {
-            if let Some(at) = parent
+        if let Some(parent) = self.sheets.last_mut()
+            && let Some(at) = parent
                 .rows
                 .iter()
                 .position(|f| matches!(f.control, Control::Action(A::EditAgent(_))))
-            {
-                parent.rows.truncate(at);
-                parent.rows.extend(agent_rows(&project.agents));
-                parent.filter();
-                parent.selected = at;
-            }
+        {
+            parent.rows.truncate(at);
+            parent.rows.extend(agent_rows(&project.agents));
+            parent.filter();
+            parent.selected = at;
         }
         self.dirty = true;
         self.redraw = true;

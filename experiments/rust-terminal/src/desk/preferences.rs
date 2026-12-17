@@ -180,6 +180,14 @@ impl Desk {
                 "Pestaña siguiente o anterior · Renombrar",
                 "Ctrl Tab   ·   Ctrl ⇧ Tab   ·   F2",
             ),
+            (
+                "Paleta de comandos · Historial del proyecto",
+                "Ctrl P o Ctrl ⇧ P   ·   Ctrl R",
+            ),
+            (
+                "Bloques de terminal · Agentes del proyecto",
+                "Ctrl ⇧ E   ·   Alt 1–3",
+            ),
             ("Dividir o reunir los paneles", "Ctrl ⇧ D"),
             (
                 "Buscar en la terminal · Siguiente o anterior",
@@ -223,6 +231,7 @@ impl Desk {
             return;
         };
         match sheet.page {
+            Page::ClearHistory(p) => self.forget(p),
             Page::Explain(p) => {
                 if let Err(e) = self.send_error(lab, p) {
                     self.error(e)

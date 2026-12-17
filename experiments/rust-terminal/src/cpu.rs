@@ -577,6 +577,7 @@ pub fn run(native: bool) -> Result<()> {
                 } else {
                     if let Some(d) = desk.as_mut() {
                         d.poll(&mut lab);
+                        d.record(&lab);
                         d.activity(&mut lab);
                     }
                     let n = lab.tabs.len();
