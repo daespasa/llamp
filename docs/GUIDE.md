@@ -20,6 +20,23 @@ The Windows and macOS packages are unsigned and the macOS app is unnotarized. In
 
 ## Projects
 
+### Rust desktop for Linux · 1.5 release candidate
+
+Open **⋯ → Perfil y preferencias** in the top bar. The last row shows your nickname. The sidebar footer switches between **Proyectos** and **Sesiones** and shows the item count for the destination view. **SSH** opens your devices separately. Enable **Reducir movimiento** for instant menu and sidebar transitions.
+
+Choose **Fuente del terminal**, a terminal size from 8 to 26 points and **Fuente de la interfaz**. Press Enter on a selector to search by name. The terminal supports monospaced fonts discovered by Fontconfig. JetBrains Mono and Inter are bundled as fallbacks. Preview changes in the form and select **Guardar** to save or press **Esc** to discard them.
+
+Open **⋯ → Cuotas de uso → Elegir cuotas visibles** or click a quota ring. Turn on the accounts and time windows you want and save your selection. You can hide every ring. **Restablecer selección automática** picks the first current reading per account and keeps your Codex accounts visible even if data is missing. Choosing rings leaves the default agent account unchanged.
+
+| Source | When a quota appears |
+| --- | --- |
+| Codex | Each profile supplies local limit events. You can select the five-hour and seven-day windows independently. |
+| GitHub Copilot | Copilot CLI must have recorded `quotaSnapshots` in recent local session events. Unlimited plans are labelled separately. |
+| Claude Code | Enable **Conectar la barra de estado de Claude Code**, save and start a fresh session from **Herramientas y cuentas**. A temporary settings file preserves your personal status command. The [Claude status line](https://code.claude.com/docs/en/statusline) must supply `rate_limits`. |
+| OpenCode | If you use [OpenCode Quota](https://github.com/slkiser/opencode-quota/blob/main/docs/readme/external-integration.md), Llamp reads provider percentages from `$XDG_CACHE_HOME/opencode/quota-export.json` or `~/.cache/opencode/quota-export.json`. It discards readings older than 24 hours. |
+
+Llamp checks local records every minute. **Actualizar lecturas locales** repeats the check without sending requests to providers. An empty ring can mean missing data, an expired reading or a depleted quota. Hover or open the ring to see its status and timestamp. With the Claude integration enabled, the quota cache stores only percentages and timestamps in `$XDG_DATA_HOME/llamp/quotas/claude.json` (default `~/.local/share/llamp/quotas/claude.json`).
+
 ### Sessions and profiles in 1.4
 
 Use the star to pin a project and click its group to collapse it. Each agent has a reasoning effort setting. **Ctrl + ,** opens the profile and project restore settings. On exit, Llamp remembers folders and starts fresh shells next time. SSH connections and commands require an explicit action. Choose the background option to keep processes running.

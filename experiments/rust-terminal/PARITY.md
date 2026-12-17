@@ -10,6 +10,9 @@ The Linux desktop in this branch targets the behaviour of the Linux app shipped 
 | Sessions | Grouping, filter and search, rename, notification badge, moving sessions, close, restore fresh shells and reopen live background process |
 | Workspace | First launch and skip, preferences, credits, safe import of prior data, nickname, favorite, collapse, project appearance, Git branch and worktrees |
 | Agents | Profile discovery, temporary account override, project agent editor, effort and model, resume, limits and reset, explicit image review and attach |
+| Navigation | Three-dot menu in short windows, project and session badge, submenus, reduced motion and keyboard navigation |
+| Appearance | Search terminal and UI fonts independently, preview, discard, persist and restore built-in faces without restarting the PTY |
+| Limits | Select per-window rings across Codex, Copilot, Claude Code and OpenCode Quota, verify freshness, opt-in and empty selections |
 | Commands | Prompt tracking, private commands, history isolation, suggestions, palette, task discovery, workflows with confirmation, bounded blocks, explain on request |
 | Devices | OpenSSH aliases, manual metadata and dates, pinning, independent SSH and SFTP, move by menu and drag, no automatic reconnection |
 | Files | Project tree, picking and dropping paths, safe UTF-8 previews, Markdown, code, images, paged PDF and zoom, inline terminal images |

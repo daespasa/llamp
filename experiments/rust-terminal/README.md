@@ -13,9 +13,9 @@ cargo build --locked --release --no-default-features --target-dir target/cpu
 ./llamp-desktop
 ```
 
-**English** · The experimental `desktop` mode draws its own window, tabs, menus and grouped sidebar in Rust. It reads `$XDG_CONFIG_HOME/termy/workspace.json` (default `~/.config/termy/workspace.json`) once, including your nickname and selected project. It starts one Bash in that directory, falling back to the current directory if unavailable. Changes to tabs are temporary. Right-click a project or tab to launch a shell or select an installed Codex launcher in `~/.local/bin`. Work comes first, then personal, then plain Codex. Agents run only on request.
+**English** · The Rust desktop handles workspaces, agent sessions, SSH, the file tree, previews and an on-demand browser. The development launcher saves its own profile in `~/.config/llamp-lab/`. The Linux package uses `~/.config/llamp/`. Both can import an existing Termy workspace without changing the source. When both launchers are available, Codex Work takes priority and Codex Personal remains selectable.
 
-**Español** · El modo experimental `desktop` dibuja la ventana, las pestañas, los menús y la barra lateral en Rust. Lee los grupos, el apodo y el proyecto seleccionado sin modificar la configuración de Llamp. Abre Bash en ese proyecto o en el directorio actual si falta la carpeta. Los cambios de pestañas duran hasta cerrar la ventana. Haz clic derecho en un proyecto o pestaña para abrir otra terminal o elegir un perfil de Codex de `~/.local/bin`. El perfil de trabajo aparece primero, seguido del personal y del genérico. Solo se ejecutan al seleccionarlos.
+**Español** · El escritorio en Rust gestiona proyectos, agentes, SSH, el árbol de archivos, los visores y el navegador bajo demanda. El lanzador de desarrollo guarda su perfil en `~/.config/llamp-lab/`. El paquete de Linux utiliza `~/.config/llamp/`. Ambos pueden importar el espacio de trabajo de Termy sin modificar el original. Si están disponibles las dos cuentas, Codex Trabajo tiene prioridad y puedes elegir Codex Personal.
 
 | Shortcut · Atajo | English | Español |
 | --- | --- | --- |
@@ -26,17 +26,18 @@ cargo build --locked --release --no-default-features --target-dir target/cpu
 | F2, Ctrl+U, Enter | Rename, clear, confirm | Renombrar, borrar, confirmar |
 | Shift+Home / Shift+End | Oldest / live output | Inicio del historial / salida actual |
 
-The footer switches between projects and sessions. Use the wheel over the header to cycle tabs, over the sidebar to scroll its list or over the terminal for scrollback. Window operations depend on a compatible window manager. The Rust desktop shares ANSI rendering with the GTK host. Complex keyboard input, full font fallback, clipboard, session restoration, quota indicators, SSH management, file viewers and the browser remain outside this mode.
+The footer switches between projects and sessions. Open **⋯ → Perfil y preferencias** for fonts, the account and motion settings. Choose provider rings in **⋯ → Cuotas de uso**. See the [Linux guide](../../docs/GUIDE.md#rust-desktop-for-linux--15-release-candidate).
 
-El pie alterna proyectos y sesiones. Usa la rueda sobre las pestañas, la lista o el historial. Las operaciones de ventana dependen del gestor de ventanas. El renderizado ANSI se comparte con GTK. Quedan pendientes en este modo la entrada de texto compleja, las fuentes alternativas, el portapapeles, la restauración de sesiones, las cuotas, la gestión SSH, los visores y el navegador.
+El pie alterna proyectos y sesiones. Abre **⋯ → Perfil y preferencias** para cambiar las fuentes, la cuenta y las animaciones. Elige los círculos de cada proveedor en **⋯ → Cuotas de uso**. Consulta la [guía de Linux](../../docs/GUIDE.es.md#linux-en-rust--15-candidata).
 
 ### Verification · Pruebas
 
-Use an isolated display and a temporary home. The UI test requires Xvfb, xauth, Openbox, xprop, xdotool, Python, Pillow and psutil. It uses dummy Codex launchers and checks the workspace file remains unchanged. The benchmark uses the private Xwayland runner below. `--startup` measures window mapping and a round trip through Bash. In `desktop` mode, `--check-scroll` also samples the open menu and two resizes after paging.
+Use an isolated display and a temporary home. The UI test requires Xvfb, xauth, Openbox, xprop, xdotool, Python, Pillow, python-xlib, xclip, Fontconfig, DejaVu Sans, DejaVu Sans Mono and psutil. It uses dummy Codex launchers and checks the workspace file remains unchanged. The benchmark uses the private Xwayland runner below. `--startup` measures window mapping and a round trip through Bash. In `desktop` mode, `--check-scroll` also samples the open menu and two resizes after paging.
 
 ```sh
 cargo test --locked --release --no-default-features --target-dir target/cpu
 xvfb-run -a -s '-screen 0 1700x1100x24' python3 smoke_desktop.py target/cpu/release/llamp-lab
+xvfb-run -a -s '-screen 0 1700x1100x24' python3 parity_test.py target/cpu/release/llamp-lab navigation typefaces quotas quota_selection
 ./headless.sh python3 bench.py --lab target/cpu/release/llamp-lab --startup desktop
 ./headless.sh python3 bench.py --lab target/cpu/release/llamp-lab --logs --fill-all --check-scroll desktop
 ```

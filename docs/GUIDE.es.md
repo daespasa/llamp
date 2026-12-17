@@ -20,6 +20,23 @@ Los paquetes de Windows y macOS están sin firmar. La app de macOS también est�
 
 ## Proyectos
 
+### Linux en Rust · 1.5 candidata
+
+Abre **⋯ → Perfil y preferencias** en la barra superior. La última fila muestra tu apodo. El pie de la barra lateral alterna entre **Proyectos** y **Sesiones** e indica el número de elementos de la vista de destino. **SSH** abre los dispositivos por separado. Con **Reducir movimiento** las vistas y los menús cambian al instante.
+
+Puedes elegir la **Fuente del terminal**, su tamaño de 8 a 26 puntos y la **Fuente de la interfaz**. Pulsa Intro sobre un selector para buscar por nombre. El terminal admite fuentes monoespaciadas que detecta Fontconfig. Llamp incluye JetBrains Mono e Inter como opciones de reserva. Prueba los cambios en la vista previa y pulsa **Guardar** o **Esc** para descartarlos.
+
+Abre **⋯ → Cuotas de uso → Elegir cuotas visibles** o pulsa uno de los círculos. Activa las cuentas y periodos que quieras ver y guarda la selección. Puedes ocultarlos todos. **Restablecer selección automática** elige la primera lectura vigente de cada cuenta y mantiene visibles tus cuentas de Codex aunque falten datos. La selección de cuotas es independiente de la cuenta que abre los agentes.
+
+| Fuente | Cuándo se muestra una cuota |
+| --- | --- |
+| Codex | Cada perfil aporta los límites locales de sus sesiones. Puedes elegir las ventanas de 5 horas y 7 días por separado. |
+| GitHub Copilot | Copilot CLI debe haber registrado `quotaSnapshots` en los eventos recientes de la sesión. Los planes ilimitados se indican por separado. |
+| Claude Code | Activa **Conectar la barra de estado de Claude Code**, guarda y abre una sesión nueva desde **Herramientas y cuentas**. La integración usa un archivo temporal y conserva el comando de tu barra personal. La [barra de estado de Claude](https://code.claude.com/docs/en/statusline) debe proporcionar `rate_limits`. |
+| OpenCode | Si ya utilizas [OpenCode Quota](https://github.com/slkiser/opencode-quota/blob/main/docs/readme/external-integration.md), Llamp lee los porcentajes de cada proveedor en `$XDG_CACHE_HOME/opencode/quota-export.json` o `~/.cache/opencode/quota-export.json`. Descarta las lecturas de más de 24 horas. |
+
+Llamp consulta los registros locales cada minuto. **Actualizar lecturas locales** repite la consulta sin enviar peticiones a los proveedores. Un círculo vacío puede indicar una lectura ausente, caducada o una cuota agotada. Pasa el puntero por encima o ábrelo para ver el estado y la hora del último registro. Si usas la integración de Claude, su caché de cuotas guarda únicamente porcentajes y fechas en `$XDG_DATA_HOME/llamp/quotas/claude.json` (por defecto, `~/.local/share/llamp/quotas/claude.json`).
+
 ### Sesiones y perfiles en 1.4
 
 Usa la estrella para destacar un proyecto y pulsa su grupo para plegarlo. Cada agente admite un nivel de razonamiento. **Ctrl + ,** permite configurar el perfil y la reapertura de proyectos. Al salir, se recuerdan las carpetas y se abren shells nuevas. Las conexiones SSH y los comandos requieren una acción explícita. Para conservar los procesos, elige mantener la sesión en segundo plano.
