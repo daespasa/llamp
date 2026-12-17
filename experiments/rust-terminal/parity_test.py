@@ -645,6 +645,55 @@ def commands(d):
     d.app.wait(timeout=4)
 
 
+def completion(d):
+    (d.home / "Atlas/package.json").write_text(
+        json.dumps({"scripts": {"build": "echo", "dev": "echo"}})
+    )
+    (d.home / "Atlas/compose.yaml").write_text(
+        "services:\n  api:\n    image: localhost/test\n"
+    )
+    d.launch()
+    d.type("docker compose logs -f a")
+    time.sleep(0.28)
+    d.screenshot("ghost")
+    d.key("Right")
+    assert inspect_line(d) == "docker compose logs -f api"
+    d.key("ctrl+u")
+    d.type("npm run ")
+    d.key("Tab")
+    time.sleep(0.2)
+    d.screenshot("complete-choices")
+    d.key("Down", "Return")
+    assert inspect_line(d) == "npm run dev"
+    d.key("ctrl+u")
+    d.run("echo projecthistory")
+    d.type("echo proje")
+    time.sleep(0.3)
+    d.key("Right")
+    assert inspect_line(d) == "echo projecthistory"
+    d.key("ctrl+u")
+    d.type(" echo proj")
+    time.sleep(0.2)
+    d.key("Right")
+    assert inspect_line(d) == " echo proj"
+    d.key("ctrl+u")
+    (d.home / "Atlas/simplefile").touch()
+    d.type("ls simplef")
+    d.key("Tab")
+    time.sleep(0.2)
+    assert inspect_line(d).startswith("ls simplefile")
+    d.key("ctrl+u")
+    d.run("vi -u NONE -n")
+    time.sleep(0.4)
+    d.key("ctrl+p", "ctrl+r", "Tab", "Right", "Escape", "Escape")
+    d.type(":q!")
+    d.key("Return")
+    time.sleep(0.3)
+    assert d.probe()[2] == "Atlas"
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -656,6 +705,7 @@ SCENARIOS = [
     notices,
     blocks,
     commands,
+    completion,
 ]
 if __name__ == "__main__":
     if (

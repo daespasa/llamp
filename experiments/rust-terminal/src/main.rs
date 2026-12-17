@@ -69,6 +69,7 @@ impl Program {
     }
 }
 struct Tab {
+    suggestion: Option<(String, String)>,
     shell: Option<shell::Shell>,
     activity: Session,
     account: Option<usize>,
@@ -209,6 +210,7 @@ impl Lab {
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
+            suggestion: None,
             shell: shell.clone(),
             activity,
             local: program.is_none(),

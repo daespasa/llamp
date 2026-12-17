@@ -22,6 +22,12 @@ impl Desk {
                         .status();
                 });
             }
+            if t.activity.changed && t.shell.is_some() {
+                t.suggestion = None;
+                if visible {
+                    self.suggest_later(t);
+                }
+            }
         }
         if redraw {
             self.dirty = true;

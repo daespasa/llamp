@@ -21,6 +21,7 @@ impl Signals {
 }
 pub struct Session {
     pub signals: Signals,
+    pub changed: bool,
     pub notice: bool,
     pub done: bool,
     pub last: Instant,
@@ -32,6 +33,7 @@ impl Default for Session {
     fn default() -> Self {
         Self {
             signals: Signals::default(),
+            changed: false,
             notice: false,
             done: false,
             last: Instant::now(),
@@ -102,7 +104,8 @@ impl Tab {
     }
     pub fn update_activity(&mut self, visible: bool, dirty: &mut bool) -> Option<&'static str> {
         let flags = self.activity.signals.0.swap(0, Ordering::AcqRel);
-        if flags & OUTPUT != 0 {
+        self.activity.changed = flags & OUTPUT != 0;
+        if self.activity.changed {
             *dirty |= !self.active_now();
             self.activity.emitted = true;
             self.activity.last = Instant::now();

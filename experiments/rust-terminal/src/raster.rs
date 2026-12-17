@@ -105,6 +105,20 @@ impl<E: EventListener> Screen<E> {
     }
 }
 impl Row<'_> {
+    /// Suggestions exist in the paint snapshot only. Never let a provisional
+    /// suffix leak into selection, history, a copied block or the PTY itself.
+    #[allow(dead_code)]
+    pub(crate) fn ghost(&mut self, suffix: &str) {
+        let Some(col) = self.cursor else { return };
+        if col >= self.cells.len() || !self.cells[col..].iter().all(|c| c.c == ' ') {
+            return;
+        }
+        for (c, glyph) in self.cells.to_mut()[col..].iter_mut().zip(suffix.chars()) {
+            c.c = glyph;
+            c.fg = Color::Indexed(8);
+        }
+    }
+
     #[allow(dead_code)]
     pub(crate) fn wraps(&self) -> bool {
         self.cells

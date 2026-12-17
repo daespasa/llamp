@@ -120,6 +120,12 @@ impl Viewport {
             let mut row = term.visual(top + i);
             if index != lab.active {
                 row.cursor = None;
+            } else if row.cursor.is_some()
+                && term.offset == 0
+                && let Some((q, value)) = &tab.suggestion
+                && let Some(suffix) = value.strip_prefix(q)
+            {
+                row.ghost(suffix);
             }
             let span = tab
                 .selection
@@ -510,6 +516,7 @@ pub fn run(native: bool) -> Result<()> {
                             lab.key(&key, ctrl, shift)?;
                         } else {
                             let tab = &mut lab.tabs[lab.active];
+                            tab.suggestion = None;
                             tab.selection.range = None;
                             tab.screen.lock().unwrap().scroll_display(Scroll::Bottom);
                             tab.send(&input::sequence(&key, m, tab.mode()));

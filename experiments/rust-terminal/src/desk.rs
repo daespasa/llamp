@@ -17,6 +17,7 @@ const MENU: i32 = 244;
 
 mod agents;
 mod blocks;
+mod complete;
 mod engine;
 mod jobs;
 mod palette;
@@ -42,6 +43,9 @@ pub enum Action {
     Block(usize),
     CopyBlock(usize, bool),
     Explain(Option<usize>),
+    Complete,
+    Accept,
+    DismissHint,
     Palette,
     History,
     Insert(u64),
@@ -126,6 +130,7 @@ pub struct Desk {
     jobs: jobs::Jobs,
     generation: u64,
     engine: engine::Engine,
+    completion: complete::Completion,
     clipboard: Option<String>,
     blocks: blocks::Blocks,
     quotas: quota::Quotas,
@@ -160,6 +165,7 @@ impl Desk {
             jobs: jobs::Jobs::new(lab),
             generation: 0,
             engine: engine::Engine::default(),
+            completion: complete::Completion::default(),
             clipboard: None,
             blocks: blocks::Blocks::default(),
             quotas: quota::Quotas::default(),
@@ -1035,6 +1041,13 @@ impl Desk {
             return Some(A::None);
         }
         match key.to_ascii_lowercase().as_str() {
+            "tab" if !ctrl && !shift && !alt && lab.tabs[lab.active].foreground() => {
+                Some(A::Complete)
+            }
+            "right" if !ctrl && !shift && !alt && lab.tabs[lab.active].suggestion.is_some() => {
+                Some(A::Accept)
+            }
+            "escape" if lab.tabs[lab.active].suggestion.is_some() => Some(A::DismissHint),
             "d" if ctrl && shift => Some(A::Divide),
             "f" if ctrl && shift => Some(A::Find),
             "e" if ctrl && shift => Some(A::Blocks),
@@ -1084,6 +1097,18 @@ impl Desk {
             self.dismiss();
         }
         match a {
+            A::Complete => {
+                self.complete(lab, true);
+                return A::None;
+            }
+            A::Accept => {
+                self.accept_suggestion(lab);
+                return A::None;
+            }
+            A::DismissHint => {
+                lab.tabs[lab.active].suggestion = None;
+                return A::None;
+            }
             A::Palette => self.palette(lab, false),
             A::History => self.palette(lab, true),
             A::Insert(id) => self.insert(lab, id),
