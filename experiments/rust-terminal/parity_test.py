@@ -1,6 +1,5 @@
 """Black-box checks of the Rust desktop. Only runs on a private Xvfb."""
 
-import psutil
 import json
 import os
 from pathlib import Path
@@ -8,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import psutil
 from PIL import ImageGrab
 from bench import x, wait_for, sample
 
@@ -170,6 +170,27 @@ class Desktop:
             print(name, sample(self.app.pid)[0], "MiB", flush=True)
         return pic
 
+    def close_status(self, timeout=4):
+        try:
+            return self.app.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc = psutil.Process(self.app.pid)
+
+            def states():
+                return [
+                    Path(f"/proc/{proc.pid}/task/{t.id}/wchan").read_text().strip()
+                    for t in proc.threads()
+                ]
+
+            print(
+                "Pending shutdown",
+                proc.status(),
+                [c.name() for c in proc.children()],
+                states(),
+                flush=True,
+            )
+            raise
+
     def stop(self):
         if self.app and self.app.poll() is None:
             self.app.terminate()
@@ -220,7 +241,7 @@ def terminal(d):
     d.key("ctrl+shift+a", "ctrl+shift+c")
     assert "HISTORY_NEEDLE" in d.get()
     d.key("ctrl+shift+w", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
 
 
 def preferences(d):
@@ -254,7 +275,7 @@ def preferences(d):
     d.click(68, 211)
     assert d.probe()[2] == "Llamp"
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
     assert len(json.loads(native.read_text())["open_projects"]) == 2
     count = len((d.home / "start").read_text().splitlines())
     d.launch(existing=True)
@@ -263,7 +284,7 @@ def preferences(d):
     d.key("ctrl+Tab")
     assert d.probe()[2] == "Atlas"
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
 
 
 def background(d):
@@ -289,7 +310,7 @@ def background(d):
     time.sleep(0.25)
     assert d.probe() == first
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
 
 
 def native(d):
@@ -432,7 +453,7 @@ def agents(d):
     assert read_call() == ["codex-personal"]
     assert prev == d.probe()
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
     assert native(d)["default_account"] == "codex-work"
 
 
@@ -490,7 +511,7 @@ def quotas(d):
     d.click(28, 726)
     d.wait(lambda: d.read("selected").splitlines() == ["codex-personal", "codex-work"])
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def notices(d):
@@ -538,7 +559,7 @@ printf '\007\007Done.\n'
     d.key("ctrl+shift+w")
     assert first == d.probe()
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
     d.config["notifications"] = False
     d.settings.unlink()
     (d.home / "permission").unlink()
@@ -555,7 +576,7 @@ printf '\007\007Done.\n'
     time.sleep(0.45)
     assert not (d.home / "alerts").exists() and bell()
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def blocks(d):
@@ -593,7 +614,7 @@ def blocks(d):
     d.key("ctrl+shift+e", "Return", "Down", "Return")
     assert d.get() == "attached", d.get()
     d.key("Escape", "Escape", "ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def inspect_line(d):
@@ -655,7 +676,7 @@ def commands(d):
         d.wait(lambda: len(rows()) == 1)
         assert rows()[0][1] == "printf localA"
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def completion(d):
@@ -704,7 +725,7 @@ def completion(d):
     time.sleep(0.3)
     assert d.probe()[2] == "Atlas"
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def palette(d, query):
@@ -762,7 +783,7 @@ def workflows(d):
         d.key("Return", "ctrl+s")
         d.wait(lambda: not rows())
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def fake_ssh(d):
@@ -859,7 +880,7 @@ def devices(d):
     d.wait(lambda: len(d.read("sftp.args").splitlines()) == 6)
     assert d.read("sftp.args").splitlines()[-2:] == ["--", "user@[::1]"]
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
     d.launch(existing=True)
     time.sleep(0.4)
     assert (
@@ -868,7 +889,7 @@ def devices(d):
     )
     assert d.probe()[2] == "Atlas"
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def move_device(d):
@@ -921,7 +942,7 @@ def move_device(d):
         != d.screenshot().crop((12, 166, 200, 193)).tobytes()
     )
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def device_shortcuts(d):
@@ -966,7 +987,7 @@ def device_shortcuts(d):
     d.key("Return")
     d.saved(lambda w: w["hidden_hosts"] == [])
     d.key("Escape", "ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def pick(d, name):
@@ -1654,7 +1675,7 @@ def compact_menus(d):
     d.key("Return")
     assert len(d.read("start").splitlines()) == 2
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def multiline(d):
@@ -1722,7 +1743,7 @@ def lazy_resize(d):
     d.wait(lambda: geometry(b)[1] > bw)
     assert d.probe() == (b, geometry(b)[1], "Atlas")
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def split_projects(d):
@@ -1767,7 +1788,7 @@ def split_projects(d):
     assert d.probe() == project
     assert len(d.read("start").splitlines()) == 4
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def split_remote(d):
@@ -1797,7 +1818,7 @@ def split_remote(d):
     d.run("right")
     assert d.read("reply") == pid + " right"
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def slow_reader(d):
@@ -1846,7 +1867,7 @@ finally:
     assert a == d.probe()
     print("Blocked PTY, second shell probe", round(elapsed, 2), "s")
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def history_growth(d):
@@ -1869,7 +1890,7 @@ def history_growth(d):
     assert "\n12\n13\n" not in text
     assert "\n7999\n8000\n" in text
     d.key("ctrl+shift+q", "Home", "Down", "Return")
-    d.app.wait(timeout=4)
+    d.close_status()
 
 
 def confirm_close(d):
@@ -1905,7 +1926,7 @@ def confirm_close(d):
     d.key("Escape")
     assert d.probe() == first
     d.key("ctrl+shift+q", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
     assert not running(first[0])
 
 
@@ -1933,7 +1954,7 @@ def unicode_selection(d):
     copied = d.get()
     assert data in copied and "\0" not in copied and "\x01" not in copied
     d.key("ctrl+shift+q", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
 
 
 def font_fallback(d):
@@ -1967,7 +1988,7 @@ def font_fallback(d):
     d.wait(painted)
     d.screenshot("fallback-history")
     d.key("ctrl+shift+q", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
 
 
 def identity(d):
@@ -2008,12 +2029,12 @@ def identity(d):
     assert d.workspace.read_bytes() == d.original
     d.screenshot("desktop-identity")
     d.key("ctrl+shift+q", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
     d.launch(existing=True)
     assert native(d)["nickname"] == "Iris"
     assert d.workspace.read_bytes() == d.original
     d.key("ctrl+shift+q", "Down", "Return")
-    assert d.app.wait(timeout=4) == 0
+    assert d.close_status() == 0
 
 
 def first_run(d):
@@ -2404,6 +2425,10 @@ if __name__ == "__main__":
         ).split()
     ):
         raise SystemExit("Use xvfb-run -a on a private X display")
+    # Do not let the private Openbox/XTest clients wait for a desktop IBus
+    # daemon on the host's session while they are on a different X display.
+    os.environ["XMODIFIERS"] = "@im=none"
+    os.environ.pop("WAYLAND_DISPLAY", None)
     SHOTS.mkdir(parents=True, exist_ok=True)
     names = sys.argv[2:]
     assert set(names) <= set(test.__name__ for test in SCENARIOS)
@@ -2413,7 +2438,21 @@ if __name__ == "__main__":
             env=dict(os.environ, HOME=work, XDG_CONFIG_HOME=work),
         )
         try:
-            time.sleep(0.6)
+            # Wait for the window manager to finish initialization before
+            # mapping the first client, even while CI is compiling other jobs.
+            from Xlib import display, Xatom
+
+            bus = display.Display()
+            try:
+                atom = bus.intern_atom("_NET_SUPPORTING_WM_CHECK")
+                root = bus.screen().root
+                wait_for(
+                    wm,
+                    lambda: root.get_full_property(atom, Xatom.WINDOW) is not None,
+                    15,
+                )
+            finally:
+                bus.close()
             assert wm.poll() is None
             for test in SCENARIOS:
                 if names and test.__name__ not in names:
