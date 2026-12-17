@@ -57,7 +57,8 @@ probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
         wrapper.write_text('#!/bin/sh\necho "${0##*/}" > "$HOME/account"\n')
         wrapper.chmod(0o700)
     wm = subprocess.Popen(
-        ["openbox", "--sm-disable"],
+        ["openbox", "--sm-disable", "--startup", "/usr/bin/touch .wm-ready"],
+        cwd=home,
         env={
             **env,
             "XDG_DATA_DIRS": os.getenv("XDG_DATA_DIRS", "/usr/share"),
@@ -67,8 +68,7 @@ probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
     )
     app = None
     try:
-        time.sleep(0.6)
-        assert wm.poll() is None
+        wait_for(wm, (home / ".wm-ready").exists, 15)
         app = subprocess.Popen([binary, "desktop"], env=env, cwd=home)
         wait_for(app, lambda: (home / "start").exists())
         time.sleep(0.4)

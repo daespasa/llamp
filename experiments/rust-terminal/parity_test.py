@@ -2479,26 +2479,14 @@ if __name__ == "__main__":
     assert set(names) <= set(test.__name__ for test in SCENARIOS)
     with tempfile.TemporaryDirectory() as work:
         wm = subprocess.Popen(
-            ["openbox", "--sm-disable"],
+            ["openbox", "--sm-disable", "--startup", "/usr/bin/touch .wm-ready"],
+            cwd=work,
             env=dict(os.environ, HOME=work, XDG_CONFIG_HOME=work),
         )
         try:
-            # Wait for the window manager to finish initialization before
-            # mapping the first client, even while CI is compiling other jobs.
-            from Xlib import display, Xatom
-
-            bus = display.Display()
-            try:
-                atom = bus.intern_atom("_NET_SUPPORTING_WM_CHECK")
-                root = bus.screen().root
-                wait_for(
-                    wm,
-                    lambda: root.get_full_property(atom, Xatom.WINDOW) is not None,
-                    15,
-                )
-            finally:
-                bus.close()
-            assert wm.poll() is None
+            # _NET_SUPPORTING_WM_CHECK is announced before Openbox finishes
+            # loading its theme. An earlier MapRequest can be dropped entirely.
+            wait_for(wm, (Path(work) / ".wm-ready").exists, 15)
             for test in SCENARIOS:
                 if names and test.__name__ not in names:
                     continue
