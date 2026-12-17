@@ -315,6 +315,12 @@ impl Desk {
                 self.workspace.account_color(a),
             ),
             (ico!("document-open-recent"), A::History, MUTED),
+            (
+                ico!("accessories-text-editor"),
+                A::Notes(notes::Notes::Open),
+                0xb69ce5,
+            ),
+            (ico!("image-x-generic"), A::PickFile, MUTED),
         ]
         .into_iter()
         .enumerate()

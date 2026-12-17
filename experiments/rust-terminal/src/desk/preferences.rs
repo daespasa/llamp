@@ -38,6 +38,10 @@ impl Desk {
                     self.persist();
                 }
                 Page::PickFile(_) => self.files.picker.clear(),
+                Page::Notes(_) => {
+                    self.library.cancel.cancel();
+                    self.library = Default::default();
+                }
                 Page::Tools(_) => self.toolbox = Default::default(),
                 Page::Provider => self.toolbox.commands.truncate(self.toolbox.initial),
                 Page::Blocks => self.blocks.entries.clear(),
@@ -51,6 +55,10 @@ impl Desk {
     pub fn dismiss(&mut self) {
         self.blocks.entries.clear();
         self.sheets.clear();
+        if self.reader.as_ref().is_none_or(|r| r.notes.is_none()) {
+            self.library.cancel.cancel();
+            self.library = Default::default();
+        }
         self.toolbox = Default::default();
         self.redraw = true;
         self.dirty = true;
@@ -117,6 +125,18 @@ impl Desk {
                 A::Tool(tools::Tool::Open),
             )
             .hint("GitHub · GitLab · Jira · IA"),
+        );
+        rows.push(
+            Field::action(
+                "Conectar Obsidian",
+                ico!("accessories-text-editor"),
+                A::Notes(notes::Notes::Setup),
+            )
+            .hint(
+                w.vault
+                    .as_deref()
+                    .map_or_else(|| "Elegir bóveda".into(), |v| v.display().to_string()),
+            ),
         );
         let mut sheet = Sheet::new(
             if first {
@@ -200,6 +220,10 @@ impl Desk {
                 "Bloques de terminal · Agentes del proyecto",
                 "Ctrl ⇧ E   ·   Alt 1–3",
             ),
+            (
+                "Obsidian · Abrir nota en la aplicación",
+                "Ctrl ⇧ N   ·   Ctrl Intro",
+            ),
             ("Dispositivos SSH y SFTP", "Ctrl ⇧ S"),
             (
                 "Árbol de archivos · Abrir archivo",
@@ -264,6 +288,11 @@ impl Desk {
             }
             Page::SwitchAccount(i) => {
                 if let Err(e) = self.tool(lab, tools::Tool::Run(i)) {
+                    self.error(e)
+                }
+            }
+            Page::Vault | Page::DisconnectVault => {
+                if let Err(e) = self.save_vault(lab, sheet.page == Page::DisconnectVault) {
                     self.error(e)
                 }
             }

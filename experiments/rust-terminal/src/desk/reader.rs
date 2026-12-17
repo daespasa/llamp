@@ -11,6 +11,7 @@ const LILAC: u32 = 0xc19bf0;
 const BLUE: u32 = 0x8dbaf9;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
+    Obsidian,
     Attach,
     Close,
     Copy,
@@ -24,6 +25,7 @@ pub enum Op {
     Next(bool),
 }
 pub struct Reader {
+    pub notes: Option<Sheet>,
     pub id: u64,
     pub request: u64,
     source: Source,
@@ -107,6 +109,9 @@ impl Desk {
     }
     pub fn close_reader(&mut self) {
         if let Some(reader) = self.reader.take() {
+            if reader.notes.is_some() {
+                self.library = Default::default();
+            }
             drop(reader);
             reclaim();
             self.redraw = true;
@@ -128,6 +133,7 @@ impl Desk {
         self.edit = None;
         self.generation += 1;
         self.reader = Some(Reader {
+            notes: None,
             id: lab.tabs[lab.active].id,
             request: self.generation,
             source,
@@ -203,6 +209,7 @@ impl Desk {
             return None;
         }
         let op = match k.to_ascii_lowercase().as_str() {
+            "enter" if ctrl && r.notes.is_some() => Op::Obsidian,
             "enter" if ctrl => Op::Attach,
             "escape" if r.find.is_some() => Op::Search,
             "escape" => Op::Close,
@@ -261,7 +268,17 @@ impl Desk {
         let step = if r.text().is_some() { 1 } else { 25 };
         match op {
             Op::Attach => self.review_image(lab),
-            Op::Close => self.close_reader(),
+            Op::Obsidian => {
+                let src = r.source.clone();
+                self.vault_uri(src)
+            }
+            Op::Close => {
+                let prev = r.notes.take();
+                self.close_reader();
+                if let Some(page) = prev {
+                    self.show(page)
+                }
+            }
             Op::Copy | Op::Path if r.source.root.as_os_str().is_empty() => return A::None,
             Op::Copy | Op::Path => {
                 self.clipboard = if op == Op::Copy {
@@ -343,6 +360,9 @@ impl Desk {
         }
         if matches!(r.result, Some(Ok(Content::Picture { .. }))) {
             buttons.insert(1, (Op::Attach, ico!("mail-attachment")));
+        }
+        if r.notes.is_some() {
+            buttons.insert(1, (Op::Obsidian, ico!("accessories-text-editor")));
         }
         if r.source.root.is_absolute() {
             buttons.push((Op::Path, ico!("copy-path")));

@@ -58,6 +58,17 @@ impl Desk {
                 A::Tool(tools::Tool::Open),
             )
             .hint("GitHub · GitLab · Jira · IA"),
+            Field::action(
+                "Notas de Obsidian",
+                ico!("accessories-text-editor"),
+                A::Notes(notes::Notes::Open),
+            )
+            .hint("Ctrl ⇧ N"),
+            Field::action(
+                "Conectar Obsidian",
+                ico!("settings"),
+                A::Notes(notes::Notes::Setup),
+            ),
             Field::action("Añadir proyecto", ico!("folder-new"), A::EditProject(None)),
             Field::action("Importar proyectos Git", ico!("git"), A::Import),
             Field::action("Ramas y worktrees", ico!("branch"), A::Trees(p)),

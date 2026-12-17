@@ -1,6 +1,7 @@
 mod activity;
 use activity::{Filter, Session, Signals};
 mod codec;
+mod connect;
 mod cpu;
 mod desk;
 mod history;

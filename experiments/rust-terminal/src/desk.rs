@@ -26,6 +26,7 @@ mod files;
 mod flows;
 mod jobs;
 mod move_session;
+mod notes;
 mod palette;
 mod preferences;
 mod projects;
@@ -39,6 +40,7 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Notes(notes::Notes),
     Tool(tools::Tool),
     Files,
     PickFile,
@@ -159,6 +161,7 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    library: notes::Library,
     toolbox: tools::Inventory,
     files: files::Files,
     reader: Option<reader::Reader>,
@@ -202,6 +205,7 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            library: Default::default(),
             toolbox: Default::default(),
             files: Default::default(),
             reader: None,
@@ -1280,6 +1284,7 @@ impl Desk {
             "d" if ctrl && shift => Some(A::Divide),
             "f" if ctrl && shift => Some(A::Find),
             "e" if ctrl && shift => Some(A::Blocks),
+            "n" if ctrl && shift => Some(A::Notes(notes::Notes::Open)),
             "s" if ctrl && shift => Some(A::Devices),
             "a" if ctrl && shift => Some(A::SelectAll),
             "insert" if shift => Some(A::Paste(crate::transfer::Kind::Primary)),
@@ -1330,6 +1335,7 @@ impl Desk {
             self.dismiss();
         }
         match a {
+            A::Notes(op) => self.notes(lab, op),
             A::Tool(op) => {
                 if let Err(e) = self.tool(lab, op) {
                     self.error(e)

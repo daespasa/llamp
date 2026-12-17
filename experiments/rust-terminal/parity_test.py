@@ -1342,6 +1342,58 @@ def local_tools(d):
     verify("codex-personal", "login")
 
 
+def obsidian(d):
+    from urllib.parse import parse_qs, urlsplit
+
+    root = d.home / "Vault"
+    folder = root / "demo"
+    folder.mkdir(parents=True)
+    (folder / "Estado.md").write_text("# Estado\nProyecto")
+    target = folder / "Nota #1 + á.md"
+    content = "## Mis tareas\n- Revisar los cambios"
+    target.write_text(content)
+    other = root / "outside.md"
+    other.write_text("# Otra carpeta")
+    (folder / "link.md").symlink_to(other)
+    (folder / "ignore.txt").write_text("otra")
+    d.projects[0]["notesFolder"] = "demo"
+    fixture(d, "xdg-open", 'printf "%s" "$1" > "$HOME/url"')
+    d.launch()
+    start = d.probe()
+    d.key("ctrl+shift+n")
+    d.type(str(root))
+    d.key("Return")
+    time.sleep(0.25)
+    assert native(d)["vault"] == str(root)
+    d.screenshot("obsidian-project")
+    d.type("outside")
+    d.key("Return", "ctrl+u")
+    d.type("Nota")
+    d.key("Return", "ctrl+c")
+    assert d.get() == content
+    assert not (d.home / "url").exists()
+    d.screenshot("obsidian-note")
+    d.key("ctrl+Return")
+    parts = urlsplit(d.read("url"))
+    assert (
+        parts.scheme == "obsidian"
+        and parts.netloc == "open"
+        and parse_qs(parts.query) == {"path": [str(target)]}
+    )
+    d.key("Escape", "ctrl+u", "Return")
+    time.sleep(0.25)
+    d.type("outside")
+    d.key("Return", "ctrl+c")
+    assert d.get() == other.read_text()
+    d.key("Escape", "Escape")
+    assert d.probe() == start
+    palette(d, "Conectar Obsidian")
+    d.key("Down", "Down", "Return", "ctrl+s")
+    assert native(d)["vault"] is None
+    assert target.read_text() == content and other.exists()
+    assert d.probe() == start
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1364,6 +1416,7 @@ SCENARIOS = [
     image_attach,
     inline_images,
     local_tools,
+    obsidian,
 ]
 if __name__ == "__main__":
     if (
