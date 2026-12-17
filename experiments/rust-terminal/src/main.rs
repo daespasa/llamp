@@ -10,6 +10,7 @@ mod history;
 mod inline;
 mod input;
 mod layout;
+#[path = "../../../src-tauri/src/pty_queue.rs"]
 mod outbox;
 mod pixels;
 mod preview;

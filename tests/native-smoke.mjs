@@ -66,13 +66,8 @@ fn main() {
   );
   testCode = inject(
     testCode,
-    "let mut child = pair.slave.spawn_command(cmd)",
-    'ci_trace("opening PTY"); let mut child = pair.slave.spawn_command(cmd)',
-  );
-  testCode = inject(
-    testCode,
-    "let kill = child.clone_killer();",
-    'ci_trace("PTY ready"); let kill = child.clone_killer();',
+    "cmd.cwd(cwd);",
+    'ci_trace("opening PTY"); cmd.cwd(cwd);',
   );
   testCode = inject(
     testCode,
@@ -100,6 +95,7 @@ fn main() {
       "ci_progress"=>{ ci_trace(params["step"].as_str().unwrap_or("unknown"));return Ok(Value::Null) }
       "ci_failure" => {
         ci_trace("failed");
+        window.state::<Sessions>().shutdown();
         window.app_handle().exit(1);
         return Ok(Value::Null)
       }`,

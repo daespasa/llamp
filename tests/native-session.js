@@ -59,6 +59,7 @@ async function exerciseDesktop() {
   const submit = () => dlg.querySelector("button.ok").click();
   const marker = async (session, line) => {
     await wait(() => session.done);
+    await report("PTY completed");
     await wait(() => {
       const buf = session.t.buffer.active;
       for (let i = 0; i < buf.length; i++) {

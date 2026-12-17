@@ -1,15 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use llamp::{commands, discovery, profiles, tools};
-use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
+use llamp::{commands, discovery, profiles, sessions::Sessions, tools};
+use portable_pty::CommandBuilder;
 use profiles::program;
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
     fs,
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
     sync::Mutex,
-    thread,
 };
 use tauri::{
     ipc::{Channel, Response},
@@ -54,31 +52,11 @@ impl Clips {
         Ok(file)
     }
 }
-struct Session {
-    master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
-    kill: Box<dyn ChildKiller + Send + Sync>,
-}
-impl Drop for Session {
-    fn drop(&mut self) {
-        let _ = self.kill.kill();
-    }
-}
-#[derive(Default)]
-struct Sessions(Mutex<HashMap<u32, Session>>);
 fn local(w: &WebviewWindow) -> Result<(), String> {
     if w.label() == "main" {
         Ok(())
     } else {
         Err("Acceso denegado".into())
-    }
-}
-fn dims(rows: u16, cols: u16) -> PtySize {
-    PtySize {
-        rows: rows.clamp(2, 500),
-        cols: cols.clamp(2, 1000),
-        pixel_width: 0,
-        pixel_height: 0,
     }
 }
 fn command(name: &str, args: &[&str]) -> Result<CommandBuilder, String> {
@@ -254,34 +232,10 @@ async fn start(
             return Err("La carpeta ya no existe o no es accesible.".into());
         }
         cmd.cwd(cwd);
-        let pair = native_pty_system()
-            .openpty(dims(rows, cols))
-            .map_err(|e| e.to_string())?;
-        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
-        drop(pair.slave);
-        let state = window.state::<Sessions>();
-        let kill = child.clone_killer();
-        state.0.lock().unwrap().insert(
-            id,
-            Session {
-                master: pair.master,
-                writer,
-                kill,
-            },
-        );
-        thread::spawn(move || {
-            let mut buffer = [0; 16384];
-            while let Ok(n) = reader.read(&mut buffer) {
-                if n == 0 || output.send(Response::new(buffer[..n].to_vec())).is_err() {
-                    break;
-                }
-            }
-            let _ = child.wait();
-            window.state::<Sessions>().0.lock().unwrap().remove(&id);
-            let _ = output.send(Response::new(Vec::<u8>::new()));
-        });
+        let sessions = window.state::<Sessions>();
+        sessions.start(id, cmd, rows, cols, move |packet| {
+            output.send(Response::new(packet)).is_ok()
+        })?;
         Ok(())
     })
     .await
@@ -295,24 +249,7 @@ fn io(
     size: Option<(u16, u16)>,
 ) -> Result<(), String> {
     local(&window)?;
-    let state = window.state::<Sessions>();
-    let mut map = state.0.lock().unwrap();
-    if let Some(session) = map.get_mut(&id) {
-        if let Some(s) = data {
-            session
-                .writer
-                .write_all(s.as_bytes())
-                .map_err(|e| e.to_string())?
-        } else if let Some((r, c)) = size {
-            session
-                .master
-                .resize(dims(r, c))
-                .map_err(|e| e.to_string())?
-        } else {
-            map.remove(&id);
-        }
-    }
-    Ok(())
+    window.state::<Sessions>().io(id, data, size)
 }
 
 #[tauri::command]
@@ -521,7 +458,7 @@ fn main() {
         })
         .on_window_event(|w, e| {
             if w.label() == "main" && matches!(e, tauri::WindowEvent::Destroyed) {
-                w.state::<Sessions>().0.lock().unwrap().clear();
+                w.state::<Sessions>().shutdown();
                 for path in w.state::<Clips>().0.lock().unwrap().drain(..) {
                     let _ = fs::remove_file(path);
                 }
