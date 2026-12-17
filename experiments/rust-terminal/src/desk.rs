@@ -19,6 +19,7 @@ mod agents;
 mod jobs;
 mod preferences;
 mod projects;
+mod quota;
 mod sheet;
 mod workspace;
 use sheet::{Field, Page, Sheet};
@@ -26,6 +27,8 @@ use workspace::{Project, Workspace};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Quotas(usize),
+    RefreshQuotas,
     Session(usize),
     StartAgent(usize, Option<usize>, bool),
     AddAgent(usize),
@@ -106,6 +109,7 @@ enum Edit {
 pub struct Desk {
     workspace: Workspace,
     jobs: jobs::Jobs,
+    quotas: quota::Quotas,
     projects: projects::Projects,
     sheets: Vec<Sheet>,
     pub redraw: bool,
@@ -132,6 +136,7 @@ impl Desk {
         let mut desk = Self {
             workspace,
             jobs: jobs::Jobs::new(lab),
+            quotas: quota::Quotas::default(),
             projects: projects::Projects::default(),
             sheets: vec![],
             redraw: false,
@@ -180,6 +185,7 @@ impl Desk {
             }
             lab.focus(0);
         }
+        desk.watch_quota();
         if desk.workspace.welcome {
             desk.prefs(true);
         }
@@ -301,7 +307,7 @@ impl Desk {
         rows
     }
     fn visible(&self) -> usize {
-        (self.height - HEADER - 144).max(0) as usize / 32
+        (self.height - HEADER - 184).max(0) as usize / 32
     }
     fn tab_range(&self, lab: &Lab) -> (usize, usize, i32) {
         let space = (self.width - self.left().max(120) - 118).max(1);
@@ -571,13 +577,14 @@ impl Desk {
             self.paint.show(c, win, gc, 0, y)?;
             y += 32;
         }
-        while y < self.height - 56 {
-            let h = (self.height - 56 - y).min(72);
+        while y < self.height - 96 {
+            let h = (self.height - 96 - y).min(72);
             self.paint.begin(SIDE, h, PANE);
             self.paint.rect(SIDE - 1, 0, 1, h, 0, RULE);
             self.paint.show(c, win, gc, 0, y)?;
             y += h;
         }
+        self.shortcuts(c, win, gc, p)?;
         self.paint.begin(SIDE, 56, PANE);
         self.paint.rect(0, 0, SIDE, 1, 0, RULE);
         self.paint.icon(
@@ -606,6 +613,7 @@ impl Desk {
     pub fn overlay(&self) -> bool {
         !self.sheets.is_empty()
             || self.menu.is_some()
+            || matches!(self.hover, A::Quotas(_))
             || !self.message.is_empty()
             || matches!(self.edit, Some(Edit::Rename(_) | Edit::Find))
     }
@@ -618,6 +626,19 @@ impl Desk {
                 self.sidebar(c, win, gc, lab)?;
             }
             self.dirty = false;
+        }
+        if self
+            .sheets
+            .last()
+            .is_some_and(|s| s.page == Page::Session && !s.field("account").is_empty())
+        {
+            let i = self.chosen_account();
+            let color = self.workspace.account_color(i);
+            let detail = self.brief(i);
+            if let Some(row) = self.sheets.last_mut().unwrap().rows.get_mut(2) {
+                row.color = color;
+                row.hint = detail;
+            }
         }
         if let Some(sheet) = self.sheets.last_mut() {
             return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height));
@@ -649,6 +670,22 @@ impl Desk {
             }
         } else if matches!(self.edit, Some(Edit::Find)) {
             self.search_bar(c, win, gc)?;
+        } else if let A::Quotas(i) = self.hover
+            && self.message.is_empty()
+            && self.edit.is_none()
+        {
+            self.paint.begin(284, 58, POP);
+            self.paint.text(
+                14,
+                22,
+                256,
+                &self.workspace.profiles[i].name,
+                self.workspace.account_color(i),
+                15.8,
+            );
+            self.paint.text(14, 43, 256, &self.brief(i), TEXT, 15.);
+            self.paint
+                .show(c, win, gc, self.left() + 6, self.height - 108)?;
         } else if self.overlay() {
             let text = if matches!(self.edit, Some(Edit::Rename(_))) {
                 format!("Nombre   {}▏", self.input)
@@ -813,6 +850,7 @@ impl Desk {
             return sheet.click(x, y, button);
         }
         let a = self.target(x, y);
+        self.hover = A::None;
         if self.menu.is_some() {
             let m = self.menu.take().unwrap();
             self.dirty = true;
@@ -967,6 +1005,8 @@ impl Desk {
         let p = self.project(lab);
         let mut launch = None;
         match a {
+            A::Quotas(i) => self.quota_sheet(i),
+            A::RefreshQuotas => self.refresh_quota(),
             A::Session(i) => self.new_session(i),
             A::Accounts(i) => self.accounts(i),
             A::StartAgent(i, j, resume) => self.start_agent(lab, i, j, resume),

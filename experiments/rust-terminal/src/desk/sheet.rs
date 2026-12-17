@@ -14,6 +14,7 @@ const EDGE: u32 = 0x34363c;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Session,
+    Quotas(usize),
     Project(Option<usize>),
     Agent(Option<usize>),
     RemoveAgent(usize),
@@ -152,6 +153,7 @@ pub struct Field {
     pub label: String,
     pub hint: String,
     pub icon: Option<Icon>,
+    pub ring: Option<Vec<u8>>,
     pub color: u32,
     pub control: Control,
 }
@@ -162,6 +164,7 @@ impl Field {
             label: label.into(),
             hint: String::new(),
             icon: None,
+            ring: None,
             color: TEXT,
             control,
         }
@@ -511,7 +514,10 @@ impl Sheet {
                 if focused && !matches!(row.control, Control::Note) {
                     p.rect(10, 2, w - 20, 40, 7, FOCUS);
                 }
-                let lx = if let Some(icon) = row.icon {
+                let lx = if let Some(ring) = &row.ring {
+                    p.rgba(16, 6, 32, ring);
+                    56
+                } else if let Some(icon) = row.icon {
                     p.icon(
                         22,
                         14,

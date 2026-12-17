@@ -420,7 +420,64 @@ def agents(d):
     assert native(d)["default_account"] == "codex-work"
 
 
-SCENARIOS = [terminal, preferences, background, projects, discovery, agents]
+def quotas(d):
+    from datetime import datetime, timezone
+
+    current = datetime.now(timezone.utc)
+    for name in ("codex-personal", "codex-work"):
+        fixture(d, name, 'echo "$(basename "$0")" >> "$HOME/selected"')
+
+    def event(folder, pct, expired=False):
+        root = d.home / folder / "sessions" / current.strftime("%Y/%m/%d")
+        root.mkdir(parents=True, exist_ok=True)
+        reset = int(time.time())
+        payload = dict(
+            type="token_count",
+            rate_limits=dict(
+                primary=dict(
+                    window_minutes=300,
+                    used_percent=pct,
+                    resets_at=reset + (300 if not expired else -300),
+                ),
+                secondary=dict(
+                    window_minutes=10080, used_percent=18, resets_at=reset + 900
+                ),
+            ),
+        )
+        (root / "quota.jsonl").write_text(
+            json.dumps(
+                dict(timestamp=current.isoformat(), type="event_msg", payload=payload)
+            )
+            + "\n"
+        )
+
+    event(".codex", 90)
+    event(".codex-personal", 47, True)
+    d.launch()
+
+    def has(pic, color):
+        return color in set(pic.crop((180, 710, 234, 746)).getdata())
+
+    pic = d.screenshot("quota-rings")
+    assert has(pic, (255, 145, 120)) and has(pic, (184, 154, 252))
+    d.click(194, 725)
+    d.screenshot("quota-details")
+    event(".codex", 56)
+    d.key("Up", "Return")
+    time.sleep(0.25)
+    d.key("Escape")
+    assert has(d.screenshot(), (121, 223, 191))
+    d.click(28, 726, 3)
+    d.key("Down", "Return")
+    assert d.read("selected") == "codex-personal"
+    time.sleep(0.2)
+    d.click(28, 726)
+    d.wait(lambda: d.read("selected").splitlines() == ["codex-personal", "codex-work"])
+    d.key("ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
+SCENARIOS = [terminal, preferences, background, projects, discovery, agents, quotas]
 if __name__ == "__main__":
     if (
         not os.environ.get("DISPLAY")

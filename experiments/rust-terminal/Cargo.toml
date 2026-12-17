@@ -10,6 +10,7 @@ termy-quota = { path = "../../linux" }
 rusqlite = { version = "0.32", features = ["backup"] }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
+time = { version = "0.3", features = ["parsing"] }
 xkeysym = "0.2"
 url = "2.5"
 gpui = { optional = true, version = "=0.2.2", default-features = false, features = ["x11", "font-kit"] }

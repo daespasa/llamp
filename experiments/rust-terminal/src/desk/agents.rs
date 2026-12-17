@@ -78,7 +78,8 @@ impl Desk {
             Field::action("Terminal", ico!("utilities-terminal"), A::New(p)).hint("Ctrl ⇧ T"),
             Field::choice("account", "Cuenta de Codex", &w.default_account, accounts),
             Field::action("Codex", ico!("codex"), A::StartAgent(p, None, false))
-                .tint(w.account_color(w.account())),
+                .tint(w.account_color(w.account()))
+                .hint(self.brief(w.account())),
             Field::action(
                 "Retomar conversación",
                 ico!("document-open-recent"),
@@ -133,7 +134,13 @@ impl Desk {
                 };
                 Field::action(&a.name, ico!("codex"), A::Agent(p, i))
                     .tint(self.workspace.account_color(i))
-                    .hint(label)
+                    .hint(
+                        [label, &self.brief(i)]
+                            .into_iter()
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("   ·   "),
+                    )
             })
             .collect();
         self.show(Sheet::new(

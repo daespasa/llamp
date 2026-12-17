@@ -4,6 +4,7 @@ mod desk;
 mod history;
 mod input;
 mod raster;
+mod rings;
 mod selection;
 mod transfer;
 use history::Screen;

@@ -62,6 +62,16 @@ impl Paint {
         }
         Ok(())
     }
+    pub fn rgba(&mut self, x: i32, y: i32, width: usize, image: &[u8]) {
+        for (i, &[r, g, b, a]) in image.as_chunks::<4>().0.iter().enumerate() {
+            self.pixel(
+                x + (i % width) as i32,
+                y + (i / width) as i32,
+                u32::from_be_bytes([0, r, g, b]),
+                a,
+            );
+        }
+    }
     fn pixel(&mut self, x: i32, y: i32, rgb: u32, alpha: u8) {
         if x < 0 || y < 0 || x >= self.width || y >= self.height || alpha == 0 {
             return;
