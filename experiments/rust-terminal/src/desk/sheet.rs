@@ -360,7 +360,20 @@ impl Sheet {
                 .iter()
                 .map(|f| format!("{} {}", f.label, f.hint))
                 .collect::<Vec<_>>();
-            termy_quota::rank(q, &items, 5000)
+            let mut ranked = termy_quota::rank(q, &items, 5000);
+            // Hints stay searchable, but a full name wins over a fuzzy
+            // match, e.g. project “Notas” before “Notas de Obsidian”.
+            let title = q.trim().to_lowercase();
+            if let Some(at) = ranked.iter().position(|&i| {
+                self.rows[i]
+                    .label
+                    .chars()
+                    .flat_map(char::to_lowercase)
+                    .eq(title.chars())
+            }) {
+                ranked[..=at].rotate_right(1);
+            }
+            ranked
         };
         self.selected = 0;
         self.offset = 0;
@@ -785,6 +798,25 @@ impl Sheet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exact_title_beats_a_builtin_action_and_matching_hints() {
+        let mut sheet = Sheet::new(
+            Page::Palette(1, 1),
+            "",
+            "",
+            ico!("folder"),
+            vec![
+                Field::action("Notas de Obsidian", ico!("file"), A::More),
+                Field::action("Otro", ico!("file"), A::None).hint("Notas"),
+                Field::action("Notas", ico!("folder"), A::Project(2)),
+            ],
+        )
+        .searchable();
+        sheet.paste("nOtaS");
+        assert_eq!(sheet.activate(1), A::Project(2));
+        sheet.step(1);
+        assert_eq!(sheet.activate(1), A::More);
+    }
     #[test]
     fn unicode_edits_and_replacing_selected_text() {
         let mut e = Editor::from("màgic".into());
