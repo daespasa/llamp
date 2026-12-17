@@ -12,15 +12,15 @@ Descarga [el instalador y el archivo SHA256SUMS de la misma versión](../README.
 
 | Sistema | Calcula SHA-256 en la carpeta de descarga | Instalación |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Llamp-1.4.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.4.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Llamp-1.4.0-macos-arm64.dmg` | Abre la imagen y arrastra la app a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.4.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Llamp-1.5.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.5.0-linux-amd64.deb` · Requiere Bash y WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Llamp-1.5.0-macos-arm64.dmg` | Abre la imagen y arrastra la app a Aplicaciones. Usa `x64` para Intel y `arm64` para Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.5.0-windows-x64.exe -Algorithm SHA256` | Ejecuta el instalador. Requiere PowerShell y WebView2. |
 
 Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. Las políticas del equipo pueden bloquear la instalación.
 
 ## Proyectos
 
-### Linux en Rust · 1.5 candidata
+### Linux en Rust · 1.5
 
 Abre **⋯ → Perfil y preferencias** en la barra superior. La última fila muestra tu apodo. El pie de la barra lateral alterna entre **Proyectos** y **Sesiones** e indica el número de elementos de la vista de destino. **SSH** abre los dispositivos por separado. Con **Reducir movimiento** las vistas y los menús cambian al instante.
 
@@ -39,7 +39,7 @@ Abre **⋯ → Cuotas de uso → Elegir cuotas visibles** o pulsa uno de los cí
 
 Llamp consulta los registros locales cada minuto. **Actualizar lecturas locales** repite la consulta sin enviar peticiones a los proveedores. Un círculo vacío puede indicar una lectura ausente, caducada o una cuota agotada. Pasa el puntero por encima o ábrelo para ver el estado y la hora del último registro. Si usas la integración de Claude, su caché de cuotas guarda únicamente porcentajes y fechas en `$XDG_DATA_HOME/llamp/quotas/claude.json` (por defecto, `~/.local/share/llamp/quotas/claude.json`).
 
-### Sesiones y perfiles en 1.4
+### Sesiones y perfiles
 
 Usa la estrella para destacar un proyecto y pulsa su grupo para plegarlo. Cada agente admite un nivel de razonamiento. **Ctrl + ,** permite configurar el perfil y la reapertura de proyectos. Al salir, se recuerdan las carpetas y se abren shells nuevas. Las conexiones SSH y los comandos requieren una acción explícita. Para conservar los procesos, elige mantener la sesión en segundo plano.
 
@@ -125,7 +125,7 @@ En macOS también puedes usar Cmd en lugar de Ctrl Mayús. La integración con e
 
 ## Datos locales
 
-Linux conserva `~/.config/termy/workspace.json` y `~/.local/share/termy/commands.sqlite3`. Si no hay un perfil nativo, intenta recuperar los datos de la instalación anterior de WebKitGTK sin sobrescribirla.
+En Linux, Llamp guarda los ajustes en `~/.config/llamp/workspace.json` y el historial y los flujos en `~/.local/share/llamp/commands.sqlite3`. Al actualizar, si falta el archivo correspondiente, busca primero los datos de `termy` y después los de la versión con WebKitGTK. Los archivos originales se conservan. Cierra las sesiones anteriores antes de actualizar para evitar cambios en dos perfiles distintos.
 
 En macOS y Windows, los proyectos, instrucciones, alias y preferencias se guardan en el almacenamiento local de la aplicación. El historial y los flujos se guardan en `commands.sqlite3` en el directorio de datos de `io.github.daespasa.termy`. Estos datos no están cifrados por Llamp. Evita guardar secretos. Un espacio al principio de la orden la excluye del historial de Llamp. La paleta permite borrar el historial de cada proyecto. El shell y los proveedores tienen sus propios historiales y políticas.
 
@@ -133,7 +133,7 @@ En macOS y Windows, los proyectos, instrucciones, alias y preferencias se guarda
 
 | Síntoma | Qué revisar |
 | --- | --- |
-| Falta el gestor de dispositivos | Actualiza a 1.4.0 y abre **SSH → Dispositivos**. |
+| Falta el gestor de dispositivos | Actualiza a 1.5.0 y abre **SSH → Dispositivos**. |
 | Falta un perfil o cliente | Comprueba que el programa está en el PATH de la aplicación de escritorio y pulsa **Actualizar detección**. |
 | El anillo de cuota está vacío | Comprueba si hay una lectura reciente de límites en el perfil elegido. El total de tokens no permite deducir el saldo. |
 | Faltan sugerencias | Prueba en el prompt de una terminal local. Las sesiones remotas y las aplicaciones a pantalla completa gestionan su propia entrada. |

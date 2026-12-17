@@ -12,15 +12,15 @@ Download [one installer and its matching SHA256SUMS](../README.md#download). Com
 
 | System | Calculate SHA-256 in the download folder | Install |
 | --- | --- | --- |
-| Ubuntu 24.04 x64 | `sha256sum Llamp-1.4.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.4.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
-| macOS | `shasum -a 256 Llamp-1.4.0-macos-arm64.dmg` | Open the image and drag the app to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
-| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.4.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
+| Ubuntu 24.04 x64 | `sha256sum Llamp-1.5.0-linux-amd64.deb` | `sudo apt install ./Llamp-1.5.0-linux-amd64.deb` · Requires Bash and WebKitGTK 4.1. |
+| macOS | `shasum -a 256 Llamp-1.5.0-macos-arm64.dmg` | Open the image and drag the app to Applications. Use `x64` for Intel and `arm64` for Apple Silicon. |
+| Windows 10/11 x64 | `Get-FileHash .\Llamp-1.5.0-windows-x64.exe -Algorithm SHA256` | Run the installer. Requires PowerShell and WebView2. |
 
 The Windows and macOS packages are unsigned and the macOS app is unnotarized. Installation may be blocked by local policy.
 
 ## Projects
 
-### Rust desktop for Linux · 1.5 release candidate
+### Rust desktop for Linux · 1.5
 
 Open **⋯ → Perfil y preferencias** in the top bar. The last row shows your nickname. The sidebar footer switches between **Proyectos** and **Sesiones** and shows the item count for the destination view. **SSH** opens your devices separately. Enable **Reducir movimiento** for instant menu and sidebar transitions.
 
@@ -39,7 +39,7 @@ Open **⋯ → Cuotas de uso → Elegir cuotas visibles** or click a quota ring.
 
 Llamp checks local records every minute. **Actualizar lecturas locales** repeats the check without sending requests to providers. An empty ring can mean missing data, an expired reading or a depleted quota. Hover or open the ring to see its status and timestamp. With the Claude integration enabled, the quota cache stores only percentages and timestamps in `$XDG_DATA_HOME/llamp/quotas/claude.json` (default `~/.local/share/llamp/quotas/claude.json`).
 
-### Sessions and profiles in 1.4
+### Sessions and profiles
 
 Use the star to pin a project and click its group to collapse it. Each agent has a reasoning effort setting. **Ctrl + ,** opens the profile and project restore settings. On exit, Llamp remembers folders and starts fresh shells next time. SSH connections and commands require an explicit action. Choose the background option to keep processes running.
 
@@ -124,7 +124,7 @@ On macOS, use Cmd in place of Ctrl + Shift. Prompt integration works with local 
 
 ## Local data
 
-Linux keeps `~/.config/termy/workspace.json` and `~/.local/share/termy/commands.sqlite3`. If there is no native profile, it attempts to import the previous WebKitGTK data without overwriting it.
+On Linux, Llamp stores settings in `~/.config/llamp/workspace.json` and history and workflows in `~/.local/share/llamp/commands.sqlite3`. When either file is missing, Llamp looks for earlier data under `termy`, then the WebKitGTK installation. The original files stay in place. Close previous sessions before upgrading to avoid writing to two different profiles.
 
 On macOS and Windows, projects, instructions, aliases and preferences live in application local storage. History and workflows use `commands.sqlite3` in the app data directory for `io.github.daespasa.termy`. Llamp does not encrypt these stores. Avoid secrets in commands, agent instructions and workflows. SSH authentication stays with OpenSSH.
 
@@ -134,7 +134,7 @@ Prefix a command with a space to exclude it from Llamp's history. Use **Borrar h
 
 | Symptom | Check |
 | --- | --- |
-| No device manager | Update to 1.4.0 and open **SSH → Dispositivos**. |
+| No device manager | Update to 1.5.0 and open **SSH → Dispositivos**. |
 | Missing profile or CLI | Check the tool is on the desktop app's PATH, then use **Actualizar detección**. |
 | Empty quota | Look for a recent limit reading in the selected Codex profile. Llamp cannot infer a balance from token totals. |
 | No suggestions | Try a local shell prompt. Full-screen programs and remote shells handle their own input. |
