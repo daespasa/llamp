@@ -271,7 +271,19 @@ def preferences(d):
     assert not json.loads(native.read_text())["welcome"]
     d.key("ctrl+comma", "ctrl+a")
     d.type("Nova")
-    d.key("Tab", "Tab", "Right", "Tab", "Right", "Tab", "space", "Tab", "space")
+    d.key(
+        "Tab",
+        "Tab",
+        "Right",
+        "Tab",
+        "Tab",
+        "Tab",
+        "Right",
+        "Tab",
+        "space",
+        "Tab",
+        "space",
+    )
     d.screenshot("preferences")
     d.key("ctrl+s")
     d.wait(lambda: json.loads(native.read_text())["nickname"] == "Nova")
@@ -2246,7 +2258,7 @@ def project_tabs(d):
     time.sleep(0.25)
     assert d.probe()[1] < c[1]
     d.key("ctrl+shift+d")
-    d.key("ctrl+comma", *(["Tab"] * 6), "space", "ctrl+s")
+    d.key("ctrl+comma", *(["Tab"] * 8), "space", "ctrl+s")
     d.saved(lambda w: w["all_tabs"])
     d.click(320, 22)
     assert d.probe() == a
@@ -2262,7 +2274,7 @@ def choices(d):
     active = d.probe()
     d.key("ctrl+comma", "Tab", "Tab", "Return")
     d.type("17")
-    d.key("Return", "Tab", "Return", "Down", "Down", "Return", "ctrl+s")
+    d.key("Return", "Tab", "Tab", "Tab", "Return", "Down", "Down", "Return", "ctrl+s")
     d.saved(lambda w: w["font"] == 17 and w["accent"] == "Lavanda")
     d.click(60, 177, 3)
     d.key("Return", *(["Tab"] * 4), "Return")
@@ -2560,7 +2572,7 @@ def profile_preview(d):
     active = d.probe()
     d.key("ctrl+comma", "ctrl+a")
     d.type("Nova")
-    d.key("Tab", "Tab", *["Right"] * 6, "Tab", "Right")
+    d.key("Tab", "Tab", *["Right"] * 6, "Tab", "Tab", "Tab", "Right")
     picture = d.screenshot("preview-prompt")
     # The preview cursor is the only full height sky blue column in the form.
     # 18pt => 30px, 2 columns. Allow identically coloured text antialiasing.
@@ -2929,7 +2941,7 @@ def navigation(d):
     d.screenshot("navigation-sessions")
     d.key("Left", "End", "Return", "ctrl+a")
     d.type("Iris")
-    d.key(*(["Tab"] * 7), "space", "ctrl+s")
+    d.key(*(["Tab"] * 9), "space", "ctrl+s")
     d.saved(lambda w: w.get("reduce_motion") and w["nickname"] == "Iris")
     change()
     d.click(92, 22)
@@ -2943,6 +2955,63 @@ def navigation(d):
     d.launch(existing=True)
     change()
     assert native(d)["reduce_motion"]
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+
+
+def typefaces(d):
+    # Both samples and the live shell must use the chosen face. The PTY
+    # dimensions must be unchanged if only the family is changed.
+    d.launch()
+    active = d.probe()
+
+    def prompt():
+        return d.screenshot().crop((258, 46, 417, 66)).tobytes()
+
+    old = prompt()
+
+    def pick():
+        d.click(93, 22)
+        d.key("End", "Return", "Tab", "Tab", "Tab", "Return")
+        d.type("DejaVu Sans Mono")
+        d.key("Return", "Tab", "Return")
+        d.type("DejaVu Sans")
+        d.key("Return")
+
+    pick()
+    d.screenshot("custom-typefaces")
+    d.key("Escape")
+    assert not d.settings.exists()
+    assert prompt() == old
+    pick()
+    d.key("ctrl+s")
+    d.saved(
+        lambda w: w.get("terminal_font") == "DejaVu Sans Mono"
+        and w.get("interface_font") == "DejaVu Sans"
+    )
+    assert prompt() != old
+    assert active == d.probe()
+    d.key("ctrl+shift+q", "Down", "Return")
+    assert d.close_status() == 0
+    d.launch(existing=True)
+    d.probe()
+    assert prompt() != old
+    d.key(
+        "ctrl+comma",
+        "Tab",
+        "Tab",
+        "Tab",
+        "Return",
+        "Home",
+        "Return",
+        "Tab",
+        "Return",
+        "Home",
+        "Return",
+        "ctrl+s",
+    )
+    d.saved(lambda w: not w["terminal_font"] and not w["interface_font"])
+    assert prompt() == old
     d.key("ctrl+shift+q", "Down", "Return")
     assert d.close_status() == 0
 
@@ -3004,6 +3073,7 @@ SCENARIOS = [
     missing_project,
     session_recovery,
     navigation,
+    typefaces,
 ]
 if __name__ == "__main__":
     if (

@@ -615,6 +615,7 @@ impl Sheet {
         let (cw, h) = Lab::font_cell(font);
         let top = (SAMPLE - 2 - h as i32) / 2;
         let mut x = 28;
+        let mut preview = p.preview.take();
         let name = self.field("nickname").trim();
         let name = if name.is_empty() { "llamp" } else { name };
         let accent = Workspace::cursor_color(self.field("accent"));
@@ -629,10 +630,14 @@ impl Sheet {
                 if x + step as i32 > end {
                     break;
                 }
+                let draw = |i: i32, j: i32, a: u8| {
+                    p.pixel(x + i, top + (h * 78 / 100) as i32 + j, color, a)
+                };
                 if ch != ' '
-                    && !crate::raster::mono_glyph(ch, h as u16, |i, j, a| {
-                        p.pixel(x + i, top + (h * 78 / 100) as i32 + j, color, a)
-                    })
+                    && !match preview.as_mut() {
+                        Some(face) => face.draw(ch, h as u16, draw),
+                        None => crate::raster::mono_glyph(ch, h as u16, draw),
+                    }
                 {
                     crate::glyphs::paint(ch.to_string(), step.max(cw), h, color, |i, j, fg, a| {
                         p.pixel(x + i as i32, top + j as i32, fg, a)
@@ -641,6 +646,7 @@ impl Sheet {
                 x += step as i32;
             }
         }
+        p.preview = preview;
         p.rect(x, top, 2, h as i32, 0, accent);
     }
     pub fn draw(

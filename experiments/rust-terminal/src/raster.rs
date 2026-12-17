@@ -1,6 +1,6 @@
 //! Row rasterizer shared by the standalone X11 and GTK desktops.
 use crate::history::Screen;
-use ab_glyph::{Font, FontRef};
+use ab_glyph::{Font, FontArc, ScaleFont};
 use alacritty_terminal::{
     event::EventListener,
     grid::Dimensions,
@@ -36,38 +36,58 @@ pub fn rgb(color: Color) -> u32 {
     }
 }
 type Glyph = Vec<(i16, i16, u8)>;
-struct Painter {
-    font: FontRef<'static>,
+pub(crate) struct Painter {
+    font: FontArc,
+    custom: bool,
     glyphs: HashMap<(u16, char), Glyph>,
 }
 thread_local! {
-    static PAINTER: RefCell<Painter> = RefCell::new(Painter {
-        font: FontRef::try_from_slice(include_bytes!(
-            "../../../public/assets/fonts/JetBrainsMono.ttf"
-        )).expect("bundled mono"),
-        glyphs: HashMap::new(),
-    });
+    static PAINTER: RefCell<Painter> = RefCell::new(Painter::new(None));
 }
 #[allow(dead_code)]
-pub fn mono_glyph(ch: char, h: u16, mut put: impl FnMut(i32, i32, u8)) -> bool {
-    PAINTER.with_borrow_mut(|painter| {
-        if painter.font.glyph_id(ch).0 == 0 {
+pub fn mono_glyph(ch: char, h: u16, put: impl FnMut(i32, i32, u8)) -> bool {
+    PAINTER.with_borrow_mut(|painter| painter.draw(ch, h, put))
+}
+impl Painter {
+    pub(crate) fn new(face: Option<FontArc>) -> Self {
+        Self {
+            custom: face.is_some(),
+            font: face.unwrap_or_else(|| {
+                FontArc::try_from_slice(include_bytes!(
+                    "../../../public/assets/fonts/JetBrainsMono.ttf"
+                ))
+                .expect("bundled mono")
+            }),
+            glyphs: HashMap::new(),
+        }
+    }
+    #[allow(dead_code)]
+    pub(crate) fn install(self) {
+        PAINTER.with_borrow_mut(|painter| *painter = self)
+    }
+    pub(crate) fn draw(&mut self, ch: char, h: u16, mut put: impl FnMut(i32, i32, u8)) -> bool {
+        if self.font.glyph_id(ch).0 == 0 {
             return false;
         }
-        for &(x, y, a) in painter.glyph(ch, h) {
+        for &(x, y, a) in self.glyph(ch, h) {
             put(i32::from(x), i32::from(y), a)
         }
         true
-    })
-}
-impl Painter {
+    }
     fn glyph(&mut self, c: char, h: u16) -> &Glyph {
         if self.glyphs.len() > 4096 {
             self.glyphs.clear();
         }
         self.glyphs.entry((h, c)).or_insert_with(|| {
             let mut data = vec![];
-            let glyph = self.font.glyph_id(c).with_scale(h as f32);
+            let id = self.font.glyph_id(c);
+            let mut glyph = id.with_scale(h as f32);
+            if self.custom {
+                let width = self.font.as_scaled(h as f32).h_advance(id);
+                let cell = h as f32 * 0.5;
+                glyph.scale.x *= (cell / width.max(1.)).min(1.0);
+                glyph.position.x = ((cell - width).max(0.) / 2.).round();
+            }
             if let Some(o) = self.font.outline_glyph(glyph) {
                 let base = o.px_bounds().min;
                 o.draw(|x, y, a| {

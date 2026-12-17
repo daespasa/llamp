@@ -51,7 +51,7 @@ impl Desk {
             glyph,
             rows,
         );
-        if values.len() > 7 {
+        if values.len() > 7 || matches!(row.key, "terminal_font" | "interface_font") {
             list = list.searchable();
         }
         list.selected = *current;

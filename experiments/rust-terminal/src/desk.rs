@@ -12,6 +12,7 @@ macro_rules! ico {
 }
 mod terminal;
 mod tools;
+mod typefaces;
 const SIDE: i32 = 248;
 const HEADER: i32 = 44;
 const MENU: i32 = 244;
@@ -231,6 +232,7 @@ pub struct Desk {
     sheets: Vec<Sheet>,
     pub redraw: bool,
     paint: Paint,
+    fonts: typefaces::Typefaces,
     width: i32,
     height: i32,
     hidden: bool,
@@ -283,6 +285,7 @@ impl Desk {
             sheets: vec![],
             redraw: false,
             paint: Paint::new()?,
+            fonts: Default::default(),
             width: 1300,
             height: 800,
             hidden: false,
@@ -330,6 +333,7 @@ impl Desk {
             }
             lab.focus(0);
         }
+        desk.fonts.apply(&mut desk.paint, &desk.workspace);
         desk.watch_quota();
         if desk.workspace.welcome {
             desk.prefs(true);
@@ -952,6 +956,9 @@ impl Desk {
             }
         }
         if let Some(sheet) = self.sheets.last_mut() {
+            if sheet.page == Page::Preferences {
+                self.fonts.preview(&mut self.paint, sheet);
+            }
             return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height), None);
         }
         if self.menu.is_some() {

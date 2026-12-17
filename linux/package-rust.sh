@@ -44,7 +44,7 @@ Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Maintainer: Llamp <daespasa@users.noreply.github.com>
 Homepage: https://github.com/daespasa/llamp
-Depends: libc6 (>= 2.39), libgcc-s1, libzstd1, libsqlite3-0, libpangocairo-1.0-0, libcairo2, libpango-1.0-0, libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0 (>= 2.40), poppler-utils, bash, git, openssh-client, xdg-utils, libnotify-bin
+Depends: libc6 (>= 2.39), libgcc-s1, libzstd1, fontconfig, libsqlite3-0, libpangocairo-1.0-0, libcairo2, libpango-1.0-0, libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0 (>= 2.40), poppler-utils, bash, git, openssh-client, xdg-utils, libnotify-bin
 Recommends: fonts-noto-color-emoji
 Suggests: fonts-noto-cjk
 Conflicts: termy

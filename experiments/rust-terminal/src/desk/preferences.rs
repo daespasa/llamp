@@ -34,6 +34,7 @@ impl Desk {
     pub fn back(&mut self) {
         if let Some(sheet) = self.sheets.pop() {
             match sheet.page {
+                Page::Preferences => self.fonts.apply(&mut self.paint, &self.workspace),
                 Page::Welcome if self.workspace.welcome => {
                     self.workspace.welcome = false;
                     self.persist();
@@ -62,6 +63,7 @@ impl Desk {
     }
     pub fn dismiss(&mut self) {
         self.blocks.entries.clear();
+        self.fonts.apply(&mut self.paint, &self.workspace);
         self.sheets.clear();
         self.close_trees();
         self.jira.cancel.cancel();
@@ -99,7 +101,7 @@ impl Desk {
             Field::choice("account", "Cuenta de Codex", &w.default_account, accounts),
             Field::choice(
                 "font",
-                "Texto del terminal",
+                "Tamaño del terminal",
                 &w.font.to_string(),
                 (8..=26)
                     .map(|i| (i.to_string(), format!("{i} pt")))
@@ -129,15 +131,24 @@ impl Desk {
                 "Reducir movimiento",
                 w.reduce_motion,
             ));
-            rows.push(
-                Field::action("Créditos y legal", ico!("profile"), A::About)
-                    .hint(format!("Llamp {VERSION} · Linux · Rust")),
+            rows.insert(
+                3,
+                Field::choice(
+                    "terminal_font",
+                    "Fuente del terminal",
+                    &w.terminal_font,
+                    self.fonts.choices(true, &w.terminal_font),
+                ),
             );
-            rows.push(Field::action(
-                "Atajos de teclado",
-                ico!("keyboard"),
-                A::Help,
-            ));
+            rows.insert(
+                4,
+                Field::choice(
+                    "interface_font",
+                    "Fuente de la interfaz",
+                    &w.interface_font,
+                    self.fonts.choices(false, &w.interface_font),
+                ),
+            );
         }
         rows.push(
             Field::action(
@@ -370,6 +381,8 @@ impl Desk {
                 w.restore = sheet.on("restore");
                 w.notifications = sheet.on("notifications");
                 if sheet.page == Page::Preferences {
+                    w.terminal_font = sheet.field("terminal_font").into();
+                    w.interface_font = sheet.field("interface_font").into();
                     w.all_tabs = sheet.on("all_tabs");
                     w.reduce_motion = sheet.on("reduce_motion");
                 }

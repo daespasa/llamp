@@ -132,6 +132,8 @@ pub struct Workspace {
     #[serde(rename = "nickname")]
     pub user: String,
     pub font: u16,
+    pub terminal_font: String,
+    pub interface_font: String,
     pub accent: String,
     pub default_account: String,
     pub favorites: Vec<usize>,

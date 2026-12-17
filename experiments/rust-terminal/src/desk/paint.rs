@@ -1,4 +1,4 @@
-use ab_glyph::{Font, FontRef, ScaleFont};
+use ab_glyph::{Font, FontArc, ScaleFont};
 use anyhow::Result;
 use x11rb::{
     connection::Connection,
@@ -27,18 +27,23 @@ fn round_inset(radius: i32, distance: i32) -> f32 {
 }
 
 pub struct Paint {
-    font: FontRef<'static>,
+    pub(super) font: FontArc,
+    pub(super) preview: Option<crate::raster::Painter>,
     buf: Vec<u8>,
     width: i32,
     height: i32,
 }
 
 impl Paint {
+    pub(super) fn builtin() -> FontArc {
+        FontArc::try_from_slice(include_bytes!("../../../../public/assets/fonts/Inter.ttf"))
+            .expect("bundled UI font")
+    }
+
     pub fn new() -> Result<Self> {
         Ok(Self {
-            font: FontRef::try_from_slice(include_bytes!(
-                "../../../../public/assets/fonts/Inter.ttf"
-            ))?,
+            font: Self::builtin(),
+            preview: None,
             buf: vec![],
             width: 0,
             height: 0,
