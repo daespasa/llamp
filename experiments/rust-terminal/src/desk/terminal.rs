@@ -1,5 +1,5 @@
 use super::*;
-use crate::transfer::{Kind, Received, dropped_paths, quote};
+use crate::transfer::{DropTarget, Kind, Received, dropped_paths, quote};
 
 impl Desk {
     pub fn divider(&mut self, c: &impl Connection, win: u32, gc: u32, x: i32) -> Result<()> {
@@ -17,9 +17,66 @@ impl Desk {
             && self.edit.is_none()
             && self.message.is_empty()
     }
-    pub fn allow_drop(&self, lab: &Lab) -> bool {
-        let t = &lab.tabs[lab.active];
-        self.reader.is_none() && t.foreground() && self.edit.is_none() && !self.overlay()
+    pub fn drop_target(&self, lab: &Lab, x: i32, y: i32) -> Option<DropTarget> {
+        if self.overlay()
+            || self.edit.is_some()
+            || !(0..self.width).contains(&x)
+            || !(0..self.height).contains(&y)
+        {
+            return None;
+        }
+        let (id, kind) = if self.in_terminal(x, y) {
+            let side =
+                usize::from(lab.split.is_some() && (x - self.left()) as usize >= lab.pane_width());
+            let tab = &lab.tabs[lab.pane(side)?];
+            if !tab.foreground() || !tab.local {
+                return None;
+            }
+            (tab.id, Kind::Files)
+        } else if x < self.left() || y < HEADER || self.reading() {
+            (lab.tabs[lab.active].id, Kind::Preview)
+        } else {
+            return None;
+        };
+        Some(DropTarget {
+            focused: lab.tabs[lab.active].id,
+            id,
+            kind,
+            x,
+            y,
+        })
+    }
+    pub fn drop_files(&mut self, lab: &mut Lab, target: DropTarget, bytes: &[u8]) -> bool {
+        let Some(paths) = dropped_paths(bytes) else {
+            return false;
+        };
+        if target.kind == Kind::Preview {
+            if paths.len() != 1 || !paths[0].is_file() {
+                self.error("Suelta un único archivo para abrirlo");
+                return false;
+            }
+            let Ok(source) = crate::preview::Source::file(&paths[0]) else {
+                return false;
+            };
+            self.preview_file(lab, source, 1);
+            return true;
+        }
+        let text = paths.iter().map(|p| quote(p)).collect::<Vec<_>>().join(" ");
+        self.paste_paths(lab, target, &text)
+    }
+    pub fn paste_paths(&mut self, lab: &mut Lab, target: DropTarget, value: &str) -> bool {
+        let Some(i) = lab
+            .tabs
+            .iter()
+            .position(|t| t.id == target.id && t.local && t.foreground())
+        else {
+            return false;
+        };
+        lab.focus(i);
+        self.focus_terminal();
+        self.dirty = true;
+        lab.tabs[i].paste(value);
+        true
     }
     pub fn link(&mut self, link: String) {
         if let Ok(url) = url::Url::parse(&link)
@@ -68,17 +125,6 @@ impl Desk {
         );
     }
     pub fn receive(&mut self, lab: &mut Lab, item: Received) -> bool {
-        if item.kind == Kind::Files {
-            if !self.allow_drop(lab) {
-                return false;
-            }
-            if let Some(paths) = dropped_paths(&item.data) {
-                let text = paths.iter().map(|p| quote(p)).collect::<Vec<_>>().join(" ");
-                lab.tabs[lab.active].paste(&text);
-                return true;
-            }
-            return false;
-        }
         let Ok(value) = String::from_utf8(item.data) else {
             return false;
         };

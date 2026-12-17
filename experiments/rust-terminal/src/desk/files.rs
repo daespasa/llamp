@@ -369,9 +369,8 @@ impl Desk {
             return Some(A::None);
         }
         if self.in_terminal(x, y) {
-            if self.allow_drop(lab) {
-                self.focus_terminal();
-                lab.tabs[lab.active].paste(&crate::transfer::quote(&source.path()));
+            if let Some(t) = self.drop_target(lab, x, y) {
+                self.paste_paths(lab, t, &crate::transfer::quote(&source.path()));
             } else {
                 self.message = "Suelta la ruta en una terminal local en espera".into()
             }

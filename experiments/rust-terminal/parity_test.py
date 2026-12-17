@@ -871,6 +871,8 @@ def move_device(d):
         assert d.read("ssh.starts") == pid
 
     check("first")
+    drop(d, [d.workspace], 530, 342, accept=False)
+    check("rejected")
     before = d.screenshot()
     d.drag(522, 22, 78, 115)
     moved = d.screenshot("device-moved")
@@ -1060,6 +1062,101 @@ def file_graphics(d):
     print("Cerrado de nuevo", sample(d.app.pid)[0], "MiB")
 
 
+def drop(d, files, tx, ty, accept=True, after=None):
+    """Offer real local file URIs over Xdnd and complete the selection handshake."""
+    from Xlib import X, display, protocol
+    from select import select
+
+    geometry = dict(
+        v.split("=", 1) for v in x("getwindowgeometry", "--shell", d.win).splitlines()
+    )
+    data = "\r\n".join(f.as_uri() for f in files).encode() + b"\r\n"
+    from contextlib import closing
+
+    with closing(display.Display()) as conn:
+        target = conn.create_resource_object("window", int(d.win))
+        source = conn.screen().root.create_window(1, 1, 1, 1, 0, X.CopyFromParent)
+        atom = conn.intern_atom
+        uri = atom("text/uri-list")
+        selection = atom("XdndSelection")
+        source.set_selection_owner(selection, X.CurrentTime)
+
+        def send(name, items):
+            target.send_event(
+                protocol.event.ClientMessage(
+                    window=target,
+                    client_type=atom(name),
+                    data=(32, [source.id, *items]),
+                )
+            )
+            conn.flush()
+
+        px, py = int(geometry["X"]) + tx, int(geometry["Y"]) + ty
+        send("XdndEnter", [5 << 24, uri, 0, 0])
+        send("XdndPosition", [0, px << 16 | py, 0, atom("XdndActionCopy")])
+        while conn.pending_events() or select([conn], [], [], 3)[0]:
+            e = conn.next_event()
+            if e.type == X.SelectionRequest:
+                assert e.selection == selection and e.target == uri
+                if after:
+                    after()
+                e.requestor.change_property(e.property, uri, 8, data)
+                e.requestor.send_event(
+                    protocol.event.SelectionNotify(
+                        time=e.time,
+                        requestor=e.requestor,
+                        selection=selection,
+                        target=uri,
+                        property=e.property,
+                    )
+                )
+                conn.flush()
+            elif e.type == X.ClientMessage and e.client_type == atom("XdndStatus"):
+                allowed = bool(e.data[1][1] & 1)
+                assert allowed == accept, (allowed, accept)
+                if not allowed:
+                    send("XdndLeave", [0, 0, 0, 0])
+                    return
+                send("XdndDrop", [0, 0, 0, 0])
+            elif e.type == X.ClientMessage and e.client_type == atom("XdndFinished"):
+                assert bool(e.data[1][1] & 1) == (after is None)
+                time.sleep(0.15)
+                return
+        raise AssertionError("El arrastre no terminó")
+
+
+def file_drop(d):
+    target = d.home / "Archive '$(touch FLAG)'.txt"
+    target.write_text("Texto de la vista previa")
+    other = d.home / "demo.md"
+    other.write_text("# Llamp")
+    d.launch()
+    drop(d, [target, other], 450, 118)
+    assert (
+        inspect_line(d)
+        == "'" + str(target).replace("'", "'\\''") + "' '" + str(other) + "'"
+    )
+    assert not (d.home / "Atlas/FLAG").exists()
+    d.key("ctrl+u")
+    drop(d, [target], 104, 293)
+    d.key("ctrl+c")
+    assert d.get() == target.read_text()
+    d.key("Escape")
+    assert not inspect_line(d)
+    d.run("cat >/dev/null")
+    drop(d, [other], 841, 351, accept=False)
+    d.key("ctrl+c")
+    d.key("ctrl+shift+d")
+    drop(d, [other], 324, 312)
+    assert inspect_line(d) == "'" + str(other) + "'"
+    d.key("ctrl+u")
+    drop(d, [other], 343, 230, after=lambda: d.key("ctrl+Tab"))
+    assert not inspect_line(d)
+    d.key("ctrl+Tab")
+    assert not inspect_line(d)
+    d.screenshot("files-drag")
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -1078,6 +1175,7 @@ SCENARIOS = [
     device_shortcuts,
     file_view,
     file_graphics,
+    file_drop,
 ]
 if __name__ == "__main__":
     if (

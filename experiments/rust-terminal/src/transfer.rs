@@ -15,6 +15,7 @@ pub enum Kind {
     Text,
     Primary,
     Files,
+    Preview,
 }
 struct Pending {
     id: u64,
@@ -40,9 +41,18 @@ struct Stream {
 struct Drag {
     source: Window,
     formats: bool,
-    accept: bool,
+    target: Option<DropTarget>,
+}
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub struct DropTarget {
+    pub focused: u64,
+    pub id: u64,
+    pub kind: Kind,
+    pub x: i32,
+    pub y: i32,
 }
 pub struct Clipboard {
+    root: Window,
     win: Window,
     clip: Atom,
     utf8: Atom,
@@ -66,7 +76,7 @@ pub struct Clipboard {
     drag: Option<Drag>,
 }
 impl Clipboard {
-    pub fn new(c: &impl Connection, win: Window) -> Result<Self> {
+    pub fn new(c: &impl Connection, win: Window, root: Window) -> Result<Self> {
         let atom =
             |s: &str| -> Result<u32> { Ok(c.intern_atom(false, s.as_bytes())?.reply()?.atom) };
         c.change_property32(
@@ -77,6 +87,7 @@ impl Clipboard {
             &[5],
         )?;
         Ok(Self {
+            root,
             win,
             clip: atom("CLIPBOARD")?,
             utf8: atom("UTF8_STRING")?,
@@ -135,7 +146,7 @@ impl Clipboard {
         let (sel, format) = match kind {
             Kind::Text => (self.clip, self.utf8),
             Kind::Primary => (AtomEnum::PRIMARY.into(), self.utf8),
-            Kind::Files => (self.xdnd, self.uri),
+            Kind::Files | Kind::Preview => (self.xdnd, self.uri),
         };
         c.delete_property(self.win, self.prop)?;
         c.convert_selection(self.win, sel, format, self.prop, x11rb::CURRENT_TIME)?;
@@ -251,6 +262,9 @@ impl Clipboard {
             data: pending.chunks.unwrap_or(reply.value),
         }))
     }
+    pub fn drop_target(&self) -> Option<DropTarget> {
+        self.drag.as_ref()?.target
+    }
     pub fn finish_drop(&mut self, c: &impl Connection, success: bool) -> Result<()> {
         if let Some(drag) = self.drag.take() {
             let event = ClientMessageEvent::new(
@@ -273,8 +287,7 @@ impl Clipboard {
         &mut self,
         c: &impl Connection,
         event: &Event,
-        id: u64,
-        allow_drop: bool,
+        target: impl Fn(i32, i32) -> Option<DropTarget>,
     ) -> Result<Option<Received>> {
         match event {
             Event::SelectionClear(e) => {
@@ -294,7 +307,7 @@ impl Clipboard {
                     return self.receive(c);
                 }
                 if let Some(p) = self.pending.take() {
-                    if p.kind == Kind::Files {
+                    if matches!(p.kind, Kind::Files | Kind::Preview) {
                         self.finish_drop(c, false)?
                     }
                     return Ok(Some(Received {
@@ -354,7 +367,7 @@ impl Clipboard {
                     self.drag = Some(Drag {
                         source: d[0],
                         formats,
-                        accept: false,
+                        target: None,
                     });
                 } else if let Some(drag) = &mut self.drag
                     && drag.source == d[0]
@@ -362,23 +375,39 @@ impl Clipboard {
                     if e.type_ == self.leave {
                         self.drag = None
                     } else if e.type_ == self.position {
-                        drag.accept = allow_drop && drag.formats;
+                        drag.target = if drag.formats {
+                            let xy = c
+                                .translate_coordinates(
+                                    self.root,
+                                    self.win,
+                                    (d[2] >> 16) as i16,
+                                    d[2] as i16,
+                                )?
+                                .reply()?;
+                            target(i32::from(xy.dst_x), i32::from(xy.dst_y))
+                        } else {
+                            None
+                        };
+                        let accept = drag.target.is_some();
                         let status = ClientMessageEvent::new(
                             32,
                             d[0],
                             self.status,
                             [
                                 self.win,
-                                2 + drag.accept as u32,
+                                2 + accept as u32,
                                 0,
                                 0,
-                                if drag.accept { self.copy } else { 0 },
+                                if accept { self.copy } else { 0 },
                             ],
                         );
                         c.send_event(false, d[0], EventMask::NO_EVENT, status)?;
                     } else if e.type_ == self.drop {
-                        if allow_drop && drag.accept && self.pending.is_none() {
-                            self.request(c, id, Kind::Files)?
+                        if let Some(t) = drag.target
+                            && Some(t) == target(t.x, t.y)
+                            && self.pending.is_none()
+                        {
+                            self.request(c, t.id, t.kind)?
                         } else {
                             self.finish_drop(c, false)?
                         }

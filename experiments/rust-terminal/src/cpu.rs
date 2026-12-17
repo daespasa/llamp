@@ -376,7 +376,7 @@ pub fn run(native: bool) -> Result<()> {
     let mut viewport = Viewport::default();
     let mut second = Viewport::default();
     let mut clipboard = if native {
-        Some(Clipboard::new(&*c, win)?)
+        Some(Clipboard::new(&*c, win, screen.root)?)
     } else {
         None
     };
@@ -433,14 +433,19 @@ pub fn run(native: bool) -> Result<()> {
             lab.tabs[lab.active].device.is_some(),
         );
         if let Some(clip) = &mut clipboard {
-            let active = &lab.tabs[lab.active];
             let desk = desk.as_mut().unwrap();
-            let received = clip.event(&*c, &event, active.id, desk.allow_drop(&lab))?;
+            let received = clip.event(&*c, &event, |x, y| desk.drop_target(&lab, x, y))?;
             if let Some(item) = received {
-                let dropped = item.kind == Kind::Files;
-                let success = item.id == active.id && desk.receive(&mut lab, item);
-                if dropped {
+                if matches!(item.kind, Kind::Files | Kind::Preview) {
+                    let success = clip.drop_target().is_some_and(|t| {
+                        item.id == t.id
+                            && item.kind == t.kind
+                            && desk.drop_target(&lab, t.x, t.y) == Some(t)
+                            && desk.drop_files(&mut lab, t, &item.data)
+                    });
                     clip.finish_drop(&*c, success)?;
+                } else if item.id == lab.tabs[lab.active].id {
+                    desk.receive(&mut lab, item);
                 }
             }
             if matches!(
