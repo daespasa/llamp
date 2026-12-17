@@ -95,11 +95,21 @@ if (process.argv[2]) {
         }
         if (c === "start") {
           channels.push(a.output);
+          if (channels.length === 1) {
+            // Simulate ConPTY requesting the initial cursor before start resolves.
+            a.output.onmessage(enc.encode("\x1b[6n"));
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            window.writerReady = true;
+          }
           if (a.params.kind === "shell")
             a.output.onmessage(enc.encode("\x1b]133;B\x07"));
           return 1;
         }
-        if (c === "io" && a.data) writes.push(a.data);
+        if (c === "io" && a.data) {
+          if (a.data === "\x1b[1;1R")
+            window.cursorConfirmed = !!window.writerReady;
+          else writes.push(a.data);
+        }
         if (c === "read_file")
           return enc.encode(examples[a.parts.at(-1)] || "External").buffer;
         return 1;
@@ -115,6 +125,9 @@ if (process.argv[2]) {
   try {
     await p.goto("http://localhost:49152");
     await click("Saltar");
+    await p.waitForFunction(() => window.cursorConfirmed === true, null, {
+      timeout: 3500,
+    });
     await click("Archivos");
     await click("src");
     assert.equal(await p.getByText(".hidden", { exact: true }).count(), 0);
