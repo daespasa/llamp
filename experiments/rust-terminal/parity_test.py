@@ -542,6 +542,44 @@ printf '\007\007Done.\n'
     d.app.wait(timeout=4)
 
 
+def blocks(d):
+    fixture(d, "codex-work", r'''printf "%s" "$1" > "$HOME/explained"''')
+    d.launch()
+    d.run("printf alpha; echo")
+    d.run("sleep .16; false")
+    time.sleep(0.28)
+    d.run(" echo PRIVATE")
+    d.key("ctrl+shift+e")
+    d.screenshot("command-blocks")
+    d.key("Return", "Return")
+    assert d.get() == "sleep .16; false", d.get()
+    d.key("Escape", "Down", "Return", "Down", "Return")
+    assert d.get() == "alpha", repr(d.get())
+    d.screenshot("command-output")
+    d.key("Down", "Return")
+    d.screenshot("review-error")
+    assert not (d.home / "explained").exists()
+    d.key("Escape")
+    assert not (d.home / "explained").exists()
+    d.key("Return", "ctrl+a")
+    d.type("example")
+    d.key("ctrl+s")
+    assert d.read("explained").endswith("\nexample")
+    assert "alpha" not in d.read("explained")
+    time.sleep(0.3)
+    d.run("seq 1 40000")
+    time.sleep(0.95)
+    d.key("ctrl+shift+e", "Return", "Down", "Return")
+    lines = d.get().splitlines()
+    assert len(lines) == 300 and lines[-1] == "40000", lines[-4:]
+    d.key("Escape", "Escape")
+    d.run("printf attached")
+    d.key("ctrl+shift+e", "Return", "Down", "Return")
+    assert d.get() == "attached", d.get()
+    d.key("Escape", "Escape", "ctrl+shift+q")
+    d.app.wait(timeout=4)
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -551,6 +589,7 @@ SCENARIOS = [
     agents,
     quotas,
     notices,
+    blocks,
 ]
 if __name__ == "__main__":
     if (

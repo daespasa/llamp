@@ -8,6 +8,7 @@ mod input;
 mod raster;
 mod rings;
 mod selection;
+mod shell;
 mod transfer;
 use history::Screen;
 #[cfg(feature = "gpui")]
@@ -28,9 +29,14 @@ use std::{
 };
 
 type Writer = Arc<Mutex<Box<dyn Write + Send>>>;
-struct Reply(Writer, Signals);
+struct Reply(Writer, Signals, Option<shell::Shell>);
 impl EventListener for Reply {
     fn send_event(&self, e: Event) {
+        if let Event::Title(ref title) = e
+            && let Some(hook) = &self.2
+        {
+            hook.title(title);
+        }
         if matches!(e, Event::Bell) {
             self.1.bell();
         }
@@ -63,6 +69,7 @@ impl Program {
     }
 }
 struct Tab {
+    shell: Option<shell::Shell>,
     activity: Session,
     account: Option<usize>,
     local: bool,
@@ -89,6 +96,7 @@ impl Drop for Tab {
     }
 }
 struct Lab {
+    rc: Option<std::fs::File>,
     next_id: u64,
     split: Option<[u64; 2]>,
     font: u16,
@@ -107,6 +115,7 @@ impl Lab {
     }
     fn empty(wake: async_channel::Sender<()>) -> Self {
         Self {
+            rc: None,
             next_id: 1,
             split: None,
             font: 12,
@@ -157,6 +166,7 @@ impl Lab {
         };
         let size = self.size;
         let pair = native_pty_system().openpty(size)?;
+        let mut shell = None;
         let mut cmd = if let Some(program) = &program {
             let mut cmd = CommandBuilder::new(&program.executable);
             for arg in &program.args {
@@ -168,6 +178,9 @@ impl Lab {
             cmd
         } else {
             let mut cmd = CommandBuilder::new("/bin/bash");
+            if path.is_some() {
+                shell = Some(shell::Shell::configure(&mut self.rc, &mut cmd)?);
+            }
             cmd.arg("-i");
             cmd
         };
@@ -189,13 +202,14 @@ impl Lab {
         let agent = program.as_ref().is_some_and(|p| p.account.is_some());
         let screen = Arc::new(Mutex::new(Screen::new(
             TermSize::new(size.cols as _, size.rows as _),
-            Reply(writer.clone(), signals.clone()),
+            Reply(writer.clone(), signals.clone(), shell.clone()),
         )));
         let wake = self.wake.clone();
         let (idle, updates) = std::sync::mpsc::sync_channel(1);
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
+            shell: shell.clone(),
             activity,
             local: program.is_none(),
             account: program.as_ref().and_then(|p| p.account),
@@ -254,7 +268,11 @@ impl Lab {
                     break;
                 }
                 let mut state = screen.lock().unwrap();
-                state.advance(&mut parser, &buf[..n]);
+                if let Some(hook) = &shell {
+                    hook.advance(&mut state, &mut parser, &buf[..n]);
+                } else {
+                    state.advance(&mut parser, &buf[..n]);
+                }
                 signals.output();
                 if agent || state.has_spare_rows() {
                     let _ = idle.try_send(());

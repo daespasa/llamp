@@ -37,6 +37,7 @@ impl Desk {
                     self.workspace.welcome = false;
                     self.persist();
                 }
+                Page::Blocks => self.blocks.entries.clear(),
                 Page::Scanning(id) => self.cancel_scan(id),
                 _ => {}
             }
@@ -45,6 +46,7 @@ impl Desk {
         self.dirty = true;
     }
     pub fn dismiss(&mut self) {
+        self.blocks.entries.clear();
         self.sheets.clear();
         self.redraw = true;
         self.dirty = true;
@@ -221,6 +223,11 @@ impl Desk {
             return;
         };
         match sheet.page {
+            Page::Explain(p) => {
+                if let Err(e) = self.send_error(lab, p) {
+                    self.error(e)
+                }
+            }
             Page::Preferences | Page::Welcome => {
                 let w = &mut self.workspace;
                 w.user = sheet.field("nickname").trim().chars().take(36).collect();

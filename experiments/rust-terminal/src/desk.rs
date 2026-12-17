@@ -16,6 +16,7 @@ const HEADER: i32 = 44;
 const MENU: i32 = 244;
 
 mod agents;
+mod blocks;
 mod jobs;
 mod preferences;
 mod projects;
@@ -35,6 +36,10 @@ pub enum Action {
     StartAgent(usize, Option<usize>, bool),
     AddAgent(usize),
     Accounts(usize),
+    Blocks,
+    Block(usize),
+    CopyBlock(usize, bool),
+    Explain(Option<usize>),
     ProjectMenu,
     EditProject(Option<usize>),
     EditAgent(Option<usize>),
@@ -111,6 +116,8 @@ enum Edit {
 pub struct Desk {
     workspace: Workspace,
     jobs: jobs::Jobs,
+    clipboard: Option<String>,
+    blocks: blocks::Blocks,
     quotas: quota::Quotas,
     projects: projects::Projects,
     sheets: Vec<Sheet>,
@@ -141,6 +148,8 @@ impl Desk {
         let mut desk = Self {
             workspace,
             jobs: jobs::Jobs::new(lab),
+            clipboard: None,
+            blocks: blocks::Blocks::default(),
             quotas: quota::Quotas::default(),
             projects: projects::Projects::default(),
             sheets: vec![],
@@ -1012,6 +1021,7 @@ impl Desk {
         match key.to_ascii_lowercase().as_str() {
             "d" if ctrl && shift => Some(A::Divide),
             "f" if ctrl && shift => Some(A::Find),
+            "e" if ctrl && shift => Some(A::Blocks),
             "a" if ctrl && shift => Some(A::SelectAll),
             "insert" if shift => Some(A::Paste(crate::transfer::Kind::Primary)),
             "+" | "=" if ctrl => Some(A::Zoom(1)),
@@ -1062,6 +1072,18 @@ impl Desk {
                 self.edit_project(Some(i));
                 self.edit_agent(None);
             }
+            A::Blocks => self.list_blocks(lab),
+            A::Block(i) => self.block(i),
+            A::CopyBlock(i, output) => {
+                let b = &self.blocks.entries[i];
+                self.clipboard = Some(if output {
+                    b.output()
+                } else {
+                    b.command.clone()
+                });
+                return A::Copy;
+            }
+            A::Explain(i) => self.explain(lab, i),
             A::ProjectMenu => self.popup(
                 8,
                 90,

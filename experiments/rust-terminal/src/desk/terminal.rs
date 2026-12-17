@@ -18,12 +18,7 @@ impl Desk {
     }
     pub fn allow_drop(&self, lab: &Lab) -> bool {
         let t = &lab.tabs[lab.active];
-        t.local
-            && self.edit.is_none()
-            && !self.overlay()
-            && t.master
-                .process_group_leader()
-                .is_some_and(|p| Some(p as u32) == t.pid)
+        t.foreground() && self.edit.is_none() && !self.overlay()
     }
     pub fn link(&mut self, link: String) {
         if let Ok(url) = url::Url::parse(&link)
@@ -47,6 +42,12 @@ impl Desk {
                 Entry(ico!("clipboard"), "Pegar".into(), A::Paste(Kind::Text)),
                 Entry(ico!("edit-select"), "Seleccionar todo".into(), A::SelectAll),
                 Entry(ico!("edit-find"), "Buscar en la terminal".into(), A::Find),
+                Entry(ico!("blocks"), "Bloques de terminal".into(), A::Blocks),
+                Entry(
+                    ico!("codex"),
+                    "Explicar selección…".into(),
+                    A::Explain(None),
+                ),
                 Entry(
                     ico!("list-add"),
                     "Nueva terminal".into(),
@@ -106,6 +107,9 @@ impl Desk {
         true
     }
     pub fn copy_text(&mut self, lab: &Lab) -> String {
+        if let Some(text) = self.clipboard.take() {
+            return text;
+        }
         if let Some(sheet) = self.sheets.last_mut() {
             return sheet.editor().map(|e| e.text.clone()).unwrap_or_default();
         }

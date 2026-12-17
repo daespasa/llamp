@@ -105,6 +105,12 @@ impl<E: EventListener> Screen<E> {
     }
 }
 impl Row<'_> {
+    #[allow(dead_code)]
+    pub(crate) fn wraps(&self) -> bool {
+        self.cells
+            .last()
+            .is_some_and(|c| c.flags.contains(Flags::WRAPLINE))
+    }
     #[allow(dead_code)] // Only X11 keeps the last visible rows for damage tracking.
     pub fn snapshot(self) -> Row<'static> {
         Row {
