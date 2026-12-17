@@ -51,11 +51,21 @@ def run(kind, args, home):
         "projects": [{"name": "Demo", "path": str(home), "group": "Local", "agents": []}],
         "selected": 0, "font": 12, "favorites": [], "collapsed": []
     }))
+    if args.logs:
+        (home / "log.awk").write_text(
+            'BEGIN { for (i=first;i<=last;i++) printf '
+            '"2026-12-17T12:%02d:%02d INFO worker=%02d id=%08x GET /api/items/%d status=200 elapsed=%dms\\n", '
+            'int(i/60)%60,i%60,i%16,(i*31847)%2147483647,i,i%251 }'
+        )
+    generator = ('generate() { awk -v first="$1" -v last="$2" -f "$HOME/log.awk"; }'
+                 if args.logs else 'generate() { seq "$1" "$2"; }')
     (home / ".bashrc").write_text(
+        generator + "\n" +
         'echo $$ >> "$HOME/start"\n'
+        'stress() { generate 1 30000; echo END_STRESS; echo $$ > "$HOME/check"; }\n'
         'showpid() { echo $$ > "$HOME/check"; }\n'
-        'loadtest() { seq 1 10000; echo LLAMP_TEST_DONE; echo $$ > "$HOME/finished"; }\n'
-        'filltest() { seq 10001 30000; echo LLAMP_BUFFER_DONE; echo $$ > "$HOME/full"; }\n'
+        'loadtest() { generate 1 10000; echo LLAMP_TEST_DONE; echo $$ > "$HOME/finished"; }\n'
+        'filltest() { generate 10001 30000; echo LLAMP_BUFFER_DONE; echo $$ > "$HOME/full"; }\n'
     )
     env = dict(HOME=str(home), PATH="/usr/bin:/bin", LANG="C.UTF-8",
                DISPLAY=os.environ["DISPLAY"], XAUTHORITY=os.environ["XAUTHORITY"],
@@ -109,6 +119,40 @@ def run(kind, args, home):
         if args.images:
             ImageGrab.grab(xdisplay=env["DISPLAY"]).save(args.images / (kind+"-full.png"))
         if args.tabs == 5 and kind in ("gpui", "cpu"):
+            if args.fill_all:
+                for expected in shells[:-1]:
+                    x("key", "ctrl+Tab")
+                    time.sleep(.15)
+                    x("type", "--delay", "8", "stress")
+                    x("key", "Return")
+                    check = home / "check"
+                    wait_for(p, lambda: check.exists() and check.read_text().strip())
+                    assert check.read_text().strip() == expected
+                    check.unlink()
+                time.sleep(1)
+                result["all_full_mib"] = sample(p.pid)[0]
+                x("key", "ctrl+Tab")
+                time.sleep(.2)
+            if args.check_scroll:
+                # The last tab was in the background while all the others filled.
+                def viewport():
+                    return ImageGrab.grab(xdisplay=env["DISPLAY"]).crop((0, 44, 1200, 680))
+                bottom = viewport()
+                x("key", "shift+Home")
+                wait_for(p, lambda: viewport().tobytes() != bottom.tobytes())
+                time.sleep(.15)
+                top = viewport()
+                if args.images:
+                    top.save(args.images / (kind+"-oldest.png"))
+                x("key", "shift+Page_Down")
+                time.sleep(.15)
+                assert viewport().tobytes() != top.tobytes()
+                x("key", "shift+Page_Up")
+                time.sleep(.15)
+                assert viewport().tobytes() == top.tobytes()
+                x("key", "shift+End")
+                time.sleep(.15)
+                assert viewport().tobytes() == bottom.tobytes()
             for action, expected in [("ctrl+Tab", shells[0]), ("ctrl+shift+w", shells[1])]:
                 x("key", action)
                 time.sleep(.25)
@@ -133,9 +177,14 @@ def main():
     parser.add_argument("--native", type=Path, default=Path.home()/".local/bin/termy-native")
     parser.add_argument("--tabs", type=int, choices=[1, 5], default=5)
     parser.add_argument("--images", type=Path)
+    parser.add_argument("--check-scroll", action="store_true")
+    parser.add_argument("--logs", action="store_true")
+    parser.add_argument("--fill-all", action="store_true")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("kinds", nargs="+", choices=["cpu", "gpui", "gtk", "gtk4"])
     args = parser.parse_args()
+    if (args.fill_all or args.check_scroll) and (args.tabs != 5 or set(args.kinds) - {"cpu", "gpui"}):
+        parser.error("--fill-all and --check-scroll require five tabs in the Rust lab")
     if "gtk4" in args.kinds and args.tabs != 1:
         parser.error("The optional GTK4 shell only supports --tabs 1")
     args.native = args.native.absolute()

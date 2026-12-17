@@ -9,9 +9,11 @@ gpui = { optional = true, version = "=0.2.2", default-features = false, features
 alacritty_terminal = "=0.25.1"
 portable-pty = "0.9"
 anyhow = "1"
+libc = "0.2"
 async-channel = "2"
 x11rb = "0.13"
-fontdue = "0.9"
+ab_glyph = "0.2"
+lz4_flex = {version = "0.13", default-features = false, features = ["std","safe-encode","safe-decode"]}
 
 [features]
 default = ["gpui"]

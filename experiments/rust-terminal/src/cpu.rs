@@ -1,5 +1,5 @@
 use super::*;
-use fontdue::{Font, Metrics};
+use ab_glyph::{Font, FontArc, PxScale};
 use std::collections::HashMap;
 use x11rb::{
     COPY_FROM_PARENT,
@@ -9,8 +9,8 @@ use x11rb::{
 };
 
 struct Painter {
-    font: Font,
-    glyphs: HashMap<char, (Metrics, Vec<u8>)>,
+    font: FontArc,
+    glyphs: HashMap<char, Vec<(i32, i32, u8)>>,
     previous: Vec<String>,
 }
 impl Painter {
@@ -38,13 +38,24 @@ impl Painter {
                 if ch == ' ' {
                     continue;
                 }
-                let (m, bitmap) = self
-                    .glyphs
-                    .entry(ch)
-                    .or_insert_with(|| self.font.rasterize(ch, 16.));
-                for (n, &v) in bitmap.iter().enumerate() {
-                    let x = 12 + (j * 10 + n % m.width) as i32 + m.xmin;
-                    let y = 16 - m.height as i32 - m.ymin + (n / m.width) as i32;
+                let glyph = self.glyphs.entry(ch).or_insert_with(|| {
+                    let mut pixels = vec![];
+                    let glyph = self.font.glyph_id(ch).with_scale(PxScale::from(18.6));
+                    if let Some(outline) = self.font.outline_glyph(glyph) {
+                        let origin = outline.px_bounds().min;
+                        outline.draw(|x, y, v| {
+                            pixels.push((
+                                origin.x as i32 + x as i32,
+                                origin.y as i32 + y as i32,
+                                (v * 255.) as u8,
+                            ))
+                        });
+                    }
+                    pixels
+                });
+                for &(dx, dy, v) in glyph.iter() {
+                    let x = 12 + j as i32 * 10 + dx;
+                    let y = 16 + dy;
                     if !(0..width as i32).contains(&x) || !(0..20).contains(&y) {
                         continue;
                     }
@@ -80,6 +91,8 @@ fn key_name(sym: u32) -> Option<String> {
             0xff08 => "backspace",
             0xff09 | 0xfe20 => "tab",
             0xff1b => "escape",
+            0xff50 => "home",
+            0xff57 => "end",
             0xff51 => "left",
             0xff52 => "up",
             0xff53 => "right",
@@ -145,11 +158,9 @@ pub fn run() -> Result<()> {
         .reply()?;
     c.map_window(win)?;
     c.flush()?;
-    let font = Font::from_bytes(
-        std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")?,
-        Default::default(),
-    )
-    .map_err(anyhow::Error::msg)?;
+    let font = FontArc::try_from_vec(std::fs::read(
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    )?)?;
     let mut paint = Painter {
         font,
         glyphs: HashMap::new(),

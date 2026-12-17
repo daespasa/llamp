@@ -1,13 +1,13 @@
 mod cpu;
+mod history;
+use history::Screen;
 #[cfg(feature = "gpui")]
 mod gpu;
 
 use alacritty_terminal::{
-    Term,
     event::{Event, EventListener},
-    grid::{Dimensions, Scroll},
-    index::{Column, Line},
-    term::{Config, test::TermSize},
+    grid::Scroll,
+    term::test::TermSize,
     vte::ansi::Processor,
 };
 use anyhow::Result;
@@ -28,7 +28,7 @@ impl EventListener for Reply {
     }
 }
 struct Tab {
-    screen: Arc<Mutex<Term<Reply>>>,
+    screen: Arc<Mutex<Screen<Reply>>>,
     writer: Writer,
     master: Box<dyn MasterPty + Send>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
@@ -69,12 +69,8 @@ impl Lab {
         let mut reader = pair.master.try_clone_reader()?;
         let writer = Arc::new(Mutex::new(pair.master.take_writer()?));
         let child = pair.slave.spawn_command(cmd)?;
-        let screen = Arc::new(Mutex::new(Term::new(
-            Config {
-                scrolling_history: 30_000,
-                ..Default::default()
-            },
-            &TermSize::new(size.cols as _, size.rows as _),
+        let screen = Arc::new(Mutex::new(Screen::new(
+            TermSize::new(size.cols as _, size.rows as _),
             Reply(writer.clone()),
         )));
         let wake = self.wake.clone();
@@ -85,6 +81,34 @@ impl Lab {
             child,
         });
         self.active = self.tabs.len() - 1;
+        // Batch cache reclamation away from keystrokes and continuous output.
+        // Weak ownership lets closing a tab release its grid immediately.
+        let (idle, updates) = std::sync::mpsc::sync_channel(1);
+        let weak = Arc::downgrade(&screen);
+        thread::spawn(move || {
+            use std::{sync::mpsc::RecvTimeoutError, time::Duration};
+            while updates.recv().is_ok() {
+                loop {
+                    match updates.recv_timeout(Duration::from_millis(350)) {
+                        Ok(()) => continue,
+                        Err(RecvTimeoutError::Disconnected) => return,
+                        Err(RecvTimeoutError::Timeout) => break,
+                    }
+                }
+                let Some(tab) = weak.upgrade() else { return };
+                let freed = tab.lock().unwrap().trim_cache();
+                if freed {
+                    // Alacritty reserves 1,000 spare rows. Free glibc arena
+                    // pages as well as truncating the unused rows.
+                    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+                    // SAFETY: malloc_trim is thread-safe, takes no pointers
+                    // and only releases unused memory. No grid lock held.
+                    unsafe {
+                        libc::malloc_trim(0);
+                    }
+                }
+            }
+        });
         thread::spawn(move || {
             let mut parser = Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new();
             let mut buf = [0; 32768];
@@ -92,7 +116,12 @@ impl Lab {
                 if n == 0 {
                     break;
                 }
-                parser.advance(&mut *screen.lock().unwrap(), &buf[..n]);
+                let mut state = screen.lock().unwrap();
+                state.advance(&mut parser, &buf[..n]);
+                if state.has_spare_rows() {
+                    let _ = idle.try_send(());
+                }
+                drop(state);
                 let _ = wake.try_send(());
             }
             let _ = wake.try_send(());
@@ -135,13 +164,18 @@ impl Lab {
             return Ok(false);
         }
         let t = &self.tabs[self.active];
-        if shift && matches!(key, "pageup" | "pagedown") {
-            t.screen.lock().unwrap().scroll_display(if key == "pageup" {
-                Scroll::PageUp
-            } else {
-                Scroll::PageDown
-            });
-            return Ok(false);
+        if shift {
+            let scroll = match key {
+                "pageup" => Some(Scroll::PageUp),
+                "pagedown" => Some(Scroll::PageDown),
+                "home" => Some(Scroll::Top),
+                "end" => Some(Scroll::Bottom),
+                _ => None,
+            };
+            if let Some(scroll) = scroll {
+                t.screen.lock().unwrap().scroll_display(scroll);
+                return Ok(false);
+            }
         }
         let s = match key {
             "enter" => "\r",
@@ -149,6 +183,8 @@ impl Lab {
             "tab" => "\t",
             "escape" => "\x1b",
             "space" => " ",
+            "home" => "\x1b[H",
+            "end" => "\x1b[F",
             "up" => "\x1b[A",
             "down" => "\x1b[B",
             "right" => "\x1b[C",
@@ -168,31 +204,7 @@ impl Lab {
         Ok(false)
     }
     fn lines(&self) -> Vec<String> {
-        let term = self.tabs[self.active].screen.lock().unwrap();
-        let g = term.grid();
-        let offset = g.display_offset() as i32;
-        (0..g.screen_lines())
-            .map(|row| {
-                let y = Line(row as i32 - offset);
-                let mut s = String::new();
-                for col in 0..g.columns() {
-                    let c = g[y][Column(col)].c;
-                    s.push(
-                        if offset == 0
-                            && g.cursor.point.line == y
-                            && g.cursor.point.column == Column(col)
-                            && c == ' '
-                        {
-                            '▏'
-                        } else {
-                            c
-                        },
-                    );
-                }
-                s.truncate(s.trim_end().len());
-                s
-            })
-            .collect()
+        self.tabs[self.active].screen.lock().unwrap().lines()
     }
     fn header(&self, backend: &str) -> String {
         let mut s = format!(" LLAMP  /  {backend}     ");
@@ -221,7 +233,13 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alacritty_terminal::event::VoidListener;
+    use alacritty_terminal::{
+        Term,
+        event::VoidListener,
+        grid::Dimensions,
+        index::{Column, Line},
+        term::Config,
+    };
     #[test]
     fn interprets_split_utf8_and_control_sequences() {
         let mut term = Term::new(Config::default(), &TermSize::new(30, 5), VoidListener);

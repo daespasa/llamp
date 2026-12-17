@@ -35,3 +35,19 @@ Use `--stable /path/to/llamp` and `--native /path/to/termy-native` to override t
 - The producer interval includes the Return key event, seq and writing the completion marker. It does not measure the last rendered frame.
 - Memory is sampled at rest, after 10,000 lines and after extending the same terminal to 30,000 lines. Idle CPU time is measured over two seconds at the OS clock granularity.
 - A fresh home includes any per-user initialization costs. System caches may already be warm. The GTK reference runs the full application. The Rust prototypes only estimate the cost of the terminal.
+
+## Compact history experiment
+
+The current branch replaces the CPU renderer’s eager font parsing with on-demand glyph rasterization using ab_glyph. Both lab renderers share a scrollback implementation. Alacritty owns the live screen and 64–319 recent rows under normal scrolling. Older rows are packed as UTF-8 text in LZ4 pages of 256 rows in memory. The oldest partial page is skipped as the 30,000-row limit advances. Rendering only decompresses pages that intersect the viewport. After 350 ms of inactivity following compaction, a background worker drops spare Alacritty rows and, on Linux with glibc, requests that the allocator release unused pages.
+
+Use Shift+Home and Shift+End to jump to the beginning and end. Shift+Page Up and Shift+Page Down move within the history. The alternate screen does not expose archived rows. Archiving stores displayed text, including combining characters. Old rows retain their original line breaks and do not retain styling or hyperlink metadata. The number of rows is capped, but memory varies with the content.
+
+To reproduce the five-tab stress test, build the standalone CPU binary and run the following from this directory.
+
+```sh
+cargo build --release --locked --no-default-features --target-dir target/cpu
+./headless.sh python3 bench.py --cpu-binary target/cpu/release/llamp-lab --fill-all --check-scroll cpu
+./headless.sh python3 bench.py --cpu-binary target/cpu/release/llamp-lab --fill-all --check-scroll --logs cpu
+```
+
+By default the workload uses numbered rows. The logs option generates deterministic synthetic HTTP records with awk. The benchmark first sends 30,000 lines to the last terminal and then 30,000 to each other tab. It samples memory after settling, before paging. The optional scroll test compares screenshots after jumping to the oldest page, moving by a page, returning and jumping to the live prompt. The benchmark also verifies independent shell PIDs and tab closing. To compare against the original lab at commit fc2440e, use its standalone binary with the new benchmark and omit the scroll test, since the original lab lacks the jump shortcuts.
