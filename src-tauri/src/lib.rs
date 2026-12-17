@@ -1,3 +1,5 @@
+#[cfg(any(windows, test))]
+mod conpty;
 pub mod commands;
 pub mod discovery;
 pub mod files;

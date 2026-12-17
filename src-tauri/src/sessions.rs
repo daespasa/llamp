@@ -136,6 +136,9 @@ impl Sessions {
             };
             slot.live = Some(session);
         }
+        #[cfg(windows)]
+        let mut startup = crate::conpty::Startup::attach(writer, drain);
+        #[cfg(not(windows))]
         thread::spawn(move || drain.run(writer, || {}));
 
         let (complete, wait_for_exit) = mpsc::channel();
@@ -147,11 +150,25 @@ impl Sessions {
                     Ok(0) => break true,
                     Err(e) if e.kind() == ErrorKind::Interrupted => continue,
                     Err(_) => break true,
-                    Ok(n) if !output(buffer[..n].to_vec()) => break false,
-                    Ok(_) => {}
+                    Ok(n) => {
+                        #[cfg(windows)]
+                        let frame = startup.packet(&buffer[..n]);
+                        #[cfg(not(windows))]
+                        let frame = buffer[..n].to_vec();
+                        if !frame.is_empty() && !output(frame) {
+                            break false;
+                        }
+                    }
                 }
             };
             drop(reader);
+            #[cfg(test)]
+            eprintln!("PTY {id} output drained, receiver={connected}");
+            #[cfg(windows)]
+            let connected = {
+                let pending = startup.finish();
+                connected && (pending.is_empty() || output(pending))
+            };
             if !connected {
                 drop(owner.detach(id, Some(serial)));
                 return;
@@ -162,6 +179,8 @@ impl Sessions {
         });
         thread::spawn(move || {
             let exited = child.wait().is_ok();
+            #[cfg(test)]
+            eprintln!("PTY {id} child reaped={exited}");
             if let Some(mut finished) = ticket.registry.detach(id, Some(serial)) {
                 if exited {
                     // A reaped Unix PID may already belong to another process.
@@ -171,6 +190,8 @@ impl Sessions {
                 drop(finished);
             }
             drop(ticket);
+            #[cfg(test)]
+            eprintln!("PTY {id} handles closed");
             let _ = complete.send(());
         });
         Ok(())
@@ -265,7 +286,7 @@ mod tests {
         loop {
             let chunk = rx
                 .recv_timeout(Duration::from_secs(12))
-                .expect("PTY did not close");
+                .unwrap_or_else(|e| panic!("PTY did not close ({e:?}) after {} bytes", out.len()));
             if chunk.is_empty() {
                 break;
             }

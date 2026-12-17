@@ -246,8 +246,8 @@ export function create(params, events) {
   }
   t.onBell(attention);
   let recent = "";
-  // ConPTY can request the initial cursor position before start() resolves.
-  // Wait for the writer before parsing output so xterm's reply reaches the PTY.
+  // The backend owns the ConPTY startup handshake. Buffer early output
+  // until start() resolves so later xterm replies also reach a live writer.
   const pendingOutput = [];
   const channel = new Channel();
   channel.onmessage = (payload) => {
