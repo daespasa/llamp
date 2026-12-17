@@ -1,0 +1,243 @@
+use super::*;
+const VERSION: &str = env!("LLAMP_VERSION");
+const LICENSES: [(&str, &str); 4] = [
+    (
+        "Inter · OFL",
+        include_str!("../../../../public/assets/fonts/inter-OFL.txt"),
+    ),
+    (
+        "JetBrains Mono · OFL",
+        include_str!("../../../../public/assets/fonts/jetbrainsmono-OFL.txt"),
+    ),
+    (
+        "Lucide · ISC y MIT",
+        include_str!("../../../../public/assets/icons/LICENSE"),
+    ),
+    (
+        "LobeHub · MIT",
+        include_str!("../../../../public/assets/icons/LICENSE-lobehub"),
+    ),
+];
+pub fn choices(items: &[&str]) -> Vec<(String, String)> {
+    items.iter().map(|&s| (s.into(), s.into())).collect()
+}
+impl Desk {
+    pub fn show(&mut self, sheet: Sheet) {
+        self.edit = None;
+        self.menu = None;
+        self.message.clear();
+        self.sheets.push(sheet);
+        self.dirty = true;
+        self.redraw = true;
+    }
+    pub fn back(&mut self) {
+        if let Some(sheet) = self.sheets.pop()
+            && sheet.page == Page::Welcome
+        {
+            self.workspace.welcome = false;
+            self.persist();
+        }
+        self.redraw = true;
+        self.dirty = true;
+    }
+    pub fn dismiss(&mut self) {
+        self.sheets.clear();
+        self.redraw = true;
+        self.dirty = true;
+    }
+    pub fn error(&mut self, error: impl ToString) {
+        if let Some(sheet) = self.sheets.last_mut() {
+            sheet.error = error.to_string();
+        } else {
+            self.message = error.to_string();
+        }
+        self.dirty = true;
+    }
+    pub fn persist(&mut self) {
+        if let Err(e) = self.workspace.save() {
+            self.error(e);
+        }
+    }
+    pub fn prefs(&mut self, first: bool) {
+        let w = &self.workspace;
+        let accounts = w
+            .profiles
+            .iter()
+            .map(|p| (p.name.clone(), p.name.clone()))
+            .collect();
+        let mut rows = vec![
+            Field::text("nickname", "Nombre o apodo", &w.user),
+            Field::choice("account", "Cuenta de Codex", &w.default_account, accounts),
+            Field::choice(
+                "font",
+                "Texto del terminal",
+                &w.font.to_string(),
+                (8..=26)
+                    .map(|i| (i.to_string(), format!("{i} pt")))
+                    .collect(),
+            ),
+            Field::choice(
+                "accent",
+                "Color del cursor",
+                &w.accent,
+                choices(&["Menta", "Cielo", "Lavanda", "Melocotón"]),
+            ),
+            Field::toggle("restore", "Reabrir proyectos al iniciar", w.restore),
+            Field::toggle(
+                "notifications",
+                "Notificaciones del escritorio",
+                w.notifications,
+            ),
+        ];
+        if !first {
+            rows.push(
+                Field::action("Créditos y legal", ico!("profile"), A::About)
+                    .hint(format!("Llamp {VERSION} · Linux · Rust")),
+            );
+            rows.push(Field::action(
+                "Atajos de teclado",
+                ico!("keyboard"),
+                A::Help,
+            ));
+        }
+        let mut sheet = Sheet::new(
+            if first {
+                Page::Welcome
+            } else {
+                Page::Preferences
+            },
+            if first {
+                "Te damos la bienvenida a Llamp"
+            } else {
+                "Perfil y preferencias"
+            },
+            if first {
+                "Elige cómo empezar. Puedes cambiarlo después en tu perfil."
+            } else {
+                "Los cambios se guardan en este equipo.  ·  Ctrl S para guardar"
+            },
+            ico!("settings"),
+            rows,
+        )
+        .form(if first { "Empezar" } else { "Guardar" });
+        if first {
+            sheet.cancel = "Saltar";
+        }
+        self.show(sheet);
+    }
+    pub fn about(&mut self) {
+        let mut rows = vec![
+            Field::note("Daniel Espasa · @daespasa")
+                .hint("Rust · Alacritty · X11 · WebKitGTK bajo petición"),
+            Field::note("Tus proyectos y preferencias se guardan en este equipo.")
+                .hint("Los agentes, Jira y las conexiones remotas usan sus propios servicios."),
+            Field::note("Avisos de las fuentes y los iconos")
+                .hint("Esta edición no incluye una licencia general de distribución."),
+        ];
+        for (i, (name, _)) in LICENSES.iter().enumerate() {
+            rows.push(Field::action(*name, ico!("file"), A::License(i)));
+        }
+        self.show(Sheet::new(
+            Page::About,
+            "Llamp",
+            format!("Versión {VERSION} · Linux · Edición experimental"),
+            ico!("profile"),
+            rows,
+        ));
+    }
+    pub fn text_page(&mut self, title: &str, subtitle: &str, content: &str) {
+        let mut lines = Vec::new();
+        for line in content.lines() {
+            let mut rest = line;
+            while rest.chars().nth(64).is_some() {
+                let at = rest.char_indices().nth(64).unwrap().0;
+                let cut = rest[..at].rfind(' ').filter(|&i| i > 0).unwrap_or(at);
+                lines.push(Field::note(&rest[..cut]));
+                rest = rest[cut..].trim_start();
+            }
+            lines.push(Field::note(rest));
+        }
+        self.show(Sheet::new(Page::Text, title, subtitle, ico!("file"), lines).searchable());
+    }
+    pub fn license(&mut self, i: usize) {
+        let (name, text) = LICENSES[i];
+        self.text_page(name, "Créditos y legal", text)
+    }
+    pub fn help(&mut self) {
+        let mut rows = vec![];
+        for (title, hint) in [
+            (
+                "Nueva sesión · Nueva terminal · Cerrar pestaña",
+                "Alt N   ·   Ctrl ⇧ T   ·   Ctrl ⇧ W",
+            ),
+            (
+                "Pestaña siguiente o anterior · Renombrar",
+                "Ctrl Tab   ·   Ctrl ⇧ Tab   ·   F2",
+            ),
+            ("Dividir o reunir los paneles", "Ctrl ⇧ D"),
+            (
+                "Buscar en la terminal · Siguiente o anterior",
+                "Ctrl ⇧ F   ·   Intro   ·   ⇧ Intro",
+            ),
+            (
+                "Copiar · Pegar · Seleccionar todo",
+                "Ctrl ⇧ C   ·   Ctrl ⇧ V   ·   Ctrl ⇧ A",
+            ),
+            (
+                "Mostrar barra lateral · Buscar proyectos",
+                "Ctrl B   ·   Ctrl K",
+            ),
+            (
+                "Aumentar · Reducir · Restablecer tamaño",
+                "Ctrl +   ·   Ctrl -   ·   Ctrl 0",
+            ),
+            ("Principio o final del historial", "⇧ Inicio   ·   ⇧ Fin"),
+            ("Perfil y preferencias · Guardar", "Ctrl ,   ·   Ctrl S"),
+            (
+                "Mover el foco · Cambiar opción · Cerrar",
+                "Tab   ·   ← →   ·   Esc",
+            ),
+            ("Cerrar la aplicación", "Ctrl ⇧ Q"),
+        ] {
+            rows.push(Field::note(title).hint(hint));
+        }
+        self.show(
+            Sheet::new(
+                Page::Help,
+                "Atajos de teclado",
+                "Busca por acción o combinación",
+                ico!("keyboard"),
+                rows,
+            )
+            .searchable(),
+        )
+    }
+    pub fn submit(&mut self, lab: &mut Lab) {
+        let Some(sheet) = self.sheets.last() else {
+            return;
+        };
+        match sheet.page {
+            Page::Preferences | Page::Welcome => {
+                let w = &mut self.workspace;
+                w.user = sheet.field("nickname").trim().chars().take(36).collect();
+                w.default_account = sheet.field("account").into();
+                w.font = sheet
+                    .field("font")
+                    .parse::<u16>()
+                    .unwrap_or(12)
+                    .clamp(8, 26);
+                w.accent = sheet.field("accent").into();
+                w.restore = sheet.on("restore");
+                w.notifications = sheet.on("notifications");
+                w.welcome = false;
+                lab.font = w.font;
+                lab.cursor = w.cursor();
+                self.back();
+                if let Err(e) = self.remember(lab) {
+                    self.error(e);
+                }
+            }
+            _ => {}
+        }
+    }
+}

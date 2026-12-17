@@ -3,6 +3,16 @@
 use resvg::{tiny_skia, usvg};
 use std::{env, fs, path::PathBuf};
 fn main() {
+    println!("cargo:rerun-if-changed=../../package.json");
+    let package = fs::read_to_string("../../package.json").unwrap();
+    let version = package
+        .lines()
+        .find(|line| line.trim_start().starts_with("\"version\""))
+        .unwrap()
+        .split('"')
+        .nth(3)
+        .unwrap();
+    println!("cargo:rustc-env=LLAMP_VERSION={version}-rust");
     let dir = PathBuf::from("../../public/assets/icons");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed={}", dir.display());

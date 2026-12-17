@@ -11,6 +11,7 @@ impl Desk {
             && y >= HEADER
             && x < self.width - 4
             && y < self.height - 4
+            && self.sheets.is_empty()
             && self.menu.is_none()
             && self.edit.is_none()
             && self.message.is_empty()
@@ -82,6 +83,10 @@ impl Desk {
         if value.is_empty() {
             return false;
         }
+        if let Some(sheet) = self.sheets.last_mut() {
+            sheet.paste(&value);
+            return true;
+        }
         if let Some(edit) = self.edit.as_ref() {
             let dest = if matches!(edit, Edit::Search) {
                 &mut self.query
@@ -100,7 +105,10 @@ impl Desk {
         }
         true
     }
-    pub fn copy_text(&self, lab: &Lab) -> String {
+    pub fn copy_text(&mut self, lab: &Lab) -> String {
+        if let Some(sheet) = self.sheets.last_mut() {
+            return sheet.editor().map(|e| e.text.clone()).unwrap_or_default();
+        }
         lab.tabs[lab.active].selected_text()
     }
     pub fn find_key(&mut self, key: &str, ctrl: bool, shift: bool) -> A {

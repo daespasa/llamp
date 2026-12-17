@@ -1,8 +1,8 @@
-//! X11 workspace shell. This consumes the saved project list read-only.
+//! Linux workspace shell. Stable data is imported into a separate preview profile.
 mod paint;
 use super::*;
 use paint::*;
-use std::path::PathBuf;
+
 use x11rb::connection::Connection;
 
 macro_rules! ico {
@@ -15,74 +15,21 @@ const SIDE: i32 = 248;
 const HEADER: i32 = 44;
 const MENU: i32 = 244;
 
-#[derive(Debug)]
-struct Project {
-    name: String,
-    group: String,
-    path: PathBuf,
-}
-struct Workspace {
-    projects: Vec<Project>,
-    selected: usize,
-    user: String,
-    profiles: Vec<PathBuf>,
-}
-impl Workspace {
-    fn load() -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let base = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".config"));
-        let data = std::fs::read(base.join("termy/workspace.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or(serde_json::Value::Null);
-        let mut projects = vec![];
-        let mut selected = 0;
-        if let Some(items) = data["projects"].as_array() {
-            for (i, p) in items.iter().enumerate() {
-                let Some(path) = p["path"].as_str() else {
-                    continue;
-                };
-                if i == data["selected"].as_u64().unwrap_or(0) as usize {
-                    selected = projects.len();
-                }
-                projects.push(Project {
-                    name: p["name"].as_str().unwrap_or(path).into(),
-                    group: p["group"].as_str().unwrap_or("Local").into(),
-                    path: path.into(),
-                });
-            }
-        }
-        if projects.is_empty() {
-            projects.push(Project {
-                name: "Local".into(),
-                group: "Proyectos".into(),
-                path: std::env::current_dir().unwrap_or(home.clone()),
-            });
-        }
-        let user = data["nickname"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .unwrap_or("Llamp")
-            .to_owned();
-        let profiles = ["codex-work", "codex-personal", "codex"]
-            .into_iter()
-            .map(|name| home.join(".local/bin").join(name))
-            .filter(|p| p.is_file())
-            .collect();
-        Self {
-            projects,
-            selected,
-            user,
-            profiles,
-        }
-    }
-}
+mod preferences;
+mod sheet;
+mod workspace;
+use sheet::{Field, Page, Sheet};
+use workspace::{Project, Workspace};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Back,
+    Submit,
+    Preferences,
+    About,
+    Help,
+    License(usize),
+    Background,
     None,
     Toggle,
     Search,
@@ -140,6 +87,8 @@ enum Edit {
 }
 pub struct Desk {
     workspace: Workspace,
+    sheets: Vec<Sheet>,
+    pub redraw: bool,
     paint: Paint,
     width: i32,
     height: i32,
@@ -162,6 +111,8 @@ impl Desk {
         let workspace = Workspace::load();
         let mut desk = Self {
             workspace,
+            sheets: vec![],
+            redraw: false,
             paint: Paint::new()?,
             width: 1300,
             height: 800,
@@ -179,6 +130,9 @@ impl Desk {
             dirty: true,
             maximized: false,
         };
+        lab.font = desk.workspace.font;
+        lab.cursor = desk.workspace.cursor();
+        desk.message = desk.workspace.warning.clone().unwrap_or_default();
         desk.resize(lab, 1300, 800);
         let selected = desk.workspace.selected;
         if !desk.workspace.projects[selected].path.is_dir() {
@@ -187,10 +141,26 @@ impl Desk {
                 name: "Local".into(),
                 group: "Local".into(),
                 path: std::env::current_dir()?,
+                ..Default::default()
             });
             desk.workspace.selected = desk.workspace.projects.len() - 1;
         }
         desk.launch(lab, desk.workspace.selected, None)?;
+        if desk.workspace.restore {
+            for (i, p) in desk.workspace.projects.iter().enumerate() {
+                if i != desk.workspace.selected
+                    && p.path.is_dir()
+                    && desk.workspace.open_projects.contains(&p.path)
+                    && let Err(e) = desk.launch(lab, i, None)
+                {
+                    desk.message = e.to_string();
+                }
+            }
+            lab.focus(0);
+        }
+        if desk.workspace.welcome {
+            desk.prefs(true);
+        }
         Ok(desk)
     }
     fn launch(&self, lab: &mut Lab, p: usize, agent: Option<usize>) -> Result<()> {
@@ -199,8 +169,34 @@ impl Desk {
         lab.launch(
             p,
             Some(path),
-            agent.map(|i| self.workspace.profiles[i].as_path()),
+            agent
+                .map(|i| {
+                    self.workspace.profiles[i]
+                        .program
+                        .as_deref()
+                        .ok_or_else(|| anyhow::anyhow!("No se ha encontrado Codex"))
+                })
+                .transpose()?,
         )
+    }
+    pub fn remember(&mut self, lab: &Lab) -> Result<()> {
+        if let Some(t) = lab.tabs.get(lab.active)
+            && t.project < self.workspace.projects.len()
+        {
+            self.workspace.selected = t.project;
+        }
+        self.workspace.open_projects = if self.workspace.restore {
+            self.workspace
+                .projects
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| lab.tabs.iter().any(|t| t.project == *i))
+                .map(|(_, p)| p.path.clone())
+                .collect()
+        } else {
+            vec![]
+        };
+        self.workspace.save()
     }
     pub fn left(&self) -> i32 {
         if self.hidden || self.width < 680 {
@@ -514,12 +510,15 @@ impl Desk {
         };
         self.paint.text(41, 33, 111, &name, TEXT, 15.);
         self.paint
-            .text(157, 33, 78, &self.workspace.user, MUTED, 14.);
-        self.hit(0, self.height - 56, SIDE, 56, A::Switch);
+            .text(153, 33, 63, &self.workspace.username(), MUTED, 14.);
+        self.hit(0, self.height - 56, 145, 56, A::Switch);
+        self.hit(145, self.height - 56, SIDE - 145, 56, A::Preferences);
+        self.paint.icon(SIDE - 29, 20, ico!("settings"), MUTED);
         self.paint.show(c, win, gc, 0, self.height - 56)
     }
     pub fn overlay(&self) -> bool {
-        self.menu.is_some()
+        !self.sheets.is_empty()
+            || self.menu.is_some()
             || !self.message.is_empty()
             || matches!(self.edit, Some(Edit::Rename(_) | Edit::Find))
     }
@@ -532,6 +531,9 @@ impl Desk {
                 self.sidebar(c, win, gc, lab)?;
             }
             self.dirty = false;
+        }
+        if let Some(sheet) = self.sheets.last_mut() {
+            return sheet.draw(&mut self.paint, c, win, gc, (self.width, self.height));
         }
         if let Some(menu) = &self.menu {
             for (i, Entry(icon, title, action)) in menu.items.iter().enumerate() {
@@ -587,11 +589,7 @@ impl Desk {
         };
         let mut items = vec![Entry(ico!("list-add"), "Nueva terminal".into(), A::New(p))];
         for (i, path) in self.workspace.profiles.iter().enumerate() {
-            items.push(Entry(
-                ico!("codex"),
-                path.file_name().unwrap().to_string_lossy().into_owned(),
-                A::Agent(p, i),
-            ));
+            items.push(Entry(ico!("codex"), path.name.clone(), A::Agent(p, i)));
         }
         if let Some(tab) = index {
             items.push(Entry(
@@ -620,6 +618,13 @@ impl Desk {
                 ico!("utilities-terminal"),
                 "Proyectos y sesiones".into(),
                 A::Switch,
+            ));
+        }
+        if target == A::More {
+            items.push(Entry(
+                ico!("settings"),
+                "Perfil y preferencias".into(),
+                A::Preferences,
             ));
         }
         self.popup(x, y, items);
@@ -662,6 +667,9 @@ impl Desk {
         if a == self.hover {
             return false;
         }
+        if !self.sheets.is_empty() {
+            return false;
+        }
         self.hover = a;
         if let A::Item(i) = a
             && let Some(m) = &mut self.menu
@@ -678,6 +686,9 @@ impl Desk {
         self.dirty = true;
     }
     pub fn click(&mut self, lab: &Lab, x: i32, y: i32, button: u8) -> A {
+        if let Some(sheet) = self.sheets.last_mut() {
+            return sheet.click(x, y, button);
+        }
         let a = self.target(x, y);
         if self.menu.is_some() {
             let m = self.menu.take().unwrap();
@@ -719,6 +730,9 @@ impl Desk {
         if button == 1 { a } else { A::None }
     }
     pub fn key(&mut self, lab: &Lab, key: &str, ctrl: bool, shift: bool, alt: bool) -> Option<A> {
+        if let Some(sheet) = self.sheets.last_mut() {
+            return Some(sheet.key(key, input::Modifiers { ctrl, alt, shift }));
+        }
         self.dirty = true;
         if !self.message.is_empty() {
             self.message.clear();
@@ -797,6 +811,9 @@ impl Desk {
             "k" if ctrl => Some(A::FindProject),
             "b" if ctrl => Some(A::Toggle),
             "n" if alt => Some(A::More),
+            "f1" => Some(A::Help),
+            "," if ctrl => Some(A::Preferences),
+            "q" if ctrl && shift => Some(A::Exit),
             "f2" => Some(A::Rename(lab.active)),
             "t" if ctrl && shift => Some(A::New(lab.tabs[lab.active].project)),
             "w" if ctrl && shift => Some(A::Close(lab.active)),
@@ -813,6 +830,12 @@ impl Desk {
         let p = lab.tabs[lab.active].project;
         let mut launch = None;
         match a {
+            A::Back => self.back(),
+            A::Submit => self.submit(lab),
+            A::Preferences => self.prefs(false),
+            A::About => self.about(),
+            A::License(i) => self.license(i),
+            A::Help => self.help(),
             A::None => return A::None,
             A::Toggle => self.hidden = !self.hidden,
             A::Switch => {
@@ -888,7 +911,8 @@ impl Desk {
                     self.edit = Some(Edit::Rename(i));
                 }
             }
-            A::Quit if lab.tabs.len() > 1 => self.popup(
+            A::Quit if !self.sheets.is_empty() => self.back(),
+            A::Quit => self.popup(
                 self.width - MENU - 6,
                 43,
                 vec![
@@ -898,9 +922,14 @@ impl Desk {
                         format!("Cerrar {} sesiones", lab.tabs.len()),
                         A::Exit,
                     ),
+                    Entry(
+                        ico!("view-dual"),
+                        "Mantener en segundo plano".into(),
+                        A::Background,
+                    ),
                 ],
             ),
-            A::Quit => return A::Exit,
+
             _ => return a,
         }
         if let Some((i, agent)) = launch
@@ -924,7 +953,8 @@ mod tests {
                 Project {
                     name: name.into(),
                     group: group.into(),
-                    path: PathBuf::new(),
+                    path: std::path::PathBuf::new(),
+                    ..Default::default()
                 }
             });
         let lab = Lab::empty(async_channel::bounded(1).0);

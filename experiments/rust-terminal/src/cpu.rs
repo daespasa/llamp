@@ -263,6 +263,36 @@ pub fn run(native: bool) -> Result<()> {
     )?;
     c.create_gc(gc, win, &CreateGCAux::new())?;
     let atom = |s: &[u8]| -> Result<u32> { Ok(c.intern_atom(false, s)?.reply()?.atom) };
+    if native {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut profile = DefaultHasher::new();
+        std::env::var_os("HOME").hash(&mut profile);
+        std::env::var_os("XDG_CONFIG_HOME").hash(&mut profile);
+        let owner = atom(format!("_LLAMP_LAB_{:x}", profile.finish()).as_bytes())?;
+        let previous = c.get_selection_owner(owner)?.reply()?.owner;
+        if previous != 0 {
+            c.map_window(previous)?;
+            c.configure_window(
+                previous,
+                &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
+            )?;
+            let active = ClientMessageEvent::new(
+                32,
+                previous,
+                atom(b"_NET_ACTIVE_WINDOW")?,
+                [1, 0, 0, 0, 0],
+            );
+            c.send_event(
+                false,
+                screen.root,
+                EventMask::SUBSTRUCTURE_NOTIFY | EventMask::SUBSTRUCTURE_REDIRECT,
+                active,
+            )?;
+            c.flush()?;
+            return Ok(());
+        }
+        c.set_selection_owner(win, owner, x11rb::CURRENT_TIME)?;
+    }
     let close = atom(b"WM_DELETE_WINDOW")?;
     let protocols = atom(b"WM_PROTOCOLS")?;
     c.change_property32(PropMode::REPLACE, win, protocols, AtomEnum::ATOM, &[close])?;
@@ -591,6 +621,10 @@ pub fn run(native: bool) -> Result<()> {
                         .unwrap()
                         .request(&*c, lab.tabs[lab.active].id, kind)?
                 }
+                Action::Background => {
+                    let _ = d.remember(&lab);
+                    c.unmap_window(win)?;
+                }
                 Action::Minimize => wm(atom(b"WM_CHANGE_STATE")?, [3, 0, 0, 0, 0])?,
                 Action::Maximize => wm(state, [2, max_x, max_y, 1, 0])?,
                 a @ (Action::Move | Action::Resize(_)) => {
@@ -605,7 +639,9 @@ pub fn run(native: bool) -> Result<()> {
             }
             reset |=
                 old_left != d.left() || old_layout != (lab.split.is_some(), lab.font, lab.cursor);
-            if overlay && (!d.overlay() || matches!(action, Action::Rename(_) | Action::Quit)) {
+            if std::mem::take(&mut d.redraw)
+                || overlay && (!d.overlay() || matches!(action, Action::Rename(_) | Action::Quit))
+            {
                 d.dirty = true;
                 viewport.rows.clear();
                 second.rows.clear();
@@ -645,6 +681,11 @@ pub fn run(native: bool) -> Result<()> {
             d.draw(&*c, win, gc, &lab)?;
             c.flush()?;
         }
+    }
+    if let Some(d) = desk.as_mut()
+        && let Err(e) = d.remember(&lab)
+    {
+        eprintln!("Llamp: {e}");
     }
     Ok(())
 }

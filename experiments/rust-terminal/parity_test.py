@@ -12,6 +12,7 @@ from bench import x, wait_for, sample
 
 SHOTS = Path("target/parity/screens")
 SHELL = r"""
+PS1='\W ❯ '
 echo "$$" >> "$HOME/start"
 probe() { echo "$$ $COLUMNS ${PWD##*/}" > "$HOME/check"; }
 marker() { printf 'HISTORY_NEEDLE\n'; }
@@ -209,7 +210,75 @@ def terminal(d):
     assert d.app.wait(timeout=4) == 0
 
 
-SCENARIOS = [terminal]
+def preferences(d):
+    d.config["welcome"] = True
+    d.launch()
+    d.screenshot("welcome")
+    d.key("Escape")
+    assert d.probe()[2] == "Atlas"
+    native = d.home / ".config/llamp-lab/workspace.json"
+    d.wait(native.is_file)
+    assert not json.loads(native.read_text())["welcome"]
+    d.key("ctrl+comma", "ctrl+a")
+    d.type("Nova")
+    d.key("Tab", "Tab", "Right", "Tab", "Right", "Tab", "space", "Tab", "space")
+    d.screenshot("preferences")
+    d.key("ctrl+s")
+    saved = json.loads(native.read_text())
+    assert (
+        saved["nickname"] == "Nova" and saved["restore"] and not saved["notifications"]
+    )
+    assert saved["font"] == 13 and saved["accent"] == "Cielo"
+    d.click(200, 775)
+    d.key("ctrl+a")
+    d.type("Descartar")
+    d.key("Escape")
+    assert json.loads(native.read_text())["nickname"] == "Nova"
+    d.key("F1")
+    d.screenshot("help")
+    d.key("Escape")
+    d.click(68, 211)
+    assert d.probe()[2] == "Llamp"
+    d.key("ctrl+shift+q")
+    assert d.app.wait(timeout=4) == 0
+    assert len(json.loads(native.read_text())["open_projects"]) == 2
+    count = len((d.home / "start").read_text().splitlines())
+    d.launch(existing=True)
+    assert d.probe()[2] == "Llamp"
+    assert len((d.home / "start").read_text().splitlines()) == count + 2
+    d.key("ctrl+Tab")
+    assert d.probe()[2] == "Atlas"
+    d.key("ctrl+shift+q")
+    assert d.app.wait(timeout=4) == 0
+
+
+def background(d):
+    d.launch()
+    first = d.probe()
+    d.click(1280, 22)
+    d.key("Down", "Down", "Return")
+
+    def visible():
+        return (
+            subprocess.run(
+                ["xdotool", "search", "--onlyvisible", "--name", "Llamp Rust"],
+                stdout=subprocess.DEVNULL,
+            ).returncode
+            == 0
+        )
+
+    d.wait(lambda: not visible())
+    assert d.app.poll() is None
+    r = subprocess.run([d.binary, "desktop"], cwd=d.home, env=d.env, timeout=4)
+    assert r.returncode == 0
+    d.wait(visible)
+    time.sleep(0.25)
+    assert d.probe() == first
+    d.key("ctrl+shift+q")
+    assert d.app.wait(timeout=4) == 0
+
+
+SCENARIOS = [terminal, preferences, background]
 if __name__ == "__main__":
     if (
         not os.environ.get("DISPLAY")
