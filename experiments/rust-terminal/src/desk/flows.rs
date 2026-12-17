@@ -37,7 +37,7 @@ impl Desk {
             }
             rows.push(Field::note(s).hint(format!("Línea {}", i + 1)));
         }
-        let path = self.workspace.projects[p].path.display();
+        let path = self.workspace.projects[p].root().display();
         self.show(
             Sheet::new(
                 Page::Flow(p, index),
@@ -126,7 +126,7 @@ impl Desk {
         cmd.arg("-e");
         cmd.arg("-c");
         cmd.arg(body);
-        let path = self.workspace.projects[p].path.clone();
+        let path = self.workspace.projects[p].root().to_owned();
         match lab.launch(p, Some(path), Some(cmd)) {
             Ok(()) => {
                 self.dismiss();

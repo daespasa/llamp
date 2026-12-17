@@ -51,7 +51,12 @@ impl Desk {
             return;
         };
         let id = tab.id;
-        let Some(project) = tab.path.clone() else {
+        let Some(project) = self
+            .workspace
+            .projects
+            .get(tab.project)
+            .map(|p| p.path.clone())
+        else {
             return;
         };
         let cwd = tab.cwd().unwrap_or_else(|| project.clone());

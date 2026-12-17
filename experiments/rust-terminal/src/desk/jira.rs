@@ -163,7 +163,7 @@ impl Desk {
         let settings = Settings::load(&self.workspace.location)?;
         let project = &self.workspace.projects[self.project(lab)];
         let detect = project.group.starts_with(&settings.group);
-        let path = project.path.clone();
+        let path = project.root().to_owned();
         let method = if settings.reader.is_some() {
             "Lector SSH configurado"
         } else {

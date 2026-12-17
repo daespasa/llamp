@@ -78,7 +78,6 @@ pub struct Projects {
     dirs: Vec<PathBuf>,
     scan: Arc<Search>,
     import: Vec<Project>,
-    worktrees: Vec<PathBuf>,
 }
 fn agent_rows(agents: &[Agent]) -> Vec<Field> {
     let mut rows = vec![Field::action(
@@ -584,92 +583,10 @@ impl Desk {
     pub fn cancel_scan(&self, id: u64) {
         self.projects.scan.status(id, true);
     }
-    pub fn worktrees(&mut self, i: usize) {
-        let path = self.workspace.projects[i].path.clone();
-        let sender = self.jobs.sender.clone();
-        self.show(Sheet::new(
-            Page::Trees(i),
-            "Ramas y worktrees",
-            "Consultando Git…",
-            ico!("branch"),
-            vec![],
-        ));
-        thread::spawn(move || {
-            let git = |args: &[&str]| {
-                let out = std::process::Command::new("git")
-                    .arg("-C")
-                    .arg(&path)
-                    .args(args)
-                    .env("GIT_OPTIONAL_LOCKS", "0")
-                    .env("GIT_TERMINAL_PROMPT", "0")
-                    .output()
-                    .ok()?;
-                out.status
-                    .success()
-                    .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
-            };
-            let branch = git(&["branch", "--show-current"])
-                .filter(|s| !s.is_empty())
-                .or_else(|| git(&["rev-parse", "--short", "HEAD"]))
-                .unwrap_or_else(|| "Sin rama".into());
-            let mut dirs = vec![path.clone()];
-            if let Some(out) = git(&["worktree", "list", "--porcelain", "-z"]) {
-                for p in out
-                    .split('\0')
-                    .filter_map(|s| s.strip_prefix("worktree "))
-                    .map(PathBuf::from)
-                {
-                    if p.is_dir() && !dirs.contains(&p) {
-                        dirs.push(p);
-                    }
-                }
-            }
-            sender.post(move |d, _| {
-                if d.sheets.last().is_some_and(|s| s.page == Page::Trees(i)) {
-                    let rows = dirs
-                        .iter()
-                        .enumerate()
-                        .map(|(j, p)| {
-                            Field::action(
-                                p.file_name().unwrap_or_default().to_string_lossy(),
-                                ico!("folder"),
-                                A::Worktree(j),
-                            )
-                            .hint(p.display().to_string())
-                        })
-                        .collect();
-                    d.projects.worktrees = dirs;
-                    d.back();
-                    d.show(
-                        Sheet::new(
-                            Page::Trees(i),
-                            "Ramas y worktrees",
-                            branch,
-                            ico!("branch"),
-                            rows,
-                        )
-                        .searchable(),
-                    );
-                }
-            });
-        });
-    }
-    pub fn open_tree(&mut self, lab: &mut Lab, index: usize) {
-        let path = self.projects.worktrees[index].clone();
-        self.back();
-        if let Some(i) = self.workspace.projects.iter().position(|p| p.path == path) {
-            self.open_project(lab, i);
-        } else {
-            let mut p = Project::from_path(path);
-            p.group = "Worktrees".into();
-            self.workspace.projects.push(p);
-            self.persist();
-            self.open_project(lab, self.workspace.projects.len() - 1);
-        }
-    }
     pub fn submit_projects(&mut self, lab: &mut Lab, page: Page) -> Result<()> {
         match page {
             Page::Project(idx) => self.save_project(idx, lab)?,
+            Page::Trees(..) => self.save_tree(lab),
             Page::Agent(i, saved) => self.finish_agent(i, false, saved),
             Page::RemoveAgent(i, saved) => self.finish_agent(Some(i), true, saved),
             Page::Browse(key) => {

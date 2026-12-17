@@ -51,7 +51,7 @@ pub enum Page {
     Roots,
     Scanning(u64),
     Results,
-    Trees(usize),
+    Trees(usize, u64),
     Welcome,
     Preferences,
     About,

@@ -123,7 +123,13 @@ impl Desk {
         self.show(Sheet::new(
             Page::Session,
             &project.name,
-            "Nueva sesión   ·   Cambiar la cuenta aquí solo afecta a esta sesión",
+            project.checkout.as_ref().map_or_else(
+                || {
+                    "Nueva sesión   ·   Cambiar la cuenta aquí solo afecta a esta sesión"
+                        .to_string()
+                },
+                |c| format!("{}  ·  {}", c.branch, c.path.display()),
+            ),
             ico!("document-new"),
             rows,
         ));
@@ -181,7 +187,7 @@ impl Desk {
         let result = self
             .workspace
             .codex(self.chosen_account(), agent, resume, None)
-            .and_then(|cmd| lab.launch(p, Some(project.path.clone()), Some(cmd)));
+            .and_then(|cmd| lab.launch(p, Some(project.root().to_owned()), Some(cmd)));
         match result {
             Ok(()) => self.dismiss(),
             Err(e) => self.error(e),

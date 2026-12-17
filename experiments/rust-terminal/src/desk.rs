@@ -41,6 +41,7 @@ mod sheet;
 mod store;
 mod timing;
 mod workspace;
+mod worktrees;
 use sheet::{Field, Page, Sheet};
 use workspace::{Project, Workspace};
 
@@ -220,6 +221,7 @@ pub struct Desk {
     blocks: blocks::Blocks,
     quotas: quota::Quotas,
     projects: projects::Projects,
+    trees: Option<worktrees::Trees>,
     sheets: Vec<Sheet>,
     pub redraw: bool,
     paint: Paint,
@@ -269,6 +271,7 @@ impl Desk {
             blocks: blocks::Blocks::default(),
             quotas: quota::Quotas::default(),
             projects: projects::Projects::default(),
+            trees: None,
             sheets: vec![],
             redraw: false,
             paint: Paint::new()?,
@@ -329,7 +332,7 @@ impl Desk {
         Ok(desk)
     }
     fn launch(&self, lab: &mut Lab, p: usize, agent: Option<usize>) -> Result<()> {
-        let path = self.workspace.projects[p].path.clone();
+        let path = self.workspace.projects[p].root().to_owned();
         anyhow::ensure!(path.is_dir(), "Directorio no disponible");
         let program = agent
             .map(|i| self.workspace.codex(i, None, false, None))
@@ -762,7 +765,10 @@ impl Desk {
                     (
                         glyph,
                         projects::color(&project.color, base),
-                        project.subtitle.as_str(),
+                        project
+                            .checkout
+                            .as_ref()
+                            .map_or(project.subtitle.as_str(), |v| v.branch.as_str()),
                     )
                 } else if let A::Pinned(i) = a {
                     let d = &self.workspace.devices[*i];
@@ -1636,7 +1642,7 @@ impl Desk {
             A::Folder(i) => self.folder(i),
             A::Import => self.import_git(),
             A::Trees(i) => self.worktrees(i),
-            A::Worktree(i) => self.open_tree(lab, i),
+            A::Worktree(i) => self.open_tree(lab, i, false),
             A::Fold(i) => self.fold(i),
             A::Favorite(i) => self.favorite(i),
             A::Back => self.back(),
@@ -1733,7 +1739,7 @@ impl Desk {
                     .workspace
                     .projects
                     .get(lab.tabs[lab.active].project)
-                    .map(|p| p.path.clone());
+                    .map(|p| p.root().to_owned());
                 if let Err(e) = lab.divide(path) {
                     self.message = e.to_string()
                 }

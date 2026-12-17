@@ -47,7 +47,7 @@ impl Desk {
         let pair = match self.hover {
             A::Project(i) => {
                 let p = self.workspace.projects.get(i)?;
-                return Some((p.name.clone(), p.path.display().to_string()));
+                return Some((p.name.clone(), p.root().display().to_string()));
             }
             A::Select(i) => {
                 let tab = lab.tabs.get(i)?;

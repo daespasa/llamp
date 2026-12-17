@@ -101,7 +101,12 @@ impl Desk {
             if batch.is_empty() {
                 continue;
             }
-            let Some(project) = t.path.clone() else {
+            let Some(project) = self
+                .workspace
+                .projects
+                .get(t.project)
+                .map(|p| p.path.clone())
+            else {
                 continue;
             };
             self.task(move |ctx, _| {

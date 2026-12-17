@@ -117,7 +117,7 @@ impl Desk {
                     let file = file?;
                     let a = agent.and_then(|i| project.agents.get(i));
                     let cmd = d.workspace.codex(account, a, false, Some(file.path()))?;
-                    lab.launch(p, Some(project.path.clone()), Some(cmd))?;
+                    lab.launch(p, Some(project.root().to_owned()), Some(cmd))?;
                     lab.tabs[lab.active].attachment = Some(file);
                     Ok(())
                 })();

@@ -2285,6 +2285,70 @@ def pointer_hints(d):
     assert region() == blank
 
 
+def git_worktrees(d):
+    root, other = d.home / "Atlas", d.home / "Studio branch"
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-C", str(root), *args],
+            env={**d.env, "GIT_CONFIG_NOSYSTEM": "1"},
+            text=True,
+            stderr=subprocess.STDOUT,
+        )
+
+    git("init", "-b", "main")
+    git(
+        "-c",
+        "user.name=Sample",
+        "-c",
+        "user.email=tests@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "test: synthetic fixture",
+    )
+    git("worktree", "add", "-b", "topic/design", str(other))
+    fixture(d, "codex-work", 'pwd > "$HOME/agent-root"')
+    d.projects[0]["agents"] = [
+        dict(name="Docs", model="model-x", effort="low", prompt="Original")
+    ]
+    d.launch()
+    a = d.probe()
+
+    def choose(term, save=False):
+        d.click(60, 177, 3)
+        d.key("Down", "Down", "Return")
+        time.sleep(0.5)
+        d.screenshot("git-trees")
+        d.type(term)
+        d.key("ctrl+Return" if save else "Return")
+        time.sleep(0.25)
+
+    choose("Studio")
+    d.run('pwd > "$HOME/location"')
+    assert d.read("location").strip() == str(other)
+    d.key("alt+1")
+    assert d.read("agent-root").strip() == str(other)
+    time.sleep(0.35)
+    d.key("ctrl+shift+t")
+    d.run('pwd > "$HOME/next"')
+    assert d.read("next").strip() == str(other)
+    d.key("ctrl+Page_Down")
+    assert d.probe() == a
+    d.key("ctrl+comma", "ctrl+s")
+    d.saved(lambda w: len(w["projects"]) == 3 and w["selected"] == 0)
+    assert native(d)["projects"][0]["path"] == str(root)
+    choose("main")
+    assert d.probe()[2] == "Atlas"
+    choose("topic/design", True)
+    d.saved(lambda w: len(w["projects"]) == 4)
+    p = native(d)["projects"][-1]
+    assert p["path"] == str(other) and p["group"] == "Worktrees"
+    d.run('pwd > "$HOME/saved"')
+    assert d.read("saved").strip() == str(other)
+    assert git("branch", "--show-current").strip() == "main"
+
+
 SCENARIOS = [
     terminal,
     preferences,
@@ -2329,6 +2393,7 @@ SCENARIOS = [
     choices,
     quick_agents,
     pointer_hints,
+    git_worktrees,
 ]
 if __name__ == "__main__":
     if (

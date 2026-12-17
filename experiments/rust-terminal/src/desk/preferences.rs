@@ -52,6 +52,7 @@ impl Desk {
                 Page::Tools(_) => self.toolbox = Default::default(),
                 Page::Provider => self.toolbox.commands.truncate(self.toolbox.initial),
                 Page::Blocks => self.blocks.entries.clear(),
+                Page::Trees(..) => self.close_trees(),
                 Page::Scanning(id) => self.cancel_scan(id),
                 _ => {}
             }
@@ -62,6 +63,7 @@ impl Desk {
     pub fn dismiss(&mut self) {
         self.blocks.entries.clear();
         self.sheets.clear();
+        self.close_trees();
         self.jira.cancel.cancel();
         self.jira = Default::default();
         if self.reader.as_ref().is_none_or(|r| r.notes.is_none()) {

@@ -371,7 +371,7 @@ impl Desk {
         );
         lab.launch(
             p,
-            Some(self.workspace.projects[p].path.clone()),
+            Some(self.workspace.projects[p].root().to_owned()),
             Some(program),
         )?;
         self.dismiss();

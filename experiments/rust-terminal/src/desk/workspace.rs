@@ -55,10 +55,15 @@ pub struct Project {
     #[serde(rename = "notesFolder")]
     pub notes_folder: String,
     pub agents: Vec<Agent>,
+    #[serde(skip)]
+    pub checkout: Option<Box<super::worktrees::Checkout>>,
     #[serde(flatten)]
     pub extra: Extra,
 }
 impl Project {
+    pub fn root(&self) -> &Path {
+        self.checkout.as_ref().map_or(&self.path, |c| &c.path)
+    }
     pub fn from_path(path: PathBuf) -> Self {
         let name = path
             .file_name()

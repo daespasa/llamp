@@ -166,14 +166,14 @@ impl Desk {
             self.close_reader();
         }
         if let Some(tree) = &self.files.tree
-            && tree.root != self.workspace.projects[self.project(lab)].path
+            && tree.root != self.workspace.projects[self.project(lab)].root()
         {
             self.start_tree(lab);
         }
     }
     fn start_tree(&mut self, lab: &Lab) {
         let p = self.project(lab);
-        let root = self.workspace.projects[p].path.clone();
+        let root = self.workspace.projects[p].root().to_owned();
         let hidden = self.files.tree.as_ref().is_some_and(|tree| tree.hidden);
         self.files.next += 1;
         let request = self.files.next;
@@ -658,17 +658,19 @@ impl Desk {
     }
     pub fn picked_path(&mut self, lab: &Lab) {
         let text = self.sheets.last().unwrap().field("open");
-        let p = self.workspace.projects[self.project(lab)].path.join(text);
+        let p = self.workspace.projects[self.project(lab)].root().join(text);
         self.pick_path(lab, &p)
     }
     pub fn files_action(&mut self, lab: &Lab, a: A) {
         match a {
             A::Files if self.has_tree() => self.exit_tree(),
             A::Files if self.width < 420 => {
-                self.picker(self.workspace.projects[self.project(lab)].path.clone())
+                self.picker(self.workspace.projects[self.project(lab)].root().to_owned())
             }
             A::Files | A::ReloadFiles => self.start_tree(lab),
-            A::PickFile => self.picker(self.workspace.projects[self.project(lab)].path.clone()),
+            A::PickFile => {
+                self.picker(self.workspace.projects[self.project(lab)].root().to_owned())
+            }
             A::Pick(i) => {
                 if let Some(path) = self.files.picker.get(i).cloned() {
                     self.pick_path(lab, &path)
