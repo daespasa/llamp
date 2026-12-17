@@ -75,41 +75,6 @@ pub fn read(path: &Path) -> Option<Value> {
     latest(File::open(path).ok()?).ok().flatten()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-    const ROW: &str = r#"{"type":"event_msg","timestamp":"2026-12-16T12:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":20,"window_minutes":300,"resets_at":42}}}}"#;
-    #[test]
-    fn crosses_block_and_skips_partial_lines() {
-        let data = format!("{}\n{}\n{{", ROW, "x".repeat(BLOCK - 75));
-        assert_eq!(latest(Cursor::new(data)).unwrap().unwrap()[1][0][1], 80.0);
-    }
-    #[test]
-    fn ignores_old_and_unrelated_events() {
-        let data = format!("{}\n{}", ROW, "x".repeat(LIMIT));
-        assert!(latest(Cursor::new(data)).unwrap().is_none());
-        assert!(event(ROW.replace("token_count", "message").as_bytes()).is_none());
-    }
-    #[test]
-    fn malformed_limits_are_unknown() {
-        for bad in ["-1", "101", "null", "true"] {
-            assert!(event(ROW.replace(":20,", &format!(":{bad},")).as_bytes()).is_none());
-        }
-        assert!(event(ROW.replace("2026-12-16", "invalid").as_bytes()).is_none());
-        assert!(event(
-            ROW.replace("\"primary\"", "\"limit_id\":\"other\",\"primary\"")
-                .as_bytes()
-        )
-        .is_none());
-    }
-    #[test]
-    fn last_snapshot_wins() {
-        let data = format!("{}\n{}", ROW, ROW.replace(":20,", ":34,"));
-        assert_eq!(latest(Cursor::new(data)).unwrap().unwrap()[1][0][1], 66.0);
-    }
-}
-
 pub fn snapshot(root: &Path) -> Option<Value> {
     if root.symlink_metadata().ok()?.is_symlink()
         || root.join("sessions").symlink_metadata().ok()?.is_symlink()
@@ -148,4 +113,39 @@ pub fn snapshot(root: &Path) -> Option<Value> {
         })
         .max_by_key(|(stamp, _)| *stamp)
         .map(|(_, v)| v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    const ROW: &str = r#"{"type":"event_msg","timestamp":"2026-12-16T12:00:00Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":20,"window_minutes":300,"resets_at":42}}}}"#;
+    #[test]
+    fn crosses_block_and_skips_partial_lines() {
+        let data = format!("{}\n{}\n{{", ROW, "x".repeat(BLOCK - 75));
+        assert_eq!(latest(Cursor::new(data)).unwrap().unwrap()[1][0][1], 80.0);
+    }
+    #[test]
+    fn ignores_old_and_unrelated_events() {
+        let data = format!("{}\n{}", ROW, "x".repeat(LIMIT));
+        assert!(latest(Cursor::new(data)).unwrap().is_none());
+        assert!(event(ROW.replace("token_count", "message").as_bytes()).is_none());
+    }
+    #[test]
+    fn malformed_limits_are_unknown() {
+        for bad in ["-1", "101", "null", "true"] {
+            assert!(event(ROW.replace(":20,", &format!(":{bad},")).as_bytes()).is_none());
+        }
+        assert!(event(ROW.replace("2026-12-16", "invalid").as_bytes()).is_none());
+        assert!(event(
+            ROW.replace("\"primary\"", "\"limit_id\":\"other\",\"primary\"")
+                .as_bytes()
+        )
+        .is_none());
+    }
+    #[test]
+    fn last_snapshot_wins() {
+        let data = format!("{}\n{}", ROW, ROW.replace(":20,", ":34,"));
+        assert_eq!(latest(Cursor::new(data)).unwrap().unwrap()[1][0][1], 66.0);
+    }
 }
