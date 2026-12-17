@@ -62,7 +62,7 @@ By default, startup opens the last project. Search for **Restaurar proyectos abi
 
 Right-click a project or click its pencil to edit its name, group, description, color, icon and agents together. **Guardar** applies the changes without switching sessions. **Cancelar** discards the draft.
 
-![Editing a project and its agents](images/project.png)
+![Editing a project and its agents](images/linux-project.png)
 
 ## Files and alerts
 

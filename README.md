@@ -15,9 +15,9 @@
 
 Keep a local server running in one pane and run tests in the other. Switch repositories without losing your place, or open a remote shell alongside your work. Llamp runs on **Linux, macOS and Windows**. The interface is currently in Spanish. You can use the terminal without a Codex account.
 
-![Llamp with grouped projects, Rust tests on the left and a local API server on the right](docs/images/workspace.png)
+![Llamp with grouped projects, Rust tests on the left and a local API server on the right](docs/images/linux-workspace.png)
 
-*Llamp with sample projects and simulated terminal output. The screenshots below use the same demo workspace.*
+*Llamp 1.5.0 on Linux. All screenshots use sample projects, accounts, quota readings and terminal output.*
 
 Llamp 1.5 brings a native Rust desktop to Linux with compressed scrollback, separate terminal and interface fonts, and one quota ring per provider. On macOS and Windows, the Tauri and xterm.js desktop supports adjustable panes and a docked browser. Press **F1** for shortcuts and **Ctrl + comma** for preferences.
 
@@ -35,12 +35,51 @@ Llamp means *lightning* in Valencian. Llamp detects local AI tools, lets you cho
 
 > **Before installing** · Windows and macOS packages are unsigned. The macOS app is also unnotarized. Your OS may block installation. [Check the file and follow the platform instructions](docs/GUIDE.md#installation).
 
+## Linux performance
+
+With **five idle terminals**, Llamp 1.5.0 and its Bash processes used **9.93 MiB**. After each terminal printed 30,000 lines, idle memory rose to **13.65 MiB**. Average CPU usage stayed below 0.01% of one core in both idle scenarios.
+
+| Scenario | Llamp RAM | Total RAM | Llamp CPU | Total CPU |
+| --- | ---: | ---: | ---: | ---: |
+| 1 idle terminal | 4.71 MiB | 5.75 MiB | < 0.01% | < 0.01% |
+| 5 idle terminals | 5.69 MiB | 9.93 MiB | < 0.01% | < 0.01% |
+| 5 terminals, one printing about 1,000 lines/s | 8.38 MiB | 12.63 MiB | 11.53% | 14.00% |
+| 5 idle terminals after printing 150,000 lines | 9.35 MiB | 13.65 MiB | < 0.01% | < 0.01% |
+
+<details>
+<summary>Hardware, workload and measurement method</summary>
+
+- **Environment** · Ubuntu 24.04 x64, Intel Core i5-8350U and a 1300 × 800 window under Xvfb. The test profile contained 26 projects and two simulated Codex accounts.
+- **Measurement** · One run of about 10 seconds per scenario. RAM is the median proportional set size (PSS), sampled every 250 ms. CPU is the interval average, with 100% representing one core.
+- **Scope** · Totals include Llamp and its Bash processes. During the output test, Bash generated batches of 50 lines roughly every 50 ms. The browser, AI agents and display server are excluded.
+- **Interpretation** · In a separate test after navigating the interface, five terminals used 12.80 MiB and reached 13.18 MiB with the menu open. These are point samples. Results vary with hardware, scrollback and active processes.
+
+[Download measurements for all four scenarios (CSV)](docs/linux-1.5.0.csv)
+
+</details>
+
 ## Your first session
 
 1. Open **Añadir carpeta** (folder with a plus), choose a repository and give it a group name.
 2. Select **Nueva sesión → Terminal**. Start your server, then press **Ctrl + Shift + D** to split the view.
 3. At a local prompt, press **Ctrl + P** and search for a project task. Review the suggested command and press Enter to run it.
 4. Switch to **Sesiones** to jump back to a running process. Use **Ctrl + R** at the prompt to search this project's command history.
+
+## Inside Llamp
+
+| Project agents | SSH devices |
+| --- | --- |
+| [![New session with Codex profiles and three agents](docs/images/linux-agents.png)](docs/images/linux-agents.png) | [![Linked, pinned and saved servers](docs/images/linux-devices.png)](docs/images/linux-devices.png) |
+| Pick an account for the session or an agent with project instructions. | Link a server to the project or open a separate SSH or SFTP session. |
+| **Usage limits** | **Profile and preferences** |
+| [![Remaining quotas and reset times by account and period](docs/images/linux-quotas.png)](docs/images/linux-quotas.png) | [![Fonts, cursor color and session settings](docs/images/linux-preferences.png)](docs/images/linux-preferences.png) |
+| Choose which readings rotate in each sidebar ring. | Set fonts, notifications and which projects reopen at startup. |
+
+[Main menu](docs/images/linux-menu.png) · [Edit a project and its agents](docs/images/linux-project.png)
+
+- **Terminal** · Search scrollback, copy command output, display inline images and open a separate browser window.
+- **Automation** · Discover scripts and services, save command sequences and review them before execution.
+- **Integrations** · Use the local GitHub, GitLab and Jira CLIs or open a note in an Obsidian vault. Each connection is optional.
 
 ## First launch and local discovery
 
@@ -74,20 +113,6 @@ Any listed signal suffices. Llamp checks executables on PATH and in local progra
 | [Continue](https://docs.continue.dev/cli/quickstart) | `cn` | [`continue.continue`](https://marketplace.visualstudio.com/items?itemName=Continue.continue) | No | No |
 | [Ollama](https://docs.ollama.com/linux) | `ollama` | — | No | No |
 | GitHub Copilot (VS Code) | — | [`github.copilot`](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) | No | No |
-
-## Inside Llamp
-
-| [![Codex accounts, quota rings and agents](docs/images/agents.png)](docs/images/agents.png) | [![SSH devices, favorites and SFTP](docs/images/devices.png)](docs/images/devices.png) |
-| --- | --- |
-| **Codex** · Choose a profile for one session, check the most recent local quota reading and run a project agent with its own instructions. | **SSH and SFTP** · Open a configured alias or pin a device to a project. Use SFTP to transfer files. |
-
-- **Terminal** · Search scrollback, copy command output, display inline images and open a separate browser window.
-- **Automation** · Discover scripts and services, save command sequences and review them before execution.
-- **Integrations** · Use the local GitHub, GitLab and Jira CLIs or open a note in an Obsidian vault. Each connection is optional.
-
-### Make it yours
-
-[Edit each project's icon, color, description and agents](docs/images/project.png). SSH sessions open in a separate group. Drag them into a project without reconnecting.
 
 ## Learn more
 

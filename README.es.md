@@ -15,9 +15,9 @@
 
 Deja el servidor local en un panel y ejecuta las pruebas en el otro. Cambia de repositorio sin perder la sesión o abre una terminal remota junto a tu trabajo. Llamp funciona en **Linux, macOS y Windows**. La interfaz está en español y puedes usar la terminal sin cuenta de Codex.
 
-![Llamp con proyectos agrupados, pruebas de Rust a la izquierda y el servidor local de una API a la derecha](docs/images/workspace.png)
+![Llamp con proyectos agrupados, pruebas de Rust a la izquierda y el servidor local de una API a la derecha](docs/images/linux-workspace.png)
 
-*Llamp con proyectos de ejemplo y salida de terminal simulada. Todas las capturas usan el mismo entorno de demostración.*
+*Llamp 1.5.0 en Linux. Las capturas usan proyectos, cuentas, cuotas y salida de terminal simulados.*
 
 Llamp 1.5 estrena una interfaz nativa en Rust para Linux con historial comprimido, fuentes independientes para la terminal y los menús, y un círculo de cuota por proveedor. En macOS y Windows, Tauri y xterm.js permiten ajustar los paneles y abrir el navegador junto a la terminal. **F1** muestra los atajos y **Ctrl + coma** abre las preferencias.
 
@@ -35,12 +35,51 @@ Llamp significa *rayo* en valenciano. Llamp detecta herramientas de IA locales, 
 
 > **Antes de instalar** · Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. El sistema puede bloquear la instalación. [Comprueba el archivo y sigue las instrucciones de tu plataforma](docs/GUIDE.es.md#instalación).
 
+## Rendimiento en Linux
+
+Con **cinco terminales en reposo**, Llamp 1.5.0 y sus procesos Bash usaron **9,93 MiB**. Tras imprimir 30.000 líneas por terminal, el consumo en reposo subió a **13,65 MiB**. En ambos casos la CPU media quedó por debajo del 0,01 % de un núcleo.
+
+| Escenario | RAM de Llamp | RAM total | CPU de Llamp | CPU total |
+| --- | ---: | ---: | ---: | ---: |
+| 1 terminal en reposo | 4,71 MiB | 5,75 MiB | < 0,01 % | < 0,01 % |
+| 5 terminales en reposo | 5,69 MiB | 9,93 MiB | < 0,01 % | < 0,01 % |
+| 5 terminales, una imprimiendo unas 1.000 líneas/s | 8,38 MiB | 12,63 MiB | 11,53 % | 14,00 % |
+| 5 terminales en reposo tras imprimir 150.000 líneas | 9,35 MiB | 13,65 MiB | < 0,01 % | < 0,01 % |
+
+<details>
+<summary>Equipo, carga de trabajo y método de medición</summary>
+
+- **Entorno** · Ubuntu 24.04 x64, Intel Core i5-8350U y ventana de 1300 × 800 en Xvfb. El perfil de prueba tenía 26 proyectos y dos cuentas de Codex simuladas.
+- **Medición** · Una ejecución de unos 10 segundos por escenario. La RAM es la mediana de la memoria proporcional (PSS), muestreada cada 250 ms. La CPU es la media del intervalo. El 100 % equivale a un núcleo.
+- **Alcance** · El total incluye Llamp y sus procesos Bash. Durante la prueba de salida, Bash generó lotes de 50 líneas cada 50 ms aproximadamente. El navegador, los agentes de IA y el servidor gráfico quedan fuera de la medición.
+- **Interpretación** · En otra prueba, tras navegar por la interfaz, las cinco terminales usaron 12,80 MiB y alcanzaron 13,18 MiB con el menú abierto. Son muestras puntuales. Los resultados dependen del equipo, el historial y los procesos activos.
+
+[Descargar las mediciones de los cuatro escenarios (CSV)](docs/linux-1.5.0.csv)
+
+</details>
+
 ## Tu primera sesión
 
 1. Pulsa **Añadir carpeta** (carpeta con un signo más), elige un repositorio y asígnale un grupo.
 2. Abre **Nueva sesión → Terminal**. Arranca tu servidor y pulsa **Ctrl + Mayús + D** para dividir la vista.
 3. En el prompt local, pulsa **Ctrl + P** y busca una tarea del proyecto. Revisa el comando sugerido y pulsa Intro para ejecutarlo.
 4. Vuelve a **Sesiones** para recuperar un proceso abierto. Con **Ctrl + R** en el prompt puedes buscar en el historial del proyecto.
+
+## Llamp por dentro
+
+| Agentes del proyecto | Dispositivos SSH |
+| --- | --- |
+| [![Nueva sesión con perfiles de Codex y tres agentes](docs/images/linux-agents.png)](docs/images/linux-agents.png) | [![Servidores vinculados, fijados y guardados](docs/images/linux-devices.png)](docs/images/linux-devices.png) |
+| Elige una cuenta para la sesión o un agente con instrucciones propias. | Vincula un servidor al proyecto o abre una sesión independiente por SSH o SFTP. |
+| **Cuotas de uso** | **Perfil y preferencias** |
+| [![Cuotas disponibles y reinicios por cuenta y periodo](docs/images/linux-quotas.png)](docs/images/linux-quotas.png) | [![Fuentes, color del cursor y opciones de sesión](docs/images/linux-preferences.png)](docs/images/linux-preferences.png) |
+| Elige las lecturas que alterna cada círculo en la barra lateral. | Ajusta las fuentes, las notificaciones y la reapertura de proyectos. |
+
+[Menú principal](docs/images/linux-menu.png) · [Editar proyecto y agentes](docs/images/linux-project.png)
+
+- **Terminal** · Busca en la salida, copia bloques de comandos, visualiza imágenes en línea y abre el navegador en una ventana aparte.
+- **Automatización** · Descubre scripts y servicios, guarda secuencias de comandos y revísalas antes de ejecutarlas.
+- **Integraciones** · Usa los clientes locales de GitHub, GitLab y Jira o abre una nota de tu bóveda de Obsidian. Cada conexión es opcional.
 
 ## Primer arranque y descubrimiento local
 
@@ -74,20 +113,6 @@ Basta una señal por fila. Se comprueban ejecutables en PATH y directorios local
 | [Continue](https://docs.continue.dev/cli/quickstart) | `cn` | [`continue.continue`](https://marketplace.visualstudio.com/items?itemName=Continue.continue) | No | No |
 | [Ollama](https://docs.ollama.com/linux) | `ollama` | — | No | No |
 | GitHub Copilot (VS Code) | — | [`github.copilot`](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) | No | No |
-
-## Llamp por dentro
-
-| [![Cuentas de Codex, anillos de cuota y agentes](docs/images/agents.png)](docs/images/agents.png) | [![Dispositivos SSH, favoritos y SFTP](docs/images/devices.png)](docs/images/devices.png) |
-| --- | --- |
-| **Codex** · Elige un perfil para una sesión, consulta la última lectura local de cuota y ejecuta un agente con instrucciones propias del proyecto. | **SSH y SFTP** · Abre un alias configurado o vincula un dispositivo a un proyecto. Usa SFTP para transferir archivos. |
-
-- **Terminal** · Busca en la salida, copia bloques de comandos, visualiza imágenes en línea y abre el navegador en una ventana aparte.
-- **Automatización** · Descubre scripts y servicios, guarda secuencias de comandos y revísalas antes de ejecutarlas.
-- **Integraciones** · Usa los clientes locales de GitHub, GitLab y Jira o abre una nota de tu bóveda de Obsidian. Cada conexión es opcional.
-
-### Personaliza tu espacio
-
-[Edita el icono, el color, la descripción y los agentes de cada proyecto](docs/images/project.png). Las sesiones SSH se abren en su propio grupo. Arrástralas a un proyecto para organizarlas sin reconectar.
 
 ## Más información
 

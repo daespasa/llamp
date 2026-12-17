@@ -62,7 +62,7 @@ La paleta detecta scripts npm, pnpm y Composer, servicios de Docker Compose, obj
 
 En **Proyectos**, pulsa el lápiz o haz clic derecho en el nombre de un proyecto. Puedes elegir un icono y un color, añadir una descripción y editar los agentes de ese proyecto. **Guardar** aplica los cambios sin cambiar la sesión activa. **Cancelar** descarta los cambios, incluidos los de los agentes.
 
-![Edición de un proyecto y de sus agentes](images/project.png)
+![Edición de un proyecto y de sus agentes](images/linux-project.png)
 
 ## Archivos y avisos
 
