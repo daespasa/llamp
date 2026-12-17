@@ -2,6 +2,11 @@ name: Desktop
 on:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Test all platforms or isolate one runner
+        type: choice
+        default: all
+        options: [all, windows-latest, macos-26, macos-15-intel, ubuntu-24.04, linux-rust]
       bundle:
         description: Build installers
         type: boolean
@@ -10,6 +15,7 @@ permissions:
   contents: read
 jobs:
   rust-desktop:
+    if: inputs.platform == 'all' || inputs.platform == 'linux-rust' || !inputs.platform
     name: Linux Rust desktop and installed DEB
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -50,19 +56,19 @@ jobs:
           if-no-files-found: error
           path: linux/target/release/bundle/deb/*.deb
   desktop:
+    if: inputs.platform != 'linux-rust'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            kind: deb
-          - os: windows-latest
-            kind: nsis
-          - os: macos-26
-            kind: dmg
-          - os: macos-15-intel
-            kind: dmg
-    name: ${{ matrix.os }} (${{ matrix.kind }})
+        os: >-
+          ${{ fromJSON(
+            inputs.platform == 'windows-latest' && '["windows-latest"]' ||
+            inputs.platform == 'macos-26' && '["macos-26"]' ||
+            inputs.platform == 'macos-15-intel' && '["macos-15-intel"]' ||
+            inputs.platform == 'ubuntu-24.04' && '["ubuntu-24.04"]' ||
+            '["ubuntu-24.04","windows-latest","macos-26","macos-15-intel"]'
+          ) }}
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -103,7 +109,7 @@ jobs:
       - if: inputs.bundle && runner.os == 'Linux'
         run: bash linux/package.sh
       - if: inputs.bundle && runner.os != 'Linux'
-        run: npm run tauri build -- --bundles ${{ matrix.kind }} --ci
+        run: npm run tauri build -- --bundles ${{ runner.os == 'macOS' && 'dmg' || 'nsis' }} --ci
       - name: Native WebView and PTY smoke test
         if: runner.os != 'Linux'
         run: node tests/native-smoke.mjs
