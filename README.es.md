@@ -25,13 +25,13 @@ Llamp 1.5 estrena una interfaz nativa en Rust para Linux con historial comprimid
 
 Llamp significa *rayo* en valenciano. Llamp detecta herramientas de IA locales, te permite elegir los proyectos Git que quieres añadir y sitúa los controles de colores a la izquierda en macOS.
 
-| Plataforma | [Estable · 1.5.0](https://github.com/daespasa/llamp/releases/tag/v1.5.0) |
+| Plataforma | [Estable · 1.6.0](https://github.com/daespasa/llamp/releases/tag/v1.6.0) |
 | --- | --- |
-| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-linux-amd64.deb) |
-| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-macos-arm64.dmg) |
-| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-macos-x64.dmg) |
-| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/llamp/releases/download/v1.5.0/Llamp-1.5.0-windows-x64.exe) |
-| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.5.0/SHA256SUMS) |
+| Ubuntu 24.04 · x64 | [Descargar .deb](https://github.com/daespasa/llamp/releases/download/v1.6.0/Llamp-1.6.0-linux-amd64.deb) |
+| macOS · Apple Silicon | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.6.0/Llamp-1.6.0-macos-arm64.dmg) |
+| macOS · Intel | [Descargar .dmg](https://github.com/daespasa/llamp/releases/download/v1.6.0/Llamp-1.6.0-macos-x64.dmg) |
+| Windows 10/11 · x64 | [Descargar .exe](https://github.com/daespasa/llamp/releases/download/v1.6.0/Llamp-1.6.0-windows-x64.exe) |
+| Sumas SHA-256 | [SHA256SUMS](https://github.com/daespasa/llamp/releases/download/v1.6.0/SHA256SUMS) |
 
 > **Antes de instalar** · Los paquetes de Windows y macOS están sin firmar. La app de macOS también está sin notarizar. El sistema puede bloquear la instalación. [Comprueba el archivo y sigue las instrucciones de tu plataforma](docs/GUIDE.es.md#instalación).
 

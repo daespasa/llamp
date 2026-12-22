@@ -23,7 +23,7 @@ Install the Ubuntu packages listed in the Desktop workflow. Run these commands f
 export LLAMP_VERSION=1.5.0 LLAMP_RENDERER=rust
 bash linux/build-rust.sh check
 bash linux/package.sh
-bash linux/test-rust.sh linux/target/release/bundle/deb/llamp_1.5.0_amd64.deb
+bash linux/test-rust.sh linux/target/release/bundle/deb/llamp_1.6.0_amd64.deb
 ```
 
 The [Linux desktop](experiments/rust-terminal/src/desk.rs) and terminal renderer run in Rust. The browser uses WebKitGTK in a separate process. The package includes font and media helpers. See the [acceptance checks](experiments/rust-terminal/PARITY.md). The earlier GTK and VTE implementations remain available for comparison.

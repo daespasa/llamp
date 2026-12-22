@@ -23,7 +23,7 @@ Instala los paquetes de Ubuntu indicados en el flujo Desktop. Desde la raíz, ej
 export LLAMP_VERSION=1.5.0 LLAMP_RENDERER=rust
 bash linux/build-rust.sh check
 bash linux/package.sh
-bash linux/test-rust.sh linux/target/release/bundle/deb/llamp_1.5.0_amd64.deb
+bash linux/test-rust.sh linux/target/release/bundle/deb/llamp_1.6.0_amd64.deb
 ```
 
 La [interfaz de Linux](experiments/rust-terminal/src/desk.rs) y el renderizador de terminal se ejecutan en Rust. El navegador usa WebKitGTK en un proceso independiente. El paquete incluye los ejecutables auxiliares de fuentes y multimedia. Consulta los [criterios de prueba](experiments/rust-terminal/PARITY.md). Las variantes GTK y VTE anteriores se conservan para comparar su comportamiento.
