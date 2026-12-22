@@ -1,6 +1,6 @@
 //! Row rasterizer shared by the standalone X11 and GTK desktops.
 use crate::history::Screen;
-use ab_glyph::{Font, FontArc, ScaleFont};
+use ab_glyph::{Font, FontArc, FontRef, ScaleFont, VariableFont};
 use alacritty_terminal::{
     event::EventListener,
     grid::Dimensions,
@@ -12,8 +12,10 @@ use alacritty_terminal::{
     vte::ansi::{Color, NamedColor},
 };
 use std::{borrow::Cow, cell::RefCell, collections::HashMap};
-pub const BG: u32 = 0x030303;
-pub const FG: u32 = 0xe3e7ed;
+pub const BG: u32 = 0x0b0c0e;
+pub const FG: u32 = 0xeff2f5;
+const SELECTION: u32 = 0x25424b;
+const MONO: &[u8] = include_bytes!("../../../public/assets/fonts/JetBrainsMono.ttf");
 pub fn rgb(color: Color) -> u32 {
     let i = match color {
         Color::Spec(c) => return u32::from_be_bytes([0, c.r, c.g, c.b]),
@@ -22,8 +24,8 @@ pub fn rgb(color: Color) -> u32 {
     };
     match i {
         0..=15 => [
-            0x343944, 0xff858e, 0x80dec0, 0xf1c784, 0x8eb6ff, 0xc8a6f1, 0x81d6e5, 0xd7dce5,
-            0x828c9d, 0xff9fa6, 0x99e8cb, 0xfbd698, 0xa4c7ff, 0xd3baff, 0x91e8f4, 0xf8fafc,
+            0x343944, 0xff8590, 0x77dfaf, 0xf6cb83, 0x8bb8ff, 0xd0a6f5, 0x79dcec, 0xdce1ea,
+            0x9ca6b7, 0xffa4af, 0xa1edc9, 0xffdea6, 0xb1d1ff, 0xe0c2ff, 0xa2eef7, 0xf8fafc,
         ][i],
         16..=231 => {
             let v = i - 16;
@@ -38,8 +40,9 @@ pub fn rgb(color: Color) -> u32 {
 type Glyph = Vec<(i16, i16, u8)>;
 pub(crate) struct Painter {
     font: FontArc,
+    bold: Option<FontArc>,
     custom: bool,
-    glyphs: HashMap<(u16, char), Glyph>,
+    glyphs: HashMap<(u16, u16, char, bool), Glyph>,
 }
 thread_local! {
     static PAINTER: RefCell<Painter> = RefCell::new(Painter::new(None));
@@ -50,14 +53,16 @@ pub fn mono_glyph(ch: char, h: u16, put: impl FnMut(i32, i32, u8)) -> bool {
 }
 impl Painter {
     pub(crate) fn new(face: Option<FontArc>) -> Self {
+        let custom = face.is_some();
+        let bold = (!custom).then(|| {
+            let mut font = FontRef::try_from_slice(MONO).expect("bundled mono");
+            font.set_variation(b"wght", 700.0);
+            FontArc::from(font)
+        });
         Self {
-            custom: face.is_some(),
-            font: face.unwrap_or_else(|| {
-                FontArc::try_from_slice(include_bytes!(
-                    "../../../public/assets/fonts/JetBrainsMono.ttf"
-                ))
-                .expect("bundled mono")
-            }),
+            font: face.unwrap_or_else(|| FontArc::try_from_slice(MONO).expect("bundled mono")),
+            bold,
+            custom,
             glyphs: HashMap::new(),
         }
     }
@@ -69,38 +74,75 @@ impl Painter {
         if self.font.glyph_id(ch).0 == 0 {
             return false;
         }
-        for &(x, y, a) in self.glyph(ch, h) {
+        for &(x, y, a) in self.glyph(ch, h, 0, false) {
             put(i32::from(x), i32::from(y), a)
         }
         true
     }
-    fn glyph(&mut self, c: char, h: u16) -> &Glyph {
+    fn glyph(&mut self, c: char, h: u16, cell_width: u16, bold: bool) -> &Glyph {
         if self.glyphs.len() > 4096 {
             self.glyphs.clear();
         }
-        self.glyphs.entry((h, c)).or_insert_with(|| {
-            let mut data = vec![];
-            let id = self.font.glyph_id(c);
-            let mut glyph = id.with_scale(h as f32);
-            if self.custom {
-                let width = self.font.as_scaled(h as f32).h_advance(id);
-                let cell = h as f32 * 0.5;
-                glyph.scale.x *= (cell / width.max(1.)).min(1.0);
-                glyph.position.x = ((cell - width).max(0.) / 2.).round();
-            }
-            if let Some(o) = self.font.outline_glyph(glyph) {
-                let base = o.px_bounds().min;
-                o.draw(|x, y, a| {
-                    data.push((
-                        base.x as i16 + x as i16,
-                        base.y as i16 + y as i16,
-                        (a * 255.) as u8,
-                    ))
-                });
-            }
-            data
-        })
+        let bold_font = self.bold.as_ref().filter(|_| bold);
+        let font = bold_font.unwrap_or(&self.font);
+        self.glyphs
+            .entry((h, cell_width, c, bold))
+            .or_insert_with(|| {
+                let mut data = vec![];
+                let id = font.glyph_id(c);
+                let size = if cell_width != 0 && !self.custom {
+                    h + (h / 12).max(1)
+                } else {
+                    h
+                } as f32;
+                let mut glyph = id.with_scale(size);
+                if cell_width != 0 || self.custom {
+                    let width = font.as_scaled(size).h_advance(id);
+                    let cell = if cell_width == 0 {
+                        h as f32 * 0.5
+                    } else {
+                        cell_width as f32
+                    };
+                    glyph.scale.x *= (cell / width.max(1.)).min(1.0);
+                    glyph.position.x = ((cell - width).max(0.) / 2.).round();
+                }
+                if let Some(o) = font.outline_glyph(glyph) {
+                    let base = o.px_bounds().min;
+                    o.draw(|x, y, a| {
+                        // Strengthen partially covered pixels so thin strokes read on black.
+                        let coverage = a + 0.45 * a * (1.0 - a);
+                        let alpha = (coverage * 255.).round() as u8;
+                        data.push((
+                            base.x as i16 + x as i16,
+                            base.y as i16 + y as i16,
+                            if bold && bold_font.is_none() {
+                                alpha.saturating_mul(2)
+                            } else {
+                                alpha
+                            },
+                        ))
+                    });
+                }
+                data
+            })
     }
+}
+fn box_strokes(ch: char) -> Option<(bool, bool, bool, bool)> {
+    // Left, right, up, down. Draw to the cell edges at every zoom level.
+    Some(match ch {
+        '─' => (true, true, false, false),
+        '│' => (false, false, true, true),
+        '┌' => (false, true, false, true),
+        '┐' => (true, false, false, true),
+        '└' => (false, true, true, false),
+        '┘' => (true, false, true, false),
+        '├' => (false, true, true, true),
+        '┤' => (true, false, true, true),
+        '┬' => (true, true, false, true),
+        '┴' => (true, true, true, false),
+        '┼' => (true, true, true, true),
+        _ => return None,
+    })
 }
 fn blend(a: u32, b: u32, alpha: u8) -> u32 {
     let n = alpha as u32 + 1;
@@ -231,10 +273,10 @@ impl Row<'_> {
                     std::mem::swap(&mut fg, &mut bg);
                 }
                 if f.contains(Flags::DIM) {
-                    fg = blend(fg, bg, 140);
+                    fg = blend(fg, bg, 170);
                 }
                 if (selection.0..selection.1).contains(&i) {
-                    bg = 0x34585a;
+                    bg = SELECTION;
                 }
                 let draw_cursor = self.cursor == Some(i);
                 let under = f.intersects(Flags::ALL_UNDERLINES);
@@ -258,13 +300,30 @@ impl Row<'_> {
                 if c == ' ' || f.contains(Flags::HIDDEN) {
                     continue;
                 }
+                if let Some((left, right, up, down)) = box_strokes(c) {
+                    let x = w / 2;
+                    let y = h / 2;
+                    let pixel = fg.to_ne_bytes();
+                    let from = if left { 0 } else { x };
+                    let to = if right { w } else { x + 1 };
+                    let at = (y * width + i * w) * 4;
+                    for pixel_bytes in bytes[at + from * 4..at + to * 4].as_chunks_mut::<4>().0 {
+                        *pixel_bytes = pixel;
+                    }
+                    for row in (if up { 0 } else { y })..(if down { h } else { y + 1 }) {
+                        let at = (row * width + i * w + x) * 4;
+                        bytes[at..at + 4].copy_from_slice(&pixel);
+                    }
+                    continue;
+                }
                 if (CLUSTERS && cells.get(i).and_then(|cell| cell.zerowidth()).is_some())
                     || painter.font.glyph_id(c).0 == 0
                 {
                     fallback.push((i, c, fg));
                     continue;
                 }
-                for &(x, dy, alpha) in painter.glyph(c, h as u16) {
+                for &(x, dy, alpha) in painter.glyph(c, h as u16, w as u16, f.contains(Flags::BOLD))
+                {
                     let sy = (h * 78 / 100) as i16 + dy;
                     let sx = x + if f.contains(Flags::ITALIC) {
                         -dy / 6
@@ -275,12 +334,7 @@ impl Row<'_> {
                         continue;
                     }
                     let at = (sy as usize * width + i * w + sx as usize) * 4;
-                    let a = if f.contains(Flags::BOLD) {
-                        alpha.saturating_mul(2)
-                    } else {
-                        alpha
-                    };
-                    bytes[at..at + 4].copy_from_slice(&blend(fg, bg, a).to_ne_bytes());
+                    bytes[at..at + 4].copy_from_slice(&blend(fg, bg, alpha).to_ne_bytes());
                 }
                 if let Some(marks) = cells.get(i).and_then(|cell| cell.zerowidth()) {
                     for mark in marks {
@@ -296,6 +350,27 @@ impl Row<'_> {
 mod tests {
     use super::*;
     use alacritty_terminal::{event::VoidListener, term::test::TermSize, vte::ansi::Processor};
+
+    #[test]
+    fn horizontal_rules_join_across_cells_at_each_zoom() {
+        let mut screen = Screen::new(TermSize::new(40, 4), VoidListener);
+        let mut parser = Processor::new();
+        screen.advance(&mut parser, "── ".as_bytes());
+        for (w, h) in [(7, 13), (10, 20), (12, 23), (22, 43)] {
+            let mut pixels = vec![0; 3 * w * h * 4];
+            screen
+                .visual(0)
+                .paint::<true>(&mut pixels, (w, h), (0, 0), 0, &mut Vec::new());
+            let start = (h / 2) * 3 * w * 4;
+            assert!(
+                pixels[start..start + 8 * w]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|p| *p == FG.to_ne_bytes())
+            );
+        }
+    }
 
     #[test]
     fn archived_colors_and_black_cells_survive_reused_scanlines() {

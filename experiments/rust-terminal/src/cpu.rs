@@ -99,6 +99,7 @@ impl Painter {
 struct Viewport {
     rows: Vec<(crate::raster::Row<'static>, (usize, usize))>,
     pixels: Vec<u8>,
+    scroll_thumb: Option<Rectangle>,
 }
 impl Viewport {
     fn paint(
@@ -112,9 +113,22 @@ impl Viewport {
     ) -> Result<()> {
         let tab = &lab.tabs[index];
         let term = tab.screen.lock().unwrap();
-        let top = term.history_len().saturating_sub(term.offset);
+        let history = term.history_len();
+        let top = history.saturating_sub(term.offset);
         let (cw, ch) = lab.cell();
         let width = tab.size.cols * cw as u16;
+        let repaint = self.rows.is_empty();
+        let thumb = (term.offset != 0 && history != 0).then(|| {
+            let rows = tab.size.rows as usize;
+            let height = rows * ch;
+            let size = (height * rows / (history + rows)).clamp(12, height);
+            Rectangle {
+                x: left + 17 + width as i16,
+                y: (50 + (height - size) * top / history) as i16,
+                width: 3,
+                height: size as u16,
+            }
+        });
         let mut changed = Vec::new();
         let gallery = tab.gallery.lock().unwrap();
         self.pixels.resize(width as usize * ch * 4, 0);
@@ -149,6 +163,20 @@ impl Viewport {
         // Never block the PTY parser on rasterization or the X server.
         drop(gallery);
         drop(term);
+        let thumb_bounds = |r: Rectangle| (r.x, r.y, r.height);
+        if self.scroll_thumb.map(thumb_bounds) != thumb.map(thumb_bounds) || repaint {
+            if let Some(previous) = self.scroll_thumb
+                && !repaint
+            {
+                c.poly_fill_rectangle(win, gc, &[previous])?;
+            }
+            if let Some(current) = thumb {
+                c.change_gc(gc, &ChangeGCAux::new().foreground(0x67788b))?;
+                c.poly_fill_rectangle(win, gc, &[current])?;
+                c.change_gc(gc, &ChangeGCAux::new().foreground(crate::raster::BG))?;
+            }
+            self.scroll_thumb = thumb;
+        }
         let mut fallback = vec![];
         for (i, picture) in changed {
             let (row, span) = &self.rows[i];

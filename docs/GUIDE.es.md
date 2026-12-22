@@ -41,6 +41,8 @@ Llamp consulta los registros locales cada minuto. **Actualizar lecturas locales*
 
 ### Sesiones y perfiles
 
+En el escritorio Rust de Linux, **Sesiones** muestra qué está abierto en cada pestaña. Bash indica cuándo puedes escribir y reconoce comandos habituales como Git, SSH y Cargo. Codex y otros agentes pueden mostrar **Pensando**, **Trabajando** o **Requiere atención** según las señales que aparecen en el terminal. Cuando el cliente no da una señal reconocible, aparece **Sesión abierta**. Todo se detecta localmente.
+
 Usa la estrella para destacar un proyecto y pulsa su grupo para plegarlo. Cada agente admite un nivel de razonamiento. **Ctrl + ,** permite configurar el perfil y la reapertura de proyectos. Al salir, se recuerdan las carpetas y se abren shells nuevas. Las conexiones SSH y los comandos requieren una acción explícita. Para conservar los procesos, elige mantener la sesión en segundo plano.
 
 **F1** muestra los atajos. **F2** renombra una sesión. **Ctrl + Mayús + J** abre Jira y **Ctrl + Mayús + N** abre Obsidian. La consulta de Jira utiliza la sesión del cliente local `acli`. **Ctrl + Alt + V** permite revisar una imagen antes de adjuntarla a Codex. Las capturas temporales se eliminan al cerrar normalmente.

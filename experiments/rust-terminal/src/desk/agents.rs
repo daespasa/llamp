@@ -69,10 +69,21 @@ impl Desk {
                 projects::color(&device.color, base),
             );
         }
-        if let Some(i) = tab.account {
-            (ico!("codex"), self.workspace.account_color(i))
-        } else {
-            (ico!("utilities-terminal"), base)
+        let color = tab
+            .account
+            .map_or(0x9bc7ff, |i| self.workspace.account_color(i));
+        match tab.activity.workload {
+            Workload::Codex => (ico!("codex"), color),
+            Workload::Claude => (ico!("command"), 0xefab91),
+            Workload::Gemini => (ico!("command"), 0xa2b9ff),
+            Workload::OpenCode | Workload::Agent => (ico!("command"), MINT),
+            Workload::Ssh | Workload::Sftp => (ico!("server"), base),
+            Workload::Git => (ico!("git"), base),
+            Workload::Node | Workload::Cargo | Workload::Python | Workload::Build => {
+                (ico!("system-run"), base)
+            }
+            Workload::Editor => (ico!("accessories-text-editor"), base),
+            Workload::Shell | Workload::Command => (ico!("utilities-terminal"), base),
         }
     }
     pub fn new_session(&mut self, p: usize) {

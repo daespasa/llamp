@@ -1,7 +1,7 @@
 mod activity;
 #[path = "../../../src-tauri/src/address.rs"]
 mod address;
-use activity::{Filter, Session, Signals};
+use activity::{Filter, Session, Signals, State, Workload};
 #[path = "../../../src-tauri/src/checkouts.rs"]
 mod checkouts;
 mod codec;
@@ -233,11 +233,24 @@ impl Lab {
         let child = Arc::new(Mutex::new(child));
         let weak_child = Arc::downgrade(&child);
         let status = Arc::new(OnceLock::new());
-        let activity = Session::default();
-        let signals = activity.signals.clone();
         let agent = program
             .as_ref()
             .is_some_and(|p| p.agent || p.account.is_some());
+        let mut activity = Session::default();
+        if let Some(program) = &program {
+            let workload = Workload::from_executable(&program.executable.to_string_lossy());
+            activity.workload = if program.account.is_some() {
+                Workload::Codex
+            } else if agent && !workload.agent() {
+                Workload::Agent
+            } else {
+                workload
+            };
+            if !agent && !matches!(workload, Workload::Ssh | Workload::Sftp) {
+                activity.state = State::Running;
+            }
+        }
+        let signals = activity.signals.clone();
         let screen = Arc::new(Mutex::new(Screen::new(
             TermSize::new(size.cols as _, size.rows as _),
             Reply(writer.clone(), signals.clone(), shell.clone()),
@@ -279,10 +292,11 @@ impl Lab {
         let weak = Arc::downgrade(&screen);
         let inspect = signals.clone();
         let inspected = wake.clone();
+        let track_activity = agent || shell.is_some();
         thread::spawn(move || {
             updates.run(target, || {
                 let Some(tab) = weak.upgrade() else { return };
-                if agent {
+                if track_activity {
                     inspect.inspect();
                     let _ = inspected.try_send(());
                 }
@@ -312,6 +326,7 @@ impl Lab {
                             let mut state = screen.lock().unwrap();
                             if let Some(hook) = &shell {
                                 hook.advance(&mut state, &mut parser, bytes);
+                                trim |= hook.activity().0.agent();
                             } else {
                                 state.advance(&mut parser, bytes);
                             }

@@ -49,6 +49,7 @@ struct State {
     ready: bool,
     sequence: Option<u64>,
     start: Option<(String, usize)>,
+    workload: Option<Workload>,
     blocks: VecDeque<Arc<Block>>,
     records: VecDeque<String>,
 }
@@ -65,7 +66,32 @@ fn command(text: &str) -> Option<String> {
     (!s.is_empty() && !s.starts_with(' ') && s.len() <= 16384 && !s.chars().any(char::is_control))
         .then(|| s.to_owned())
 }
+fn workload(input: &str) -> Workload {
+    let Some((_, line)) = input.split_once("❯ ") else {
+        return Workload::Command;
+    };
+    let mut words = shlex::Shlex::new(line);
+    words
+        .find(|word| {
+            !matches!(word.as_str(), "command" | "exec" | "env")
+                && !word.split_once('=').is_some_and(|(key, _)| {
+                    !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                })
+        })
+        .map_or(Workload::Command, |name| Workload::from_executable(&name))
+}
 impl Shell {
+    pub fn activity(&self) -> (Workload, crate::activity::State) {
+        use crate::activity::State;
+        let state = self.state.lock().unwrap();
+        if let Some(job) = state.workload {
+            (job, State::Running)
+        } else if state.ready {
+            (Workload::Shell, State::Ready)
+        } else {
+            (Workload::Shell, State::Open)
+        }
+    }
     pub fn configure(rc: &mut Option<File>, cmd: &mut CommandBuilder) -> Result<Self> {
         let mut rng = [0; 16];
         File::open("/dev/urandom")?.read_exact(&mut rng)?;
@@ -125,10 +151,12 @@ impl Shell {
                     start -= 1;
                 }
                 let input = s.text(start, cursor - start).concat();
+                state.workload = Some(workload(&input));
                 state.start = command(&input).map(|name| (name, absolute));
             }
             Mark::Ready(seq, status, millis) => {
                 state.ready = true;
+                state.workload = None;
                 let last = state.sequence.replace(seq);
                 if let Some((name, start)) = state.start.take()
                     && last.and_then(|s| s.checked_add(1)) == Some(seq)
@@ -233,5 +261,15 @@ mod tests {
         assert!(shell.state.lock().unwrap().pending.is_none());
         assert_eq!(command("demo ❯  echo private"), None);
         assert_eq!(command("demo ❯ echo ✓").as_deref(), Some("echo ✓"));
+    }
+
+    #[test]
+    fn activity_only_uses_the_executable() {
+        assert_eq!(workload("demo ❯ /usr/bin/ssh workstation"), Workload::Ssh);
+        assert_eq!(
+            workload("demo ❯ VAR=example codex-work --model demo"),
+            Workload::Codex
+        );
+        assert_eq!(workload("demo ❯ printf codex"), Workload::Command);
     }
 }

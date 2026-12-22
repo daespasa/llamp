@@ -440,6 +440,9 @@ impl Desk {
         let matches = |a: &str, b: &str| {
             query.is_empty() || format!("{a} {b}").to_lowercase().contains(&query)
         };
+        let session_matches = |group, t: &Tab| {
+            matches(group, &t.title) || matches(t.activity.workload.label(), t.state_label())
+        };
         let mut rows = Vec::new();
         if sessions {
             let mut independent = false;
@@ -449,26 +452,26 @@ impl Desk {
                 .enumerate()
                 .filter(|(_, t)| t.project == devices::INDEPENDENT && t.matches_filter(filter))
             {
-                if !matches("Dispositivos SSH", &t.title) {
+                if !session_matches("Dispositivos SSH", t) {
                     continue;
                 }
                 if !independent {
                     rows.push((A::None, "Dispositivos SSH"));
                     independent = true;
                 }
-                rows.push((A::Select(i), t.title.as_str()));
+                rows.push((A::Select(i), t.session_title()));
             }
             for (p, project) in projects.iter().enumerate() {
                 let mut header = false;
                 for (i, t) in lab.tabs.iter().enumerate().filter(|(_, t)| t.project == p) {
-                    if !t.matches_filter(filter) || !matches(&project.name, &t.title) {
+                    if !t.matches_filter(filter) || !session_matches(&project.name, t) {
                         continue;
                     }
                     if !header {
                         rows.push((A::None, project.name.as_str()));
                         header = true;
                     }
-                    rows.push((A::Select(i), t.title.as_str()));
+                    rows.push((A::Select(i), t.session_title()));
                 }
             }
         } else {
@@ -624,9 +627,9 @@ impl Desk {
                 self.paint.icon(x + span - 30, 14, ico!("bell"), 0xf3c575);
             }
             let title = if tab.activity.done {
-                std::borrow::Cow::Owned(format!("{} · fin", tab.title))
+                std::borrow::Cow::Owned(format!("{} · fin", tab.session_title()))
             } else {
-                std::borrow::Cow::Borrowed(tab.title.as_str())
+                std::borrow::Cow::Borrowed(tab.session_title())
             };
             self.paint.text(x + 34, 27, span - 69, &title, fg, 16.);
             self.hit(x, 5, span - 4, 34, A::Select(i));
@@ -797,47 +800,42 @@ impl Desk {
                 }
                 let fg = if active { TEXT } else { 0xcbd0da };
                 let base = if active { MINT } else { MUTED };
-                let (glyph, tint, detail) = if let A::Project(i) = a {
-                    let project = &self.workspace.projects[*i];
-                    let glyph = if self.workspace.favorites.contains(i) {
-                        ico!("starred")
-                    } else {
-                        projects::icon(&project.icon, ico!("folder"))
-                    };
-                    (
-                        glyph,
-                        projects::color(&project.color, base),
-                        project
-                            .checkout
-                            .as_ref()
-                            .map_or(project.subtitle.as_str(), |v| v.branch.as_str()),
-                    )
-                } else if let A::Pinned(i) = a {
-                    let d = &self.workspace.devices[*i];
-                    (
-                        projects::icon(d["icon"].as_str().unwrap_or(""), ico!("server")),
-                        projects::color(d["color"].as_str().unwrap_or(""), base),
-                        "SSH",
-                    )
-                } else if let A::Select(i) = a {
-                    let (glyph, tint) = self.tab_icon(&lab.tabs[*i], base);
-                    (glyph, tint, lab.tabs[*i].state_label())
-                } else {
-                    (ico!("utilities-terminal"), base, "")
-                };
-                self.paint.icon(20, 8, glyph, tint);
-                if detail.is_empty() {
-                    self.paint.text(45, 21, 155, text, fg, 15.8);
-                } else {
-                    self.paint.text(45, 14, 163, text, fg, 15.5);
-                    self.paint.text(45, 28, 163, detail, MUTED, 13.2);
-                }
                 if let A::Select(i) = a {
-                    let t = &lab.tabs[*i];
-                    if t.activity.notice {
-                        self.paint.icon(209, 8, ico!("bell"), 0xf3c575);
+                    let tab = &lab.tabs[*i];
+                    let icon = self.tab_icon(tab, base);
+                    Self::session_row(&mut self.paint, tab, text, fg, icon, active);
+                } else {
+                    let (glyph, tint, detail) = if let A::Project(i) = a {
+                        let project = &self.workspace.projects[*i];
+                        let glyph = if self.workspace.favorites.contains(i) {
+                            ico!("starred")
+                        } else {
+                            projects::icon(&project.icon, ico!("folder"))
+                        };
+                        (
+                            glyph,
+                            projects::color(&project.color, base),
+                            project
+                                .checkout
+                                .as_ref()
+                                .map_or(project.subtitle.as_str(), |v| v.branch.as_str()),
+                        )
+                    } else if let A::Pinned(i) = a {
+                        let d = &self.workspace.devices[*i];
+                        (
+                            projects::icon(d["icon"].as_str().unwrap_or(""), ico!("server")),
+                            projects::color(d["color"].as_str().unwrap_or(""), base),
+                            "SSH",
+                        )
                     } else {
-                        self.paint.text(193, 21, 40, &t.age(), MUTED, 13.4);
+                        (ico!("utilities-terminal"), base, "")
+                    };
+                    self.paint.icon(20, 8, glyph, tint);
+                    if detail.is_empty() {
+                        self.paint.text(45, 21, 155, text, fg, 15.8);
+                    } else {
+                        self.paint.text(45, 14, 163, text, fg, 15.5);
+                        self.paint.text(45, 28, 163, detail, MUTED, 13.2);
                     }
                 }
                 if let A::Project(i) = a {

@@ -41,6 +41,8 @@ Llamp checks local records every minute. **Actualizar lecturas locales** repeats
 
 ### Sessions and profiles
 
+In the Rust desktop for Linux, **Sesiones** shows what is open in each tab. Bash reports when you can type and identifies common commands such as Git, SSH and Cargo. Codex and other agents can report thinking, working or requesting attention from the signals visible in the terminal. The sidebar shows an open session when the client provides no recognizable signal. Detection runs locally.
+
 Use the star to pin a project and click its group to collapse it. Each agent has a reasoning effort setting. **Ctrl + ,** opens the profile and project restore settings. On exit, Llamp remembers folders and starts fresh shells next time. SSH connections and commands require an explicit action. Choose the background option to keep processes running.
 
 **F1** shows shortcuts. **F2** renames a session. **Ctrl + Shift + J** opens Jira and **Ctrl + Shift + N** opens Obsidian. Jira search uses the local `acli` session. **Ctrl + Alt + V** lets you review an image before attaching it to Codex. Temporary captures are removed on normal exit.

@@ -116,7 +116,7 @@ impl Desk {
         for (i, t) in lab.tabs.iter().enumerate() {
             let (glyph, tint) = self.tab_icon(t, TEXT);
             rows.push(
-                Field::action(&t.title, glyph, A::FocusSession(t.id))
+                Field::action(t.session_title(), glyph, A::FocusSession(t.id))
                     .tint(tint)
                     .hint(format!("Sesión {}   ·   {}", i + 1, t.state_label())),
             );

@@ -1,6 +1,43 @@
 use super::*;
 use std::time::{Duration, Instant};
 impl Desk {
+    pub(super) fn session_row(
+        paint: &mut Paint,
+        tab: &Tab,
+        title: &str,
+        fg: u32,
+        (glyph, tint): (Icon, u32),
+        active: bool,
+    ) {
+        let color = match tab.activity.state {
+            State::Running | State::Thinking | State::Working => MINT,
+            State::Attention => 0xffce84,
+            State::Failed => ALERT,
+            State::Open | State::Ready | State::Done => MUTED,
+        };
+        if active {
+            paint.rect(9, 6, 2, 20, 1, MINT);
+        }
+        paint.icon(20, 8, glyph, tint);
+        paint.text(45, 14, 146, title, fg, 15.5);
+        let workload = tab.activity.workload;
+        let status = tab.state_label();
+        let detail = if workload == Workload::Command
+            || title
+                .to_ascii_lowercase()
+                .starts_with(&workload.label().to_ascii_lowercase())
+        {
+            std::borrow::Cow::Borrowed(status)
+        } else {
+            std::borrow::Cow::Owned(format!("{} · {status}", workload.label()))
+        };
+        paint.text(45, 28, 186, &detail, color, 13.8);
+        if tab.activity.notice {
+            paint.icon(209, 1, ico!("bell"), 0xffce84);
+        } else {
+            paint.text(194, 14, 39, &tab.age(), MUTED, 12.5);
+        }
+    }
     /// Keep terminal indices stable. Filtering the header never moves the PTY,
     /// its split peer, notifications or the SSH session between projects.
     pub(super) fn tab_ids(
@@ -73,7 +110,7 @@ impl Desk {
                 let name = t
                     .account
                     .map(|idx| self.workspace.profiles[idx].name.clone())
-                    .unwrap_or_else(|| "Agente".to_string());
+                    .unwrap_or_else(|| t.activity.workload.label().to_string());
                 thread::spawn(move || {
                     let _ = std::process::Command::new("notify-send")
                         .args([
