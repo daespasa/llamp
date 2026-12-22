@@ -1,6 +1,6 @@
 // Run only in a disposable GitHub runner. Build installers before this test.
 // Diagnostic events contain only fixed milestones and synthetic fixture results.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,9 +48,13 @@ ${readFileSync("tests/fixture-web.rs", "utf8")}
 fn ci_trace(message: &str) {
     if let Some(path) = std::env::var_os("LLAMP_CI_TRACE") {
         if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(file, "{}", message);
+            let _ = file.write_all(format!("{message}\\n").as_bytes());
         }
     }
+}
+fn ci_passed() {
+    let path = std::env::var_os("LLAMP_CI_PASSED").expect("missing CI completion path");
+    fs::write(path, b"passed\\n").expect("write CI completion marker");
 }
 fn main() {
     ci_trace("process started");`,
@@ -84,7 +88,7 @@ fn main() {
   testCode = inject(
     testCode,
     "w.app_handle().exit(0)",
-    'ci_trace("passed"); w.app_handle().exit(0)',
+    'ci_passed(); w.app_handle().exit(0)',
   );
   writeFileSync(
     backend,
@@ -131,12 +135,19 @@ fn main() {
   );
   for (let trial = 0; trial < (windows ? 3 : 1); trial++) {
     const trace = join(work, "trace-" + trial);
+    // PTY shutdown can append diagnostics after the final UI assertion.
+    const completion = join(work, "passed-" + trial);
     writeFileSync(trace, "");
     const result = spawnSync(
       "src-tauri/target/release/llamp" + (windows ? ".exe" : ""),
       [],
       {
-        env: { ...hostEnv, ...fixtures, LLAMP_CI_TRACE: trace },
+        env: {
+          ...hostEnv,
+          ...fixtures,
+          LLAMP_CI_TRACE: trace,
+          LLAMP_CI_PASSED: completion,
+        },
         timeout: 90000,
         stdio: "inherit",
       },
@@ -148,7 +159,8 @@ fn main() {
       result.status !== 0 ||
       !stages.includes("closing both sessions") ||
       stages.includes("failed") ||
-      stages.at(-1) !== "passed"
+      !existsSync(completion) ||
+      readFileSync(completion, "utf8") !== "passed\n"
     )
       throw Error(
         "Native desktop check failed or exited before final assertion",
