@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      LLAMP_VERSION: 1.5.0
+      LLAMP_VERSION: 1.6.0
       LLAMP_RENDERER: rust
     steps:
       - uses: actions/checkout@v4
