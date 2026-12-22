@@ -33,7 +33,7 @@ impl Desk {
         };
         paint.text(45, 28, 186, &detail, color, 13.8);
         if tab.activity.notice {
-            paint.icon(209, 1, ico!("bell"), 0xffce84);
+            paint.icon(209, 1, ico!("bell"), 0xf3c575);
         } else {
             paint.text(194, 14, 39, &tab.age(), MUTED, 12.5);
         }
